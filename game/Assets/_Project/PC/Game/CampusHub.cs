@@ -58,12 +58,23 @@ namespace TheArtifacts.PC.Game
             ("book_keeper", 465f, 722f, 0f),      // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
         };
 
-        /// <summary>Buildings modelled in Blender (tools/low_library, tools/campus_buildings), in Resources; whether each faces north.</summary>
-        static readonly Dictionary<string, (string resource, bool facesNorth)> Modelled = new Dictionary<string, (string, bool)>
+        /// <summary>
+        /// Buildings modelled in Blender (tools/low_library, tools/campus_buildings), in Resources, and the way each main
+        /// front faces, as a yaw from south: 0 south, -90 east [DECIDED 2026-11-28 by the student, from their photos;
+        /// Butler Library turned to face south so the camera sees its columns].
+        /// </summary>
+        static readonly Dictionary<string, (string resource, float yaw)> Modelled = new Dictionary<string, (string, float)>
         {
-            ["Low Library"] = ("low_library", false), ["Havemeyer"] = ("havemeyer", false),
-            ["Uris"] = ("uris_hall", false), ["Butler Library"] = ("butler_library", true),
+            ["Low Library"] = ("low_library", 0f), ["Havemeyer"] = ("havemeyer", 0f), ["Uris"] = ("uris_hall", 0f),
+            ["Butler Library"] = ("butler_library", 0f), ["Lewisohn"] = ("lewisohn", -90f), ["Mathematics"] = ("mathematics", -90f),
+            ["Earl"] = ("earl", -90f), ["Hamilton"] = ("hamilton", 0f), ["Dodge"] = ("dodge", 0f), ["Pulitzer"] = ("pulitzer", 0f),
+            ["Furnald"] = ("furnald", -90f),
         };
+
+        /// <summary>The big tree before Mathematics Hall, where the narrow paths cross (map units).</summary>
+        static readonly Vector2 BigTree = new Vector2(414f, 462f);
+        /// <summary>The two fountains of Low Plaza (map units).</summary>
+        static readonly Vector2[] Fountains = { new Vector2(486.2f, 590.5f), new Vector2(537.8f, 590.5f) };
 
         sealed class Landmark
         {
@@ -79,6 +90,9 @@ namespace TheArtifacts.PC.Game
         readonly List<Landmark> _landmarks = new List<Landmark>();
         Vector3 _cameraVelocity;
         bool _cameraPlaced;
+        /// <summary>The campus camera: right-drag turns it around her (yaw) and tilts it (pitch), the wheel zooms (distance).</summary>
+        float _yaw, _pitch = DefaultPitch, _distance = DefaultDistance;
+        const float DefaultPitch = 55.6f, DefaultDistance = 23f, MinDistance = 6f, MaxDistance = 70f;
 
         /// <summary>The Guardian whose landmark the player stands at, or null.</summary>
         public string Nearby { get; private set; }
@@ -115,7 +129,7 @@ namespace TheArtifacts.PC.Game
             var lowLibrary = false;
             foreach (var b in Buildings)
             {
-                if (Modelled.TryGetValue(b.name, out var made) && Model(made.resource, b.name, lit, b.x0, b.y0, b.x1, b.y1, made.facesNorth))
+                if (Modelled.TryGetValue(b.name, out var made) && Model(made.resource, b.name, lit, b.x0, b.y0, b.x1, b.y1, made.yaw))
                 {
                     lowLibrary |= b.name == "Low Library";
                     continue;
@@ -137,6 +151,9 @@ namespace TheArtifacts.PC.Game
             dome.transform.localPosition = Local(513f, 508.5f) + Vector3.up * 12f;
             dome.transform.localScale = new Vector3(18f, 12f, 18f);
             dome.GetComponent<Renderer>().sharedMaterial = stone;
+
+            Tree(lit);
+            foreach (var f in Fountains) Fountain(Local(f.x, f.y), stone, lit);
 
             foreach (var (id, x, y, yaw) in Landmarks)
             {
@@ -185,7 +202,7 @@ namespace TheArtifacts.PC.Game
             _cameraPlaced = false;
         }
 
-        /// <summary>Walks the player with the arrow keys (up is north, away from the camera) and finds the landmark she is at.</summary>
+        /// <summary>Walks the player with the arrow keys (up is away from the camera) and finds the landmark she is at.</summary>
         public void Update(Keyboard kb, float dt)
         {
             var input = Vector2.zero;
@@ -195,7 +212,9 @@ namespace TheArtifacts.PC.Game
                 input.y = (kb.upArrowKey.isPressed ? 1f : 0f) - (kb.downArrowKey.isPressed ? 1f : 0f);
             }
             if (input.sqrMagnitude > 1f) input.Normalize();
-            var velocity = new Vector3(input.x, 0f, input.y) * WalkSpeed;
+            OrbitCamera(Mouse.current);
+            // Up walks away from the camera, whichever way it has been turned.
+            var velocity = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(input.x, 0f, input.y) * WalkSpeed;
 
             // Move in map units, then push out of buildings and keep to the campus.
             var p = ToMap(_player.position) + new Vector2(velocity.x, -velocity.z) * (dt / MetresPerUnit);
@@ -224,7 +243,21 @@ namespace TheArtifacts.PC.Game
             }
         }
 
-        /// <summary>Colours each landmark by its dungeon's state and follows the player with a high, north-facing camera.</summary>
+        /// <summary>Right mouse button held and dragged: turn the camera around her and tilt it; the wheel zooms in and out.</summary>
+        void OrbitCamera(Mouse mouse)
+        {
+            if (mouse == null) return;
+            if (mouse.rightButton.isPressed)
+            {
+                var drag = mouse.delta.ReadValue();
+                _yaw += drag.x * 0.25f;
+                _pitch = Mathf.Clamp(_pitch - drag.y * 0.2f, 12f, 85f);
+            }
+            var scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                _distance = Mathf.Clamp(_distance * Mathf.Exp(-Mathf.Sign(scroll) * Mathf.Min(Mathf.Abs(scroll), 120f) * 0.0015f), MinDistance, MaxDistance);
+        }
+
         /// <summary>The equipment page is open: she stands facing the camera, breathing, wearing what is equipped.</summary>
         public void Showcase(float dt)
         {
@@ -254,8 +287,11 @@ namespace TheArtifacts.PC.Game
                 mark.SplashTransform.localScale = new Vector3(9f * swell, 9f * swell, 1f);
             }
 
-            var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + Vector3.forward * 2f;
-            var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f) : _player.position + new Vector3(0f, 19f, -13f);
+            // Follow her from behind and above, turned and zoomed by the player (OrbitCamera); straight on for the equipment page.
+            var turn = Quaternion.Euler(0f, _yaw, 0f);
+            var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + turn * Vector3.forward * 2f;
+            var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f)
+                : _player.position + Quaternion.Euler(_pitch, _yaw, 0f) * new Vector3(0f, 0f, -_distance);
             if (!_cameraPlaced)
             {
                 camera.transform.position = target;
@@ -344,9 +380,9 @@ namespace TheArtifacts.PC.Game
                 GUI.color = old;
             }
 
-            var help = new Rect(w * 0.5f - 300f, h - 34f, 600f, 26f);
+            var help = new Rect(w * 0.5f - 400f, h - 34f, 800f, 26f);
             Fill(help, new Color(0f, 0f, 0f, 0.55f));
-            GUI.Label(help, "Arrow keys: walk     I: equipment     Tab: quest list", center);
+            GUI.Label(help, "Arrow keys: walk     Right-drag: turn camera     Wheel: zoom     I: equipment     Tab: quest list", center);
             GUI.Label(new Rect(w - 420f, h - 24f, 410f, 20f), "Map: Columbia University Morningside campus map (2015)", label);
 
             if (Nearby == null || profile == null) return;
@@ -481,17 +517,19 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>
-        /// A building modelled in Blender, from Resources, fitted to its map footprint: scaled to its width and centred on it,
-        /// turned to face north when it does (Butler Library faces South Field). Low Library (tools/low_library) instead keeps
-        /// its back on the footprint's north edge, with its steps running south toward the Alma Mater. False when it is missing.
+        /// A building modelled in Blender, from Resources, fitted to its map footprint: turned to face its way (yaw from
+        /// south), scaled to the footprint's length along its front and centred on it. Low Library (tools/low_library)
+        /// instead keeps its back on the footprint's north edge, with its steps running south toward the Alma Mater.
+        /// False when it is missing.
         /// </summary>
-        bool Model(string resource, string name, Shader lit, float x0, float y0, float x1, float y1, bool facesNorth)
+        bool Model(string resource, string name, Shader lit, float x0, float y0, float x1, float y1, float yaw)
         {
             var prefab = Resources.Load<GameObject>(resource);
             if (prefab == null) return false;
             var model = UnityEngine.Object.Instantiate(prefab, _root, false);
             model.name = name;
-            if (facesNorth) model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * model.transform.localRotation;
+            model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * model.transform.localRotation;
+            var sideways = Mathf.Abs(Mathf.Abs(yaw) - 90f) < 1f;  // facing east or west: the front runs north–south
             var renderers = model.GetComponentsInChildren<Renderer>();
             foreach (var r in renderers)
                 r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
@@ -505,8 +543,8 @@ namespace TheArtifacts.PC.Game
                 return b;
             }
             var bounds = Measure();
-            if (bounds.size.x < 1e-3f) return true;
-            model.transform.localScale *= (x1 - x0) * MetresPerUnit / bounds.size.x;
+            if (bounds.size.x < 1e-3f || bounds.size.z < 1e-3f) return true;
+            model.transform.localScale *= sideways ? (y1 - y0) * MetresPerUnit / bounds.size.z : (x1 - x0) * MetresPerUnit / bounds.size.x;
             bounds = Measure();
             var lowLibrary = name == "Low Library";
             var anchor = _root.TransformPoint(Local((x0 + x1) * 0.5f, lowLibrary ? y0 : (y0 + y1) * 0.5f));
@@ -539,6 +577,8 @@ namespace TheArtifacts.PC.Game
                 "Verdigris" => (new Color(0.28f, 0.48f, 0.42f), 0.35f, 0.3f),
                 "Bronze" => (new Color(0.12f, 0.16f, 0.13f), 0.5f, 0.8f),
                 "Inscription" => (new Color(0.4f, 0.36f, 0.3f), 0.1f, 0f),
+                "Bark" => (new Color(0.24f, 0.2f, 0.16f), 0.05f, 0f),
+                "Leaves" => (new Color(0.2f, 0.4f, 0.13f), 0.1f, 0f),
                 _ => (new Color(0.8f, 0.74f, 0.62f), 0.1f, 0f),  // limestone
             };
             m = new Material(lit);
@@ -590,6 +630,38 @@ namespace TheArtifacts.PC.Game
             for (var i = 0; i < colors.Length; i++) colors[i] = Color.white;
             mesh.colors = colors;
             filter.sharedMesh = mesh;
+        }
+
+        /// <summary>The big tree (tools/campus_buildings big_tree), about 9 m tall; its trunk blocks the way.</summary>
+        void Tree(Shader lit)
+        {
+            var prefab = Resources.Load<GameObject>("big_tree");
+            if (prefab == null) return;
+            var tree = UnityEngine.Object.Instantiate(prefab, _root, false);
+            tree.name = "Big Tree";
+            tree.transform.localPosition = Local(BigTree.x, BigTree.y);
+            foreach (var r in tree.GetComponentsInChildren<Renderer>())
+                r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
+            foreach (var c in tree.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
+            FitHeight(tree, 9f);
+            var r0 = 0.6f / MetresPerUnit;
+            _blocked.Add(new Rect(BigTree.x - r0, BigTree.y - r0, r0 * 2f, r0 * 2f));
+        }
+
+        /// <summary>A Low Plaza fountain: a round stone basin of water with a bowl on a pedestal; it blocks the way.</summary>
+        void Fountain(Vector3 at, Material stone, Shader lit)
+        {
+            var water = new Material(lit);
+            water.SetColor("_BaseColor", new Color(0.2f, 0.4f, 0.5f));
+            water.SetFloat("_Smoothness", 0.95f);
+            Cylinder("Fountain basin", at + Vector3.up * 0.3f, new Vector3(5f, 0.3f, 5f), stone);
+            Cylinder("Fountain water", at + Vector3.up * 0.55f, new Vector3(4.4f, 0.05f, 4.4f), water);
+            Cylinder("Fountain pedestal", at + Vector3.up * 1.0f, new Vector3(0.5f, 0.7f, 0.5f), stone);
+            Cylinder("Fountain bowl", at + Vector3.up * 1.75f, new Vector3(1.8f, 0.12f, 1.8f), stone);
+            Cylinder("Fountain bowl water", at + Vector3.up * 1.85f, new Vector3(1.5f, 0.03f, 1.5f), water);
+            var map = ToMap(_root.TransformPoint(at));
+            var r = 2.5f / MetresPerUnit;
+            _blocked.Add(new Rect(map.x - r, map.y - r, r * 2f, r * 2f));
         }
 
         static void FitHeight(GameObject model, float height)

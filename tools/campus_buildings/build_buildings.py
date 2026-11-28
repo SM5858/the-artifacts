@@ -1,5 +1,7 @@
-"""Havemeyer Hall, Uris Hall and Butler Library (Columbia), game-scale models after the student's photos.
-Run: Blender -b --python tools/campus_buildings/build_buildings.py -- <out folder> <havemeyer|uris_hall|butler_library> [--fbx]
+"""Columbia campus buildings, game-scale models after the student's photos: Havemeyer, Uris, Butler Library, Lewisohn,
+Mathematics, Earl, Hamilton, Dodge (Miller Theatre), Pulitzer, Furnald; and the big tree before Mathematics.
+Run: Blender -b --python tools/campus_buildings/build_buildings.py -- <out folder> <name> [--fbx]
+(names: havemeyer uris_hall butler_library lewisohn mathematics earl hamilton dodge pulitzer furnald big_tree)
 Writes <name>.png (a preview render, framed like the photo) and, with --fbx, <name>.fbx for the campus hub: one
 mesh, one material slot per surface (the hub maps them by name), inscriptions turned to meshes.
 
@@ -89,10 +91,103 @@ def windows(xs, zs, y, w, h, out=-1, m=DARK, surround=None, sw=0.5, key=False):
                 box("Keystone", (0.7, 0.4, 0.9), (x, y + out * 0.25, z + h / 2 + 0.3), surround)
 
 
-def side_windows(ys, zs, x, w, h, out, m=DARK):
+def side_windows(ys, zs, x, w, h, out, m=DARK, surround=None, sw=0.35):
     for y in ys:
         for z in zs:
+            if surround:
+                box("Surround", (0.3, w + sw * 2, h + sw * 2), (x + out * 0.1, y, z), surround)
             box("Window", (0.3, w, h), (x + out * 0.2, y, z), m)
+
+
+def arch(c, face, z, w, h, out=-1, axis="x", surround=STONE_LIGHT):
+    """A round-headed window: c along the facade, face = the facade's plane, z its sill, h its full height."""
+    rect = h - w / 2
+    for m, grow, push in ((surround, 0.45, 0.1), (DARK, 0.0, 0.2)):
+        if m is None:
+            continue
+        size = (w + grow * 2, 0.3, rect + grow) if axis == "x" else (0.3, w + grow * 2, rect + grow)
+        loc = (c, face + out * push, z + rect / 2 - grow / 2) if axis == "x" else (face + out * push, c, z + rect / 2 - grow / 2)
+        box("Arch window", size, loc, m)
+        at = (c, face + out * push, z + rect) if axis == "x" else (face + out * push, c, z + rect)
+        o = cyl("Arch head", w / 2 + grow, 0.3, at, m, v=20)
+        o.rotation_euler = (math.radians(90), 0, 0) if axis == "x" else (0, math.radians(90), 0)
+
+
+def mckim(W, D, H, floors, base=4.5, bay=3.4, margin=4.0, roof=4.0, rustic=False, bands=(), skip=(), caps=(),
+          brick=None, quoins=True, sides=True, back=True):
+    """The campus's brick-and-limestone block (McKim, Mead & White): a stone base, brick walls, stone quoins and
+    belt courses, a cornice under a verdigris roof, and windows with stone surrounds on every side.
+    skip: (x0, x1) stretches of the front left without windows (porticos, pavilions). Returns the front's y."""
+    brick = brick or BRICK
+    F = -D / 2
+    box("Body", (W, D, H), (0, 0, H / 2), brick)
+    box("Base", (W + 0.3, D + 0.3, base), (0, 0, base / 2), STONE_LIGHT)
+    if rustic:
+        z = 1.0
+        while z < base - 0.4:
+            box("Rustication", (W + 0.4, D + 0.4, 0.12), (0, 0, z), STONE); z += 1.1
+    for z in bands:
+        box("Band", (W + 0.35, D + 0.35, 0.45), (0, 0, z), STONE_LIGHT)
+    if quoins:
+        for ex in (-1, 1):
+            for ey in (-1, 1):
+                box("Quoin", (2.2, 2.2, H), (ex * (W / 2 - 0.95), ey * (D / 2 - 0.95), H / 2), STONE_LIGHT)
+    box("Cornice", (W + 1.6, D + 1.6, 1.0), (0, 0, H + 0.3), STONE_LIGHT)
+    box("Cornice copper", (W + 1.9, D + 1.9, 0.35), (0, 0, H + 0.95), COPPER)
+    if roof > 0:
+        hip_roof("Roof", W + 0.4, D + 0.4, H + 1.1, roof)
+    else:
+        box("Roof", (W, D, 0.4), (0, 0, H + 1.2), COPPER)
+    xs = span(-W / 2 + margin, W / 2 - margin, bay)
+    front = [x for x in xs if not any(a <= x <= b for a, b in skip)]
+    ys = span(-D / 2 + margin, D / 2 - margin, bay)
+    for i, (z, h) in enumerate(floors):
+        windows(front, [z], F, 1.6, h, surround=STONE_LIGHT, sw=0.35)
+        if i in caps:
+            for x in front:
+                box("Window cap", (2.8, 0.7, 0.4), (x, F - 0.3, z + h / 2 + 0.75), STONE_LIGHT)
+        if back:
+            windows(xs, [z], D / 2, 1.6, h, out=1, surround=STONE_LIGHT, sw=0.35)
+        if sides:
+            for ex in (-1, 1):
+                side_windows(ys, [z], ex * W / 2, 1.6, h, ex, surround=STONE_LIGHT)
+    return F
+
+
+def portico(cx, F, n, width, z0, height, r=0.6, depth=2.4, label=None, pediment=False, door=True):
+    """Columns standing out from the front, an entablature (with a name on it) and maybe a pediment."""
+    for i in range(n):
+        x = cx - width / 2 + i * width / (n - 1)
+        cyl("Column base", r * 1.25, 0.5, (x, F - depth, z0 + 0.25), STONE_LIGHT)
+        cyl("Column", r, height - 1.2, (x, F - depth, z0 + 0.5 + (height - 1.2) / 2), STONE_LIGHT)
+        box("Capital", (r * 3, r * 2.2, 0.7), (x, F - depth, z0 + height - 0.35), STONE_LIGHT)
+    box("Entablature", (width + 2.4, depth + 1.4, 1.8), (cx, F - depth / 2, z0 + height + 0.9), STONE_LIGHT)
+    if label:
+        text(label, 0.75, (cx, F - depth - 0.75, z0 + height + 0.9))
+    if pediment:
+        me = bpy.data.meshes.new("Pediment"); bm = bmesh.new()
+        hw, top = width / 2 + 1.2, z0 + height + 1.8
+        front = [bm.verts.new((cx + x, F - depth - 0.7, top + z)) for x, z in ((-hw, 0), (hw, 0), (0, hw * 0.32))]
+        back = [bm.verts.new((cx + x, F + 0.5, top + z)) for x, z in ((-hw, 0), (hw, 0), (0, hw * 0.32))]
+        bm.faces.new(front); bm.faces.new(list(reversed(back)))
+        for i in range(3):
+            j = (i + 1) % 3; bm.faces.new((front[i], back[i], back[j], front[j]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new("Pediment", me); sc.collection.objects.link(o); o.data.materials.append(STONE_LIGHT)
+    if door:
+        box("Door", (2.4, 0.4, 3.4), (cx, F - 0.2, z0 + 1.7), DOOR)
+
+
+def dormers(xs, y, z, out=-1):
+    for x in xs:
+        box("Dormer", (2.6, 2.4, 1.8), (x, y, z + 0.9), COPPER)
+        box("Dormer window", (1.8, 0.3, 1.2), (x, y + out * 1.2, z + 0.9), DARK)
+
+
+def chimneys(points, z, h=4.5):
+    for x, y in points:
+        box("Chimney", (2.2, 2.2, h), (x, y, z + h / 2), BRICK)
+        box("Chimney cap", (2.6, 2.6, 0.4), (x, y, z + h), STONE_LIGHT)
 
 
 def span(a, b, step):
@@ -280,7 +375,184 @@ def butler_library():
     return dict(cam=(0, -118, 3), aim=(0, 0, 14), lens=32, sun=(-30, 0, -20))
 
 
-view = {"havemeyer": havemeyer, "uris_hall": uris_hall, "butler_library": butler_library}[NAME]()
+# --- Lewisohn Hall (faces east): stone-rusticated corners and centre bay, a columned door under a balcony,
+# pedimented windows on the main floor, an attic over the cornice, chimneys behind. -----------------------------------
+def lewisohn():
+    W, D, H = 54.0, 21.0, 21.0
+    floors = [(2.7, 2.4), (6.8, 3.0), (10.6, 2.8), (14.2, 2.6), (18.0, 2.2)]
+    F = mckim(W, D, H, floors, base=1.4, bands=(4.8, 16.4), skip=((-4, 4),), caps=(1,), roof=2.5)
+    box("Centre bay", (9, 0.8, H), (0, F - 0.4, H / 2), STONE_LIGHT)
+    for ex in (-1, 1):
+        cyl("Door column", 0.4, 4.2, (ex * 2.0, F - 1.6, 2.1), STONE_LIGHT)
+    box("Balcony", (6.0, 2.4, 0.5), (0, F - 1.4, 4.45), STONE_LIGHT)
+    box("Balustrade", (6.0, 0.35, 0.9), (0, F - 2.5, 5.1), STONE_LIGHT)
+    box("Door", (2.4, 0.4, 3.6), (0, F - 0.9, 2.0), DOOR)
+    windows([0], [z for z, _ in floors[1:]], F - 0.8, 1.6, 2.6, surround=STONE_LIGHT, sw=0.35)
+    box("Pediment", (3.2, 0.7, 0.6), (0, F - 1.1, 8.9), STONE_LIGHT)
+    box("Attic balustrade", (W + 1.2, D + 1.2, 1.2), (0, 0, H + 1.6), STONE_LIGHT)
+    chimneys([(-18, 4), (18, 4), (-4, 6)], H + 1.2)
+    return dict(cam=(-8, -70, 2), aim=(0, 0, 11), lens=32, sun=(-30, 0, -30))
+
+
+# --- Mathematics Hall (faces east): a stone ground floor, brick above, a stone centre bay with a door between columns,
+# an oculus in the attic, a verdigris hipped roof. -------------------------------------------------------------------
+def mathematics():
+    W, D, H = 56.0, 21.0, 19.0
+    floors = [(2.4, 2.6), (6.6, 3.0), (10.4, 2.8), (14.0, 2.4)]
+    F = mckim(W, D, H, floors, base=4.2, bands=(4.4, 12.4, 16.2), skip=((-5, 5),), roof=4.5)
+    box("Centre bay", (10, 0.8, H), (0, F - 0.4, H / 2), STONE_LIGHT)
+    for ex in (-1, 1):
+        cyl("Door column", 0.45, 6.0, (ex * 1.9, F - 1.3, 3.0), STONE_LIGHT)
+        windows([ex * 2.7], [8.6, 12.4], F - 0.8, 1.5, 2.6)
+    box("Door lintel", (5.6, 1.8, 0.8), (0, F - 1.0, 6.4), STONE_LIGHT)
+    box("Door", (2.4, 0.4, 3.6), (0, F - 0.9, 2.0), DOOR)
+    windows([0], [10.4], F - 0.8, 1.6, 4.6)
+    cyl("Oculus", 0.9, 0.4, (0, F - 0.9, 17.4), DARK).rotation_euler = (math.radians(90), 0, 0)
+    for x in (-12, 12):
+        cyl("Attic oculus", 0.7, 0.4, (x, F - 0.2, 17.4), DARK).rotation_euler = (math.radians(90), 0, 0)
+    return dict(cam=(-10, -68, 2), aim=(0, 0, 10), lens=32, sun=(-30, 0, -30))
+
+
+# --- Earl Hall (entrance east): a brick temple with stone pilasters, a portico of four columns under a pediment up a
+# flight of steps, and a verdigris dome on a drum with round windows. -----------------------------------------------
+def earl():
+    W, D, H = 26.0, 28.0, 13.0
+    by = 7.0                                  # the body's centre: the portico and steps are in front
+    F = by - D / 2
+    box("Base", (W + 0.4, D + 0.4, 2.0), (0, by, 1.0), STONE_LIGHT)
+    box("Body", (W, D, H), (0, by, H / 2), BRICK)
+    for ex in (-1, 1):
+        box("Side bay", (3, D - 10, H - 1), (ex * (W / 2 + 1.5), by, (H - 1) / 2), BRICK)
+        for y in span(F + 2, F + D - 2, 4.0):
+            box("Pilaster", (0.5, 1.0, H - 2), (ex * W / 2 + ex * 0.25, y, H / 2 + 0.5), STONE_LIGHT)
+        side_windows(span(F + 4, F + D - 4, 4.0), [4.0, 8.5], ex * (W / 2 + 3), 1.5, 2.6, ex, surround=STONE_LIGHT)
+    box("Cornice", (W + 1.4, D + 1.4, 0.9), (0, by, H + 0.2), STONE_LIGHT)
+    box("Roof", (W, D, 0.6), (0, by, H + 0.9), COPPER)
+    # Portico: four columns, entablature, pediment; the door and windows behind; the steps.
+    portico(0, F, 4, 16, 2.0, 10.5, r=0.75, depth=5.0, pediment=True, door=True)
+    windows([-5.5, 5.5], [4.5, 8.8], F, 1.6, 2.6)
+    for i in range(8):
+        box("Step", (17 - i * 0.2, 7 - i * 0.6, 0.25), (0, F - 5.5 - 1 + i * 0.3, 0.125 + i * 0.25), STONE_LIGHT)
+    for ex in (-1, 1):
+        box("Step cheek", (1.2, 6, 2.2), (ex * 9.2, F - 6.8, 1.1), STONE_LIGHT)
+    windows([-8, 0, 8], [4.5, 8.8], F + D, 1.6, 2.6, out=1, surround=STONE_LIGHT)
+    # Drum with round windows, the dome, the lantern.
+    cz = by + 2
+    cyl("Drum", 8.0, 4.0, (0, cz, H + 3.2), BRICK, v=48)
+    cyl("Drum cornice", 8.4, 0.6, (0, cz, H + 5.4), STONE_LIGHT, v=48)
+    for k in range(10):
+        a = k * math.tau / 10
+        o = cyl("Drum oculus", 0.6, 0.4, (math.sin(a) * 8.05, cz - math.cos(a) * 8.05, H + 3.3), STONE_LIGHT, v=12)
+        o.rotation_euler = (math.radians(90), 0, -a)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=8.0, location=(0, cz, H + 5.6))
+    o = bpy.context.object; o.name = "Dome"; o.scale = (1, 1, 0.7); o.data.materials.append(COPPER)
+    cyl("Lantern", 1.0, 2.0, (0, cz, H + 11.9), COPPER, v=16)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1.0, location=(0, cz, H + 12.9))
+    bpy.context.object.data.materials.append(COPPER)
+    return dict(cam=(28, -48, 3), aim=(0, 4, 9), lens=30, sun=(-30, 0, 20))
+
+
+# --- Hamilton Hall (front south): brick with stone banding on every floor, a columned entrance with its name, tall
+# arched windows on the west end, dormers and chimneys on the verdigris roof. -----------------------------------------
+def hamilton():
+    W, D, H = 72.0, 20.0, 25.0
+    floors = [(2.6, 2.4), (6.6, 2.6), (10.4, 2.6), (14.2, 2.6), (18.0, 2.4), (21.6, 2.2)]
+    F = mckim(W, D, H, floors, base=4.6, bands=(4.8, 8.6, 12.4, 16.2, 20.0), skip=((2, 16),), roof=3.0, sides=False)
+    portico(9, F, 4, 12, 4.8, 11.0, r=0.55, depth=1.8, label="HAMILTON")
+    box("Entrance", (4.0, 0.4, 3.6), (9, F - 0.2, 1.8), DOOR)
+    for y in (-4.5, 0, 4.5):
+        arch(y, -W / 2, 5.4, 2.6, 7.4, out=-1, axis="y")
+    side_windows([-4.5, 0, 4.5], [14.2, 18.0, 21.6], -W / 2, 1.6, 2.4, -1, surround=STONE_LIGHT)
+    side_windows([-4.5, 0, 4.5], [z for z, _ in floors], W / 2, 1.6, 2.4, 1, surround=STONE_LIGHT)
+    dormers([-6, 0, 6], F + 3.4, H + 1.1)
+    chimneys([(-22, 3), (24, 3)], H + 1.1, 5.0)
+    return dict(cam=(-60, -55, 2), aim=(0, 0, 12), lens=32, sun=(-30, 0, -40))
+
+
+# --- Dodge Hall and Miller Theatre (front south, onto College Walk): a rusticated stone base, brick above with stone
+# quoins, three tall arched windows on the east end, a verdigris cornice. --------------------------------------------
+def dodge():
+    W, D, H = 76.0, 24.0, 27.0
+    floors = [(2.4, 2.2), (6.2, 2.6), (10.0, 2.6), (13.6, 2.4), (17.0, 2.4), (20.4, 2.4), (23.8, 2.0)]
+    F = mckim(W, D, H, floors, base=5.0, rustic=True, bands=(5.2, 12.0, 22.4), roof=1.5)
+    side_windows([-6, 0, 6], [z for z, _ in floors[3:]], W / 2, 1.6, 2.4, 1, surround=STONE_LIGHT)
+    for y in (-6, 0, 6):
+        arch(y, W / 2, 5.6, 3.2, 7.0, out=1, axis="y")
+    box("Theatre entrance", (8, 0.4, 3.6), (W / 2 - 12, F - 0.2, 1.8), DOOR)
+    box("Canopy", (10, 2.4, 0.4), (W / 2 - 12, F - 1.2, 4.0), COPPER)
+    return dict(cam=(70, -62, 2), aim=(0, 0, 12), lens=30, sun=(-30, 0, 30))
+
+
+# --- Pulitzer Hall (front south): a rusticated ground floor, arched windows above it, the Journalism portico of four
+# Ionic columns, brick upper floors, a row of skylight dormers on the roof; arched windows on the east end too. ------
+def pulitzer():
+    W, D, H = 74.0, 19.0, 23.0
+    floors = [(2.4, 2.2), (14.0, 2.6), (17.6, 2.4), (20.6, 1.8)]
+    F = mckim(W, D, H, floors, base=5.0, rustic=True, bands=(5.2, 12.2), skip=((-W / 2 + 13, -W / 2 + 31),), roof=1.5)
+    cx = -W / 2 + 22
+    portico(cx, F, 4, 14, 5.2, 11.0, r=0.6, depth=2.2, label="JOURNALISM", door=False)
+    box("Door", (2.6, 0.4, 3.6), (cx - 2, F - 0.2, 1.8), DOOR)
+    for x in [x for x in span(-W / 2 + 4, W / 2 - 4, 4.6) if not (-W / 2 + 13 <= x <= -W / 2 + 31)]:
+        arch(x, F, 6.0, 2.6, 5.6)
+    for x in span(cx - 7, cx + 7, 3.6):
+        arch(x, F + 0.5, 6.0, 2.2, 5.0, surround=None)
+    for y in (-5, 0, 5):
+        arch(y, W / 2, 6.0, 2.6, 5.6, out=1, axis="y")
+    dormers(span(-W / 2 + 6, W / 2 - 6, 7.0), F + 3.0, H + 1.4)
+    return dict(cam=(55, -60, 2), aim=(0, 0, 11), lens=30, sun=(-30, 0, 30))
+
+
+# --- Furnald Hall (faces east): a tall brick residence hall with two projecting end pavilions, stone quoins and
+# bands, dormers in a verdigris hipped roof. -------------------------------------------------------------------------
+def furnald():
+    W, D, H = 62.0, 20.0, 31.0
+    floors = [(2.4, 2.2)] + [(5.6 + 2.9 * i, 2.0) for i in range(9)]
+    F = mckim(W, D, H, floors, base=4.2, bands=(4.4, 7.4, 27.6), skip=((-W / 2, -W / 2 + 14), (W / 2 - 14, W / 2)),
+              bay=3.0, roof=5.0)
+    for ex in (-1, 1):
+        px = ex * (W / 2 - 7)
+        box("Pavilion", (14, 1.6, H), (px, F - 0.8, H / 2), BRICK)
+        box("Pavilion base", (14.3, 1.9, 4.2), (px, F - 0.8, 2.1), STONE_LIGHT)
+        for qx in (px - 6.4, px + 6.4):
+            box("Pavilion quoin", (1.6, 2.0, H), (qx, F - 0.8, H / 2), STONE_LIGHT)
+        windows(span(px - 5, px + 5, 3.2), [z for z, _ in floors], F - 1.6, 1.4, 2.0, surround=STONE_LIGHT, sw=0.3)
+    dormers(span(-W / 2 + 10, W / 2 - 10, 4.0), F + 2.4, H + 1.1)
+    return dict(cam=(-20, -80, 3), aim=(0, 0, 15), lens=32, sun=(-30, 0, -30))
+
+
+# --- The big tree before Mathematics Hall, where the narrow paths cross: a thick trunk, spreading limbs, leaf masses. ---
+BARK = mat("Bark", (0.22, 0.18, 0.14), noise=0.4)
+LEAVES = mat("Leaves", (0.18, 0.36, 0.1), noise=0.4)
+
+
+def big_tree():
+    import random
+    random.seed(7)
+    cyl("Trunk", 0.9, 6.0, (0, 0, 3.0), BARK, v=12).scale = (1.0, 1.0, 1.0)
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=1.4, radius2=0.9, depth=1.2, location=(0, 0, 0.6))
+    bpy.context.object.data.materials.append(BARK)
+    for k in range(7):
+        a = k * math.tau / 7 + random.uniform(-0.3, 0.3)
+        tilt = math.radians(random.uniform(35, 55))
+        length = random.uniform(5.5, 7.5)
+        base = mathutils.Vector((0, 0, random.uniform(4.5, 6.0)))
+        d = mathutils.Vector((math.sin(a) * math.sin(tilt), math.cos(a) * math.sin(tilt), math.cos(tilt)))
+        o = cyl("Limb", 0.38, length, base + d * (length / 2), BARK, v=8)
+        o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+        tip = base + d * length
+        for j in range(3):
+            c = tip + mathutils.Vector((random.uniform(-1.6, 1.6), random.uniform(-1.6, 1.6), random.uniform(-0.5, 1.5)))
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=random.uniform(2.2, 3.0), location=c)
+            leaf = bpy.context.object; leaf.data.materials.append(LEAVES)
+            leaf.scale = (1.0, 1.0, 0.75)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=3.8, location=(0, 0, 11.5))
+    bpy.context.object.data.materials.append(LEAVES); bpy.context.object.scale = (1.2, 1.2, 0.7)
+    return dict(cam=(0, -30, 4), aim=(0, 0, 7), lens=35, sun=(-30, 0, -30))
+
+
+view = {"havemeyer": havemeyer, "uris_hall": uris_hall, "butler_library": butler_library, "lewisohn": lewisohn,
+        "mathematics": mathematics, "earl": earl, "hamilton": hamilton, "dodge": dodge, "pulitzer": pulitzer,
+        "furnald": furnald, "big_tree": big_tree}[NAME]()
 
 # Sky (deep blue for the camera, neutral fill on the stone), sun, ground, camera like the photo.
 w = bpy.data.worlds.new("Sky"); sc.world = w; w.use_nodes = True

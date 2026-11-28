@@ -37,6 +37,13 @@ dark=np.array([0.24,0.42,0.14],np.float32); light=np.array([0.42,0.62,0.24],np.f
 grass=dark+(light-dark)*t
 gm=dil(green,1)&~fill&~((r<0.3)&(g<0.3)&(b<0.3))
 px[:,:,:3]=np.where(gm[...,None],grass,px[:,:,:3])
+# Low Plaza: the map's faint square-in-square pattern laid in red brick on pale stone, as on the plaza
+# [DECIDED 2026-11-28, after the student's photo of College Walk from Low Library].
+plaza=(ux>486.5)&(ux<538)&(uy>579.3)&(uy<601.8)
+lum=(r+g+b)/3
+lines=dil(plaza&(lum<0.89),1)&plaza
+px[:,:,:3]=np.where(plaza[...,None],np.array([0.8,0.78,0.74],np.float32),px[:,:,:3])
+px[:,:,:3]=np.where(lines[...,None],np.array([0.6,0.25,0.18],np.float32),px[:,:,:3])
 img.pixels=px.ravel()
 img.filepath_raw=S+"/map/ground.png"; img.file_format='PNG'; img.save()
 print("done", fill.mean(), gm.mean())
