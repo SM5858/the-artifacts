@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using TheArtifacts.Core.Account;
 using TheArtifacts.Core.Combat;
 using TheArtifacts.PC.Combat;
@@ -51,7 +52,7 @@ namespace TheArtifacts.PC.Game
         /// <summary>Where each Guardian's statue stands, in map units (GDD 6.7 landmarks).</summary>
         static readonly (string guardianId, float x, float y)[] Landmarks =
         {
-            ("alma_mater", 513f, 566f),    // the Alma Mater statue on the steps of Low Library
+            ("alma_mater", 513f, 553f),    // the Alma Mater statue at the foot of Low Library's steps
             ("columbia_lion", 446f, 443f), // the lion statue: top-right corner of the lawn below and right of Havemeyer
             ("book_keeper", 465f, 722f),   // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
         };
@@ -102,8 +103,11 @@ namespace TheArtifacts.PC.Game
             ground.AddComponent<MeshFilter>().sharedMesh = MapQuad(CropLeft, CropTop, CropRight, CropBottom, 0f);
             ground.AddComponent<MeshRenderer>().sharedMaterial = map;
 
+            // Low Library as a model (tools/low_library), when it is in the build; otherwise a box like the rest.
+            var lowLibrary = LowLibrary(lit);
             foreach (var b in Buildings)
             {
+                if (lowLibrary && b.name == "Low Library") continue;
                 var go = new GameObject(b.name);
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
@@ -112,8 +116,9 @@ namespace TheArtifacts.PC.Game
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
             }
-            // Low Library's dome.
+            // Low Library's dome (the box version).
             var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dome.SetActive(!lowLibrary);
             UnityEngine.Object.Destroy(dome.GetComponent<Collider>());
             dome.name = "Low Library Dome";
             dome.transform.SetParent(_root, false);
@@ -461,6 +466,62 @@ namespace TheArtifacts.PC.Game
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = material;
             return go.transform;
+        }
+
+        /// <summary>
+        /// Low Library from Resources/low_library (tools/low_library/build_low_library.py --fbx), fitted to its map footprint
+        /// (Low Library spans map x 478–548 and its back is at y 472), facing south down its steps. False when it is missing.
+        /// </summary>
+        bool LowLibrary(Shader lit)
+        {
+            var prefab = Resources.Load<GameObject>("low_library");
+            if (prefab == null) return false;
+            var model = UnityEngine.Object.Instantiate(prefab, _root, false);
+            model.name = "Low Library";
+            var byName = new Dictionary<string, Material>();
+            Material For(string name)
+            {
+                var key = name.Split(' ', '.')[0];
+                if (byName.TryGetValue(key, out var m)) return m;
+                var (color, smooth, metal) = key switch
+                {
+                    "LimestoneLight" => (new Color(0.86f, 0.8f, 0.68f), 0.15f, 0f),
+                    "Window" => (new Color(0.05f, 0.06f, 0.08f), 0.8f, 0f),
+                    "Door" => (new Color(0.16f, 0.18f, 0.18f), 0.5f, 0.4f),
+                    "Dome" => (new Color(0.6f, 0.6f, 0.58f), 0.2f, 0f),
+                    "Verdigris" => (new Color(0.25f, 0.45f, 0.4f), 0.35f, 0.3f),
+                    "Bronze" => (new Color(0.12f, 0.16f, 0.13f), 0.5f, 0.8f),
+                    "Inscription" => (new Color(0.4f, 0.36f, 0.3f), 0.1f, 0f),
+                    _ => (new Color(0.8f, 0.74f, 0.62f), 0.1f, 0f),  // limestone
+                };
+                m = new Material(lit);
+                m.SetColor("_BaseColor", color);
+                m.SetFloat("_Smoothness", smooth);
+                m.SetFloat("_Metallic", metal);
+                return byName[key] = m;
+            }
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            foreach (var r in renderers)
+                r.sharedMaterials = r.sharedMaterials.Select(m => For(m != null ? m.name : "")).ToArray();
+            foreach (var c in model.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
+
+            Bounds Measure()
+            {
+                var b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                return b;
+            }
+            var bounds = Measure();
+            if (bounds.size.x < 1e-3f) return true;
+            model.transform.localScale *= (548f - 478f) * MetresPerUnit / bounds.size.x;
+            bounds = Measure();
+            var back = _root.TransformPoint(Local(513f, 472f));
+            model.transform.position += new Vector3(back.x - bounds.center.x, _root.position.y - bounds.min.y, back.z - bounds.max.z);
+            bounds = Measure();
+            var sw = ToMap(new Vector3(bounds.min.x, 0f, bounds.min.z));
+            var ne = ToMap(new Vector3(bounds.max.x, 0f, bounds.max.z));
+            _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
+            return true;
         }
 
         static Font _font;

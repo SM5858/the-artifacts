@@ -1,11 +1,15 @@
 """Low Library (Columbia), a game-scale model after the student's photo: grand steps with side walls and urns,
 a portico of ten Ionic columns, the inscribed entablature and attic, side wings with windows, a low dome, and the
 Alma Mater statue. Run: Blender -b --python tools/low_library/build_low_library.py -- <out folder> [--fbx]
-Writes low_library.png (a preview render) and, with --fbx, low_library.fbx."""
+Writes low_library.png (a preview render) and, with --fbx, low_library.fbx for the campus hub: deeper (the real
+building is nearly square), without the statue (the game's own Alma Mater model stands there) or the plaza, the
+inscriptions turned to meshes."""
 import bpy, math, sys, os, mathutils
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["."]
 OUT = os.path.abspath(args[0])
+GAME = "--fbx" in args
+DEEP = 30.0 if GAME else 0.0  # extra depth behind the portico for the game model
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
@@ -69,15 +73,15 @@ for sx in (-1, 1):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(sx * 35, FRONT - 13, TOP + 5.1)); bpy.context.object.data.materials.append(VERDIGRIS)
 
 # Terrace and main mass.
-box("Terrace", (72, 34, TOP), (0, FRONT + 15, TOP / 2))
+box("Terrace", (72, 34 + DEEP, TOP), (0, FRONT + 15 + DEEP / 2, TOP / 2))
 H = 17.0
 box("Portico back wall", (34, 4, H), (0, FRONT + 5, TOP + H / 2))
-box("Core", (40, 30, H + 2), (0, FRONT + 20, TOP + (H + 2) / 2))
+box("Core", (40, 30 + DEEP, H + 2), (0, FRONT + 20 + DEEP / 2, TOP + (H + 2) / 2))
 # Side wings with corner pavilions.
 for sx in (-1, 1):
-    box("Wing", (20, 26, H - 1), (sx * 28, FRONT + 15, TOP + (H - 1) / 2))
-    box("Pavilion", (8, 27, H), (sx * 34.5, FRONT + 14.5, TOP + H / 2))
-    box("Wing cornice", (20.5, 26.5, 0.8), (sx * 28, FRONT + 15, TOP + H - 0.6), STONE_LIGHT)
+    box("Wing", (20, 26 + DEEP, H - 1), (sx * 28, FRONT + 15 + DEEP / 2, TOP + (H - 1) / 2))
+    box("Pavilion", (8, 27 + DEEP, H), (sx * 34.5, FRONT + 14.5 + DEEP / 2, TOP + H / 2))
+    box("Wing cornice", (20.5, 26.5 + DEEP, 0.8), (sx * 28, FRONT + 15 + DEEP / 2, TOP + H - 0.6), STONE_LIGHT)
     for row in range(2):
         for col in range(3):
             x = sx * (22 + col * 4.2)
@@ -113,12 +117,12 @@ for sx in (-1, 1):
     box("Acroterion", (2.4, 2.4, 1.6), (sx * 16.5, FRONT + 1, TOP + H + 4.3), STONE_LIGHT)
 
 # The dome: a drum and a low saucer, set back.
-cyl("Drum", 11, 3.5, (0, FRONT + 20, TOP + H + 10.5), STONE, v=64)
-bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=11, location=(0, FRONT + 20, TOP + H + 12))
+cyl("Drum", 11, 3.5, (0, FRONT + 20 + DEEP / 2, TOP + H + 10.5), STONE, v=64)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=11, location=(0, FRONT + 20 + DEEP / 2, TOP + H + 12))
 dome = bpy.context.object; dome.name = "Dome"; dome.scale = (1, 1, 0.45); dome.data.materials.append(DOME)
-cyl("Lantern rail", 3, 1, (0, FRONT + 20, TOP + H + 17), STONE_LIGHT, v=32)
+cyl("Lantern rail", 3, 1, (0, FRONT + 20 + DEEP / 2, TOP + H + 17), STONE_LIGHT, v=32)
 
-# Alma Mater: a seated bronze figure on a pedestal on the steps.
+# Alma Mater: a seated bronze figure on a pedestal on the steps (preview only; the game places its own model).
 SZ = TOP * 0.55
 box("Alma Mater pedestal", (3.2, 3.2, 2.2), (0, FRONT - 13, SZ + 1.1), STONE_LIGHT)
 text("ALMA MATER", 0.35, (0, FRONT - 14.62, SZ + 0.9))
@@ -156,5 +160,15 @@ sc.render.resolution_x, sc.render.resolution_y = 1600, 840
 sc.view_settings.exposure = -0.2
 sc.render.filepath = os.path.join(OUT, "low_library.png")
 bpy.ops.render.render(write_still=True)
-if "--fbx" in args:
+if GAME:
+    statue = [o for o in list(bpy.data.objects) if o.type in ("MESH", "FONT") and o.location.y < FRONT - 11 and abs(o.location.x) < 3]
+    print("removed for the game:", sorted(o.name for o in statue))
+    for o in statue:  # the plaza goes too (it lies in front, at the centre)
+        bpy.data.objects.remove(o)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in sc.objects:
+        if o.type == "FONT":
+            o.select_set(True); bpy.context.view_layer.objects.active = o
+    if bpy.context.selected_objects:
+        bpy.ops.object.convert(target="MESH")
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, "low_library.fbx"), object_types={"MESH"}, apply_scale_options="FBX_SCALE_ALL")
