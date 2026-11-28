@@ -359,7 +359,12 @@ namespace TheArtifacts.PC.Combat
                 if (_leap >= 0f)
                 {
                     var arc = Mathf.Max(LeapHeight, GuardianTop + 0.5f - 0.5f * headRise);
-                    lift = headRise * Smooth(_leap) + arc * 4f * _leap * (1f - _leap);
+                    // An uneven arc: she rises over 70% of the leap (easing into the top), then drops onto the head in the
+                    // last 30%, speeding up all the way down like a hard strike rather than a float.
+                    const float peak = 0.7f;
+                    var rise = _leap < peak ? 1f - (1f - _leap / peak) * (1f - _leap / peak) : 1f;
+                    var fall = _leap < peak ? 0f : (_leap - peak) / (1f - peak);
+                    lift = headRise * Smooth(_leap) + arc * rise * (1f - fall * fall);
                     toward = Smooth(_leap);
                 }
                 else
