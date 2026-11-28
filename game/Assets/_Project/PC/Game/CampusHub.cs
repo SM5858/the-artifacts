@@ -50,11 +50,19 @@ namespace TheArtifacts.PC.Game
         };
 
         /// <summary>Where each Guardian's statue stands, in map units (GDD 6.7 landmarks).</summary>
-        static readonly (string guardianId, float x, float y)[] Landmarks =
+        /// <remarks>Yaw turns the statue from facing south (0); -90 faces east.</remarks>
+        static readonly (string guardianId, float x, float y, float yaw)[] Landmarks =
         {
-            ("alma_mater", 513f, 553f),    // the Alma Mater statue at the foot of Low Library's steps
-            ("columbia_lion", 446f, 443f), // the lion statue: top-right corner of the lawn below and right of Havemeyer
-            ("book_keeper", 465f, 722f),   // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
+            ("alma_mater", 513f, 566f, 0f),       // where the map draws the Alma Mater, on Low Library's lower steps
+            ("columbia_lion", 456f, 440f, -90f),  // the empty notch at the top-right of the lawn below Havemeyer, facing east
+            ("book_keeper", 465f, 722f, 0f),      // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
+        };
+
+        /// <summary>Buildings modelled in Blender (tools/low_library, tools/campus_buildings), in Resources; whether each faces north.</summary>
+        static readonly Dictionary<string, (string resource, bool facesNorth)> Modelled = new Dictionary<string, (string, bool)>
+        {
+            ["Low Library"] = ("low_library", false), ["Havemeyer"] = ("havemeyer", false),
+            ["Uris"] = ("uris_hall", false), ["Butler Library"] = ("butler_library", true),
         };
 
         sealed class Landmark
@@ -103,11 +111,15 @@ namespace TheArtifacts.PC.Game
             ground.AddComponent<MeshFilter>().sharedMesh = MapQuad(CropLeft, CropTop, CropRight, CropBottom, 0f);
             ground.AddComponent<MeshRenderer>().sharedMaterial = map;
 
-            // Low Library as a model (tools/low_library), when it is in the build; otherwise a box like the rest.
-            var lowLibrary = LowLibrary(lit);
+            // The modelled buildings, when they are in the build; otherwise (and for the rest) a box with its name on the roof.
+            var lowLibrary = false;
             foreach (var b in Buildings)
             {
-                if (lowLibrary && b.name == "Low Library") continue;
+                if (Modelled.TryGetValue(b.name, out var made) && Model(made.resource, b.name, lit, b.x0, b.y0, b.x1, b.y1, made.facesNorth))
+                {
+                    lowLibrary |= b.name == "Low Library";
+                    continue;
+                }
                 var go = new GameObject(b.name);
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
@@ -126,7 +138,7 @@ namespace TheArtifacts.PC.Game
             dome.transform.localScale = new Vector3(18f, 12f, 18f);
             dome.GetComponent<Renderer>().sharedMaterial = stone;
 
-            foreach (var (id, x, y) in Landmarks)
+            foreach (var (id, x, y, yaw) in Landmarks)
             {
                 var at = Local(x, y);
                 var mark = new Landmark { GuardianId = id, Position = _root.TransformPoint(at) };
@@ -149,7 +161,7 @@ namespace TheArtifacts.PC.Game
                 {
                     model.transform.SetParent(_root, false);
                     model.transform.localPosition = at + Vector3.up * 0.8f;
-                    model.transform.localRotation = Quaternion.identity;  // models face -Z: toward the camera (south)
+                    model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);  // models face -Z (south) at yaw 0
                     FitHeight(model, 3.6f);
                 }
                 _landmarks.Add(mark);
@@ -161,7 +173,7 @@ namespace TheArtifacts.PC.Game
         public void Enter(string fromGuardian)
         {
             var spot = Spawn;
-            foreach (var (id, x, y) in Landmarks)
+            foreach (var (id, x, y, _) in Landmarks)
                 if (id == fromGuardian)
                 {
                     var away = (Spawn - new Vector2(x, y)).normalized;
@@ -469,41 +481,22 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>
-        /// Low Library from Resources/low_library (tools/low_library/build_low_library.py --fbx), fitted to its map footprint
-        /// (Low Library spans map x 478–548 and its back is at y 472), facing south down its steps. False when it is missing.
+        /// A building modelled in Blender, from Resources, fitted to its map footprint: scaled to its width and centred on it,
+        /// turned to face north when it does (Butler Library faces South Field). Low Library (tools/low_library) instead keeps
+        /// its back on the footprint's north edge, with its steps running south toward the Alma Mater. False when it is missing.
         /// </summary>
-        bool LowLibrary(Shader lit)
+        bool Model(string resource, string name, Shader lit, float x0, float y0, float x1, float y1, bool facesNorth)
         {
-            var prefab = Resources.Load<GameObject>("low_library");
+            var prefab = Resources.Load<GameObject>(resource);
             if (prefab == null) return false;
             var model = UnityEngine.Object.Instantiate(prefab, _root, false);
-            model.name = "Low Library";
-            var byName = new Dictionary<string, Material>();
-            Material For(string name)
-            {
-                var key = name.Split(' ', '.')[0];
-                if (byName.TryGetValue(key, out var m)) return m;
-                var (color, smooth, metal) = key switch
-                {
-                    "LimestoneLight" => (new Color(0.86f, 0.8f, 0.68f), 0.15f, 0f),
-                    "Window" => (new Color(0.05f, 0.06f, 0.08f), 0.8f, 0f),
-                    "Door" => (new Color(0.16f, 0.18f, 0.18f), 0.5f, 0.4f),
-                    "Dome" => (new Color(0.6f, 0.6f, 0.58f), 0.2f, 0f),
-                    "Verdigris" => (new Color(0.25f, 0.45f, 0.4f), 0.35f, 0.3f),
-                    "Bronze" => (new Color(0.12f, 0.16f, 0.13f), 0.5f, 0.8f),
-                    "Inscription" => (new Color(0.4f, 0.36f, 0.3f), 0.1f, 0f),
-                    _ => (new Color(0.8f, 0.74f, 0.62f), 0.1f, 0f),  // limestone
-                };
-                m = new Material(lit);
-                m.SetColor("_BaseColor", color);
-                m.SetFloat("_Smoothness", smooth);
-                m.SetFloat("_Metallic", metal);
-                return byName[key] = m;
-            }
+            model.name = name;
+            if (facesNorth) model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * model.transform.localRotation;
             var renderers = model.GetComponentsInChildren<Renderer>();
             foreach (var r in renderers)
-                r.sharedMaterials = r.sharedMaterials.Select(m => For(m != null ? m.name : "")).ToArray();
+                r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
             foreach (var c in model.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
+            if (renderers.Length == 0) return true;
 
             Bounds Measure()
             {
@@ -513,15 +506,46 @@ namespace TheArtifacts.PC.Game
             }
             var bounds = Measure();
             if (bounds.size.x < 1e-3f) return true;
-            model.transform.localScale *= (548f - 478f) * MetresPerUnit / bounds.size.x;
+            model.transform.localScale *= (x1 - x0) * MetresPerUnit / bounds.size.x;
             bounds = Measure();
-            var back = _root.TransformPoint(Local(513f, 472f));
-            model.transform.position += new Vector3(back.x - bounds.center.x, _root.position.y - bounds.min.y, back.z - bounds.max.z);
+            var lowLibrary = name == "Low Library";
+            var anchor = _root.TransformPoint(Local((x0 + x1) * 0.5f, lowLibrary ? y0 : (y0 + y1) * 0.5f));
+            model.transform.position += new Vector3(anchor.x - bounds.center.x, _root.position.y - bounds.min.y,
+                anchor.z - (lowLibrary ? bounds.max.z : bounds.center.z));
             bounds = Measure();
             var sw = ToMap(new Vector3(bounds.min.x, 0f, bounds.min.z));
             var ne = ToMap(new Vector3(bounds.max.x, 0f, bounds.max.z));
             _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             return true;
+        }
+
+        readonly Dictionary<string, Material> _buildingMaterials = new Dictionary<string, Material>();
+
+        /// <summary>The URP material for a Blender material name (the build scripts' names), shared by every building.</summary>
+        Material BuildingMaterial(string name, Shader lit)
+        {
+            var key = name.Split(' ', '.')[0];
+            if (_buildingMaterials.TryGetValue(key, out var m)) return m;
+            var (color, smooth, metal) = key switch
+            {
+                "LimestoneLight" => (new Color(0.86f, 0.8f, 0.68f), 0.15f, 0f),
+                "Concrete" => (new Color(0.8f, 0.77f, 0.7f), 0.1f, 0f),
+                "Brick" => (new Color(0.36f, 0.14f, 0.1f), 0.1f, 0f),
+                "BrickRed" => (new Color(0.6f, 0.17f, 0.12f), 0.1f, 0f),
+                "Window" => (new Color(0.05f, 0.06f, 0.08f), 0.8f, 0f),
+                "Glass" => (new Color(0.35f, 0.47f, 0.6f), 0.85f, 0.3f),
+                "Door" => (new Color(0.16f, 0.18f, 0.18f), 0.5f, 0.4f),
+                "Dome" => (new Color(0.6f, 0.6f, 0.58f), 0.2f, 0f),
+                "Verdigris" => (new Color(0.28f, 0.48f, 0.42f), 0.35f, 0.3f),
+                "Bronze" => (new Color(0.12f, 0.16f, 0.13f), 0.5f, 0.8f),
+                "Inscription" => (new Color(0.4f, 0.36f, 0.3f), 0.1f, 0f),
+                _ => (new Color(0.8f, 0.74f, 0.62f), 0.1f, 0f),  // limestone
+            };
+            m = new Material(lit);
+            m.SetColor("_BaseColor", color);
+            m.SetFloat("_Smoothness", smooth);
+            m.SetFloat("_Metallic", metal);
+            return _buildingMaterials[key] = m;
         }
 
         static Font _font;
