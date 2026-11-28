@@ -25,7 +25,7 @@ namespace TheArtifacts.PC.Game
         bool _online, _busy;
         /// <summary>The Guardian whose story card is open after an unlock, or null.</summary>
         string _card;
-        GUIStyle _label, _title, _wrap, _small, _faint, _tile;
+        GUIStyle _label, _title, _wrap, _small, _faint, _tile, _bonus, _faintLabel, _wrapPlain;
 
         /// <param name="startFight">Called with a Guardian id when the player picks a quest.</param>
         public PcFrontEnd(Action<string> startFight, bool hub = false)
@@ -62,6 +62,9 @@ namespace TheArtifacts.PC.Game
             _wrap ??= new GUIStyle(label) { wordWrap = true, alignment = TextAnchor.UpperLeft, fontStyle = FontStyle.Italic };
             _small ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
             _faint ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.35f) } };
+            _bonus ??= new GUIStyle(label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(0.45f, 0.95f, 0.45f) } };
+            _faintLabel ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.6f) } };
+            _wrapPlain ??= new GUIStyle(label) { fontSize = 13, wordWrap = true, alignment = TextAnchor.UpperLeft };
             _tile ??= new GUIStyle(label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = true, alignment = TextAnchor.UpperLeft };
 
             var panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
@@ -210,20 +213,33 @@ namespace TheArtifacts.PC.Game
 
         // ---------------- Equipment ----------------
 
-        // Equipment [DECIDED 2026-11-28]: the character on the left (the campus camera frames her there), the slots
-        // top right, the unequipped artifacts bottom right; drag an artifact onto a slot to equip it, out of its slot
-        // to take it off.
-        static readonly (ArtifactSlot slot, int index, string label)[] Slots =
+        // Equipment [DECIDED 2026-11-28]: the character in the middle-left (the campus camera frames her there) with her
+        // stats above-left of her, the slots top right laid out where each is worn, the unequipped artifacts bottom
+        // right as pictures; drag an artifact onto a slot to equip it, out of its slot to take it off; click one for
+        // its stats and effect.
+        static readonly (ArtifactSlot slot, int index, string label, int col, int row)[] Slots =
         {
-            (ArtifactSlot.Helm, 0, "Helm"), (ArtifactSlot.Armor, 0, "Armor"), (ArtifactSlot.Gloves, 0, "Gloves"),
-            (ArtifactSlot.Boots, 0, "Boots"), (ArtifactSlot.LeftHand, 0, "Left hand"), (ArtifactSlot.RightHand, 0, "Right hand"),
-            (ArtifactSlot.Trinket, 0, "Trinket"), (ArtifactSlot.Trinket, 1, "Trinket"),
+            (ArtifactSlot.Trinket, 0, "Trinket", 0, 0), (ArtifactSlot.Helm, 0, "Helm", 1, 0), (ArtifactSlot.Trinket, 1, "Trinket", 2, 0),
+            (ArtifactSlot.LeftHand, 0, "Left hand", 0, 1), (ArtifactSlot.Armor, 0, "Armor", 1, 1), (ArtifactSlot.RightHand, 0, "Right hand", 2, 1),
+            (ArtifactSlot.Gloves, 0, "Gloves", 0, 2), (ArtifactSlot.Boots, 0, "Boots", 1, 2),
         };
-        const float Tile = 118f, TileHeight = 86f, Gap = 10f;
-        /// <summary>The artifact being dragged and whether it came out of a slot; null when nothing is.</summary>
+        const float SlotSize = 84f, BagSize = 76f, Gap = 10f, DragStart = 6f;
+        static readonly (StatKind stat, string name)[] Stats =
+        {
+            (StatKind.Hp, "HP"), (StatKind.Mp, "MP"), (StatKind.Strength, "Strength"), (StatKind.Intelligence, "Intelligence"),
+            (StatKind.Agility, "Agility"), (StatKind.Def, "Defense"), (StatKind.Res, "Resistance"), (StatKind.Precision, "Precision"),
+            (StatKind.Speed, "Speed"),
+        };
+        readonly Dictionary<string, Texture2D> _icons = new Dictionary<string, Texture2D>();
+        /// <summary>The artifact under the pressed mouse button, before it moves far enough to become a drag.</summary>
+        string _pressed;
+        bool _pressedFromSlot;
+        Vector2 _pressedAt, _dragOffset;
+        /// <summary>The artifact being dragged; null when nothing is.</summary>
         string _dragging;
         bool _dragFromSlot;
-        Vector2 _dragOffset;
+        /// <summary>The artifact whose details are shown in a popup (clicked), or null.</summary>
+        string _popup;
 
         /// <summary>True while the equipment page is open (the campus frames the character for it).</summary>
         public bool ShowingEquipment => _page == Page.Equipment;
@@ -233,90 +249,76 @@ namespace TheArtifacts.PC.Game
             var profile = GameSession.Profile;
             var build = Progress.Build(profile);
             var e = Event.current;
-            // With the campus the character stands on the left; the page takes the right.
-            var panel = _hub ? new Rect(screen.xMax - 560f, 20f, 540f, screen.height - 40f) : new Rect(screen.center.x - 270f, 20f, 540f, screen.height - 40f);
+            StatsWindow(new Rect(20f, 20f, 270f, 300f), build);
+
+            var panel = _hub ? new Rect(screen.xMax - 480f, 20f, 460f, screen.height - 40f) : new Rect(screen.center.x - 130f, 20f, 460f, screen.height - 40f);
             Fill(panel, new Color(0.04f, 0.04f, 0.06f, 0.88f));
-            var x = panel.x + 16f;
-            GUI.Label(new Rect(x, panel.y + 8f, 300f, 36f), "Equipment", _title);
+            GUI.Label(new Rect(panel.x + 16f, panel.y + 8f, 300f, 36f), "Equipment", _title);
             if (GUI.Button(new Rect(panel.xMax - 136f, panel.y + 12f, 120f, 30f), _hub ? "Campus (Esc)" : "Back")) _page = Home;
 
-            // Slots: four across, two rows.
+            // Slots, laid out like the body: helm on top, hands either side of the armor, boots below.
+            var dollLeft = panel.center.x - (3f * SlotSize + 2f * Gap * 2f) * 0.5f;
             var slotRects = new List<(Rect rect, ArtifactSlot slot, int index, string id)>();
-            var top = panel.y + 56f;
-            for (var i = 0; i < Slots.Length; i++)
+            var dragged = _dragging != null ? PrototypeContent.Artifact(_dragging) : null;
+            foreach (var (slot, index, label, col, row) in Slots)
             {
-                var (slot, index, label) = Slots[i];
-                var rect = new Rect(x + (i % 4) * (Tile + Gap), top + (i / 4) * (TileHeight + 22f), Tile, TileHeight);
+                var box = new Rect(dollLeft + col * (SlotSize + Gap * 2f), panel.y + 70f + row * (SlotSize + 26f), SlotSize, SlotSize);
                 var inSlot = profile.Equipped.Where(id => PrototypeContent.Artifact(id).Slot == slot).ToList();
                 var id = index < inSlot.Count ? inSlot[index] : null;
-                GUI.Label(new Rect(rect.x, rect.y - 2f, rect.width, 18f), label, _small);
-                var box = new Rect(rect.x, rect.y + 16f, rect.width, rect.height - 16f);
-                var dragged = _dragging != null ? PrototypeContent.Artifact(_dragging) : null;
+                GUI.Label(new Rect(box.x - 10f, box.y - 19f, box.width + 20f, 18f), label, _faintLabel);
                 var hint = dragged == null ? (Color?)null : dragged.Slot == slot ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : new Color(0.25f, 0.08f, 0.08f, 0.6f);
                 Fill(box, hint ?? new Color(0.12f, 0.12f, 0.15f, 0.95f));
-                if (id != null && !(_dragFromSlot && _dragging == id)) ArtifactTile(box, PrototypeContent.Artifact(id));
-                else if (id == null) GUI.Label(box, "empty", _faint);
+                if (id != null && !(_dragFromSlot && _dragging == id)) IconTile(box, PrototypeContent.Artifact(id));
                 slotRects.Add((box, slot, index, id));
             }
 
-            var statsY = top + 2f * (TileHeight + 22f) + 4f;
-            GUI.Label(new Rect(x, statsY, panel.width - 32f, 20f),
-                $"Gear score {build.GearScore}   HP {build.MaxHp:0}   MP {build.MaxMp:0}   Str {build.Strength:0}   Int {build.Intelligence:0}", _small);
-            GUI.Label(new Rect(x, statsY + 18f, panel.width - 32f, 20f),
-                $"Def {build[StatKind.Def]:0}   Res {build[StatKind.Res]:0}   Crit {build.CritChance:P0}", _small);
-
-            // The bag: owned artifacts not worn.
-            var bagTop = statsY + 50f;
-            GUI.Label(new Rect(x, bagTop, panel.width - 32f, 24f), "Bag   (drag onto a slot to equip; drag out of a slot to take off)", _label);
-            var bag = new Rect(x, bagTop + 28f, panel.width - 32f, panel.yMax - bagTop - 110f);
+            // The bag: owned artifacts not worn, as pictures.
+            var bagTop = panel.y + 70f + 3f * (SlotSize + 26f) + 4f;
+            GUI.Label(new Rect(panel.x + 16f, bagTop, panel.width - 32f, 22f), "Bag   drag onto a slot to equip, out of a slot to take off; click for details", _small);
+            var bag = new Rect(panel.x + 16f, bagTop + 26f, panel.width - 32f, panel.yMax - bagTop - 42f);
             Fill(bag, new Color(0.08f, 0.08f, 0.1f, 0.9f));
             var loose = profile.Artifacts.Where(a => !profile.Equipped.Contains(a.Id)).ToList();
             if (profile.Artifacts.Count == 0) GUI.Label(bag, "No artifacts yet. Beat a Guardian to earn one.", _faint);
+            var perRow = Mathf.Max(1, Mathf.FloorToInt((bag.width - 8f) / (BagSize + Gap)));
             var tiles = new List<(Rect rect, string id)>();
             for (var i = 0; i < loose.Count; i++)
             {
-                var rect = new Rect(bag.x + 8f + (i % 4) * (Tile + Gap), bag.y + 8f + (i / 4) * (TileHeight - 16f + Gap), Tile, TileHeight - 16f);
-                if (!(!_dragFromSlot && _dragging == loose[i].Id))
-                {
-                    Fill(rect, new Color(0.14f, 0.14f, 0.17f, 0.95f));
-                    ArtifactTile(rect, PrototypeContent.Artifact(loose[i].Id), loose[i].Count);
-                }
+                var rect = new Rect(bag.x + 8f + (i % perRow) * (BagSize + Gap), bag.y + 8f + (i / perRow) * (BagSize + Gap), BagSize, BagSize);
+                Fill(rect, new Color(0.14f, 0.14f, 0.17f, 0.95f));
+                if (!(!_dragFromSlot && _dragging == loose[i].Id)) IconTile(rect, PrototypeContent.Artifact(loose[i].Id), loose[i].Count);
                 tiles.Add((rect, loose[i].Id));
             }
 
-            // What the pointer is over: its full description.
-            string hover = _dragging;
-            if (hover == null)
-            {
-                foreach (var t in tiles) if (t.rect.Contains(e.mousePosition)) hover = t.id;
-                foreach (var t in slotRects) if (t.id != null && t.rect.Contains(e.mousePosition)) hover = t.id;
-            }
-            if (hover != null)
-            {
-                var a = PrototypeContent.Artifact(hover);
-                var info = new Rect(x, panel.yMax - 76f, panel.width - 32f, 64f);
-                Fill(info, new Color(0.16f, 0.13f, 0.08f, 0.95f));
-                GUI.Label(new Rect(info.x + 8f, info.y + 4f, info.width - 16f, 20f), $"{a.Name}   {a.Rarity} {Progress.SlotName(a.Slot)}", _label);
-                GUI.Label(new Rect(info.x + 8f, info.y + 24f, info.width - 16f, 20f), a.Description, _small);
-                GUI.Label(new Rect(info.x + 8f, info.y + 42f, info.width - 16f, 20f), StatLine(a), _small);
-            }
-
-            // Drag and drop.
+            if (_popup != null) Popup(screen, PrototypeContent.Artifact(_popup), e);
             if (_busy) return;
-            if (e.type == EventType.MouseDown && e.button == 0 && _dragging == null)
+
+            // Press, then either drag (moved a little) or click (released in place: details).
+            if (e.type == EventType.MouseDown && e.button == 0 && _popup == null)
             {
-                foreach (var t in tiles)
-                    if (t.rect.Contains(e.mousePosition)) { StartDrag(t.id, false, t.rect, e); return; }
-                foreach (var t in slotRects)
-                    if (t.id != null && t.rect.Contains(e.mousePosition)) { StartDrag(t.id, true, t.rect, e); return; }
+                foreach (var t in tiles) if (t.rect.Contains(e.mousePosition)) Press(t.id, false, t.rect, e);
+                foreach (var t in slotRects) if (t.id != null && t.rect.Contains(e.mousePosition)) Press(t.id, true, t.rect, e);
             }
-            else if (e.type == EventType.MouseDrag && _dragging != null) e.Use();
-            else if (e.type == EventType.MouseUp && _dragging != null)
+            else if (e.type == EventType.MouseDrag && _pressed != null)
             {
-                var id = _dragging;
-                var fromSlot = _dragFromSlot;
-                _dragging = null;
+                if (_dragging == null && (e.mousePosition - _pressedAt).magnitude > DragStart)
+                {
+                    _dragging = _pressed;
+                    _dragFromSlot = _pressedFromSlot;
+                }
                 e.Use();
+            }
+            else if (e.type == EventType.MouseUp && _pressed != null)
+            {
+                var id = _pressed;
+                var wasDrag = _dragging != null;
+                var fromSlot = _dragFromSlot;
+                _pressed = _dragging = null;
+                e.Use();
+                if (!wasDrag)
+                {
+                    _popup = id;
+                    return;
+                }
                 foreach (var t in slotRects)
                     if (t.rect.Contains(e.mousePosition))
                     {
@@ -327,28 +329,91 @@ namespace TheArtifacts.PC.Game
             }
             if (_dragging != null)
             {
-                var a = PrototypeContent.Artifact(_dragging);
-                var r = new Rect(e.mousePosition.x - _dragOffset.x, e.mousePosition.y - _dragOffset.y, Tile, TileHeight - 16f);
-                Fill(r, new Color(0.25f, 0.22f, 0.12f, 0.9f));
-                ArtifactTile(r, a);
+                var r = new Rect(e.mousePosition.x - _dragOffset.x, e.mousePosition.y - _dragOffset.y, BagSize, BagSize);
+                Fill(r, new Color(0.25f, 0.22f, 0.12f, 0.75f));
+                IconTile(r, PrototypeContent.Artifact(_dragging));
             }
         }
 
-        void StartDrag(string id, bool fromSlot, Rect rect, Event e)
+        void Press(string id, bool fromSlot, Rect rect, Event e)
         {
-            _dragging = id;
-            _dragFromSlot = fromSlot;
-            _dragOffset = e.mousePosition - rect.position;
+            _pressed = id;
+            _pressedFromSlot = fromSlot;
+            _pressedAt = e.mousePosition;
+            _dragOffset = new Vector2(BagSize * 0.5f, BagSize * 0.5f);
             _status = null;
             e.Use();
         }
 
-        /// <summary>An artifact's tile: a band in its grade's colour, its name, its grade.</summary>
-        void ArtifactTile(Rect r, ArtifactDef a, int count = 1)
+        /// <summary>Current stats, each with how much the equipped artifacts add to the bare character (+100).</summary>
+        void StatsWindow(Rect r, PlayerBuild build)
         {
-            Fill(new Rect(r.x, r.y, r.width, 4f), RarityColor(a.Rarity));
-            GUI.Label(new Rect(r.x + 6f, r.y + 6f, r.width - 12f, r.height - 26f), a.Name, _tile);
-            GUI.Label(new Rect(r.x + 6f, r.yMax - 20f, r.width - 12f, 18f), a.Rarity + (count > 1 ? $"  x{count}" : ""), _small);
+            var bare = PrototypeContent.Build(new string[0]);
+            Fill(r, new Color(0.04f, 0.04f, 0.06f, 0.82f));
+            GUI.Label(new Rect(r.x + 12f, r.y + 6f, r.width - 24f, 26f), $"Stats   gear score {build.GearScore}", _label);
+            var y = r.y + 34f;
+            void Row(string name, string value, string bonus)
+            {
+                GUI.Label(new Rect(r.x + 12f, y, 110f, 22f), name, _small);
+                GUI.Label(new Rect(r.x + 120f, y, 70f, 22f), value, _label);
+                if (bonus != null) GUI.Label(new Rect(r.x + 186f, y, 80f, 22f), bonus, _bonus);
+                y += 24f;
+            }
+            foreach (var (stat, name) in Stats)
+            {
+                var gain = build[stat] - bare[stat];
+                Row(name, $"{build[stat]:0}", Mathf.Abs(gain) >= 0.5f ? $"({gain:+0;-0})" : null);
+            }
+            var crit = (build.CritChance - bare.CritChance) * 100f;
+            Row("Crit chance", $"{build.CritChance:P0}", Mathf.Abs(crit) >= 0.5f ? $"({crit:+0;-0}%)" : null);
+        }
+
+        /// <summary>An artifact's picture with a band in its grade's colour (its name if there is no picture).</summary>
+        void IconTile(Rect r, ArtifactDef a, int count = 1)
+        {
+            var icon = Icon(a.Id);
+            if (icon != null) GUI.DrawTexture(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), icon, ScaleMode.ScaleToFit);
+            else GUI.Label(new Rect(r.x + 4f, r.y + 6f, r.width - 8f, r.height - 12f), a.Name, _tile);
+            Fill(new Rect(r.x, r.yMax - 4f, r.width, 4f), RarityColor(a.Rarity));
+            if (count > 1) GUI.Label(new Rect(r.xMax - 30f, r.y + 2f, 28f, 18f), $"x{count}", _small);
+        }
+
+        /// <summary>The clicked artifact's details: grade, slot, effect, stats.</summary>
+        void Popup(Rect screen, ArtifactDef a, Event e)
+        {
+            var r = new Rect(screen.center.x - 190f, screen.center.y - 130f, 380f, 250f);
+            Fill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), RarityColor(a.Rarity));
+            Fill(r, new Color(0.07f, 0.07f, 0.09f, 0.98f));
+            var icon = Icon(a.Id);
+            if (icon != null) GUI.DrawTexture(new Rect(r.x + 14f, r.y + 14f, 96f, 96f), icon, ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(r.x + 122f, r.y + 14f, r.width - 136f, 48f), a.Name, _tile);
+            GUI.Label(new Rect(r.x + 122f, r.y + 62f, r.width - 136f, 22f), $"{a.Rarity}   {Progress.SlotName(a.Slot)}", _small);
+            GUI.Label(new Rect(r.x + 14f, r.y + 120f, r.width - 28f, 44f), a.Description, _wrapPlain);
+            GUI.Label(new Rect(r.x + 14f, r.y + 166f, r.width - 28f, 40f), StatLine(a), _wrapPlain);
+            if (GUI.Button(new Rect(r.xMax - 100f, r.yMax - 40f, 86f, 28f), "Close")
+                || e.type == EventType.MouseDown && !r.Contains(e.mousePosition))
+            {
+                _popup = null;
+                if (e.type == EventType.MouseDown) e.Use();
+            }
+        }
+
+        Texture2D Icon(string id)
+        {
+            if (_icons.TryGetValue(id, out var cached)) return cached;
+            Texture2D icon = null;
+            try
+            {
+                var path = System.IO.Path.Combine(Application.streamingAssetsPath, "icons", id + ".png");
+                if (System.IO.File.Exists(path))
+                {
+                    icon = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (!icon.LoadImage(System.IO.File.ReadAllBytes(path))) icon = null;
+                }
+            }
+            catch (Exception ex) { Debug.LogWarning($"artifact_icon_missing id={id}: {ex.Message}"); }
+            _icons[id] = icon;
+            return icon;
         }
 
         static Color RarityColor(Rarity rarity) => rarity switch
@@ -363,8 +428,8 @@ namespace TheArtifacts.PC.Game
         {
             var parts = new List<string>();
             void Add(string name, float v) { if (v != 0f) parts.Add($"{name} +{v:0}"); }
-            Add("HP", a.Hp); Add("MP", a.Mp); Add("Str", a.Strength); Add("Int", a.Intelligence); Add("Agi", a.Agility);
-            Add("Def", a.Def); Add("Res", a.Res); Add("Prec", a.Precision); Add("Speed", a.Speed);
+            Add("HP", a.Hp); Add("MP", a.Mp); Add("Strength", a.Strength); Add("Intelligence", a.Intelligence); Add("Agility", a.Agility);
+            Add("Defense", a.Def); Add("Resistance", a.Res); Add("Precision", a.Precision); Add("Speed", a.Speed);
             return string.Join("   ", parts);
         }
 

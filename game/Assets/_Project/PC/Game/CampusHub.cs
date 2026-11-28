@@ -221,7 +221,7 @@ namespace TheArtifacts.PC.Game
                 mark.BeamTransform.localScale = new Vector3(width, 15f, width);
             }
 
-            var lookAt = showcase ? _player.position + new Vector3(1.8f, -0.05f, 0f) : _player.position + Vector3.forward * 2f;
+            var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + Vector3.forward * 2f;
             var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f) : _player.position + new Vector3(0f, 19f, -13f);
             if (!_cameraPlaced)
             {
