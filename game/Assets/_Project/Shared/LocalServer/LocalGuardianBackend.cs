@@ -46,7 +46,10 @@ namespace TheArtifacts.LocalServer
 
             var request = new UnityWebRequest(Url, UnityWebRequest.kHttpVerbPOST)
             {
-                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(GuardianDecisionJson.WriteCall(call))),
+                uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(GuardianDecisionJson.WriteCall(call)))
+                {
+                    contentType = "application/json",  // the server refuses anything else
+                },
                 downloadHandler = new DownloadHandlerBuffer(),
                 timeout = RequestTimeoutSeconds,
             };
