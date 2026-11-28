@@ -213,6 +213,9 @@ namespace TheArtifacts.Core.Combat
         /// the student found the fight easier, so the Guardian casts faster.
         /// </summary>
         public const float TellSpeed = 0.7f;
+        /// <summary>A knocked-back player flies for this long, then needs <see cref="KnockdownRecovery"/> to act again.</summary>
+        public const float KnockbackTime = 0.3f;
+        public const float KnockdownRecovery = 0.2f;
 
         /// <summary>Combat Spec 4.8: slower than the player's 7 m/s so evading is always possible.</summary>
         public const float MoveSpeed = 5f;
@@ -252,6 +255,11 @@ namespace TheArtifacts.Core.Combat
         public float BuffAutoMultiplier = 1f;
         /// <summary>Crowd control on a hit: a slow (moves at 1 − <see cref="SlowFraction"/>) or a root (cannot move or leap).</summary>
         public PlayerStatus PlayerStatus;
+        /// <summary>
+        /// How far a hit throws the player away from the Guardian, metres [DECIDED 2026-11-28 after the first external
+        /// playtest]: it tells her she was hit, and costs her position and a moment of control (<see cref="GuardianRules.KnockbackTime"/>).
+        /// </summary>
+        public float Knockback;
         public float StatusDuration;
         public float SlowFraction;
         public bool IsCrowdControl => PlayerStatus != PlayerStatus.None;
@@ -398,14 +406,14 @@ namespace TheArtifacts.Core.Combat
 
         public static readonly IReadOnlyList<GuardianSkillDef> Skills = new[]
         {
-            new GuardianSkillDef { Id = "cleave", Name = "Cleave", Shape = AreaShape.Cone, AngleDegrees = 90f, Range = 6f, Tell = 1.2f, MinTell = 0.7f, BaseDamage = 200f, Recovery = 1.0f, DamageType = DamageType.Physical },
-            new GuardianSkillDef { Id = "slam", Name = "Slam", Shape = AreaShape.Circle, Range = 5f, Tell = 1.6f, MinTell = 0.8f, BaseDamage = 250f, Recovery = 1.5f, DamageType = DamageType.Physical },
-            new GuardianSkillDef { Id = "charge", Name = "Charge", Shape = AreaShape.Line, Range = 15f, Width = 3f, Tell = 1.4f, MinTell = 0.7f, BaseDamage = 220f, Recovery = 2.0f, DamageType = DamageType.Physical },
-            new GuardianSkillDef { Id = "rings", Name = "Shock Rings", Shape = AreaShape.Ring, InnerRadius = 4f, Range = 12f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.2f, DamageType = DamageType.Magic },
-            new GuardianSkillDef { Id = "embers", Name = "Embers", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 120f, Recovery = 0.8f, DamageType = DamageType.Magic, Pulses = 3, PulseInterval = 0.6f },
+            new GuardianSkillDef { Id = "cleave", Name = "Cleave", Shape = AreaShape.Cone, AngleDegrees = 90f, Range = 6f, Tell = 1.2f, MinTell = 0.7f, BaseDamage = 200f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 3f },
+            new GuardianSkillDef { Id = "slam", Name = "Slam", Shape = AreaShape.Circle, Range = 5f, Tell = 1.6f, MinTell = 0.8f, BaseDamage = 250f, Recovery = 1.5f, DamageType = DamageType.Physical, Knockback = 4.5f },
+            new GuardianSkillDef { Id = "charge", Name = "Charge", Shape = AreaShape.Line, Range = 15f, Width = 3f, Tell = 1.4f, MinTell = 0.7f, BaseDamage = 220f, Recovery = 2.0f, DamageType = DamageType.Physical, Knockback = 6f },
+            new GuardianSkillDef { Id = "rings", Name = "Shock Rings", Shape = AreaShape.Ring, InnerRadius = 4f, Range = 12f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.2f, DamageType = DamageType.Magic, Knockback = 3.5f },
+            new GuardianSkillDef { Id = "embers", Name = "Embers", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 120f, Recovery = 0.8f, DamageType = DamageType.Magic, Pulses = 3, PulseInterval = 0.6f, Knockback = 1.5f },
             new GuardianSkillDef { Id = "fury", Name = "Fury", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 8f, BuffAutoMultiplier = 1.5f },
             // Crowd control [DECIDED 2026-11-28]: little damage, but they set up the next skill (Combo leads with them).
-            new GuardianSkillDef { Id = "frost", Name = "Frost Wave", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f },
+            new GuardianSkillDef { Id = "frost", Name = "Frost Wave", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f, Knockback = 2f },
             new GuardianSkillDef { Id = "bind", Name = "Binding Glyph", Shape = AreaShape.CirclesOnPlayer, Range = 2.5f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 40f, Recovery = 0.5f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Root, StatusDuration = 1.6f },
         };
 

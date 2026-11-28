@@ -155,6 +155,8 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunFor(sim, 5f);
             sim.ApplyGuardianStatus(GuardianStatus.Stun, 3f);  // no opening, so no crit, whatever the Guardian was doing
+            RunUntil(sim, s => !s.IsKnockedDown, 1f);
+            Engage(sim);  // a hit may have thrown her back
             Finish(sim, Ability.DoubleStrike);
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(4f * PlayerRules.DoubleStrikeCoefficient * 40f)).Within(1e-3));
         }
@@ -394,6 +396,19 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(new[] { "slam", "cleave" }, Does.Contain(tells[1]));
         }
 
+        [Test]
+        public void GuardianHit_KnocksThePlayerBack_AndBriefly_TakesControl()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerKnockedBack), 15f);
+            Assert.That(sim.IsKnockedDown);
+            Assert.That(sim.BlockReason(Ability.DoubleStrike), Is.EqualTo("knocked down"));
+            var before = sim.DistanceToGuardian;
+            RunUntil(sim, s => !s.IsKnockedDown, 1f, s => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized()));
+            Assert.That(sim.DistanceToGuardian, Is.GreaterThan(before + 3f), "thrown away from the Guardian, whatever she pressed");
+        }
+
         // ---------- Weak points: Alma Mater's owl (GDD 6.7) ----------
 
         static CombatSim AlmaMater() => new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1,
@@ -580,7 +595,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Use(sim, Ability.UltimateSlash);
             Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("UltimateSlash:opening"));
 
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
             Assert.That(sim.BlockReason(Ability.UltimateSlash), Is.Null);
         }
 
@@ -589,7 +604,7 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             Engage(sim);
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
             var hp = sim.PlayerHp;
             var positions = new System.Collections.Generic.List<Vec2>();
 
@@ -779,7 +794,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
             Assert.That(sim.CritChance, Is.Zero);
 
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
             Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "cleave"), Is.EqualTo(200f));
             Assert.That(sim.CritChance, Is.EqualTo(PlayerRules.OpeningCritBonus));
@@ -800,8 +815,8 @@ namespace TheArtifacts.Core.Tests.Combat
             {
                 var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed);
                 Engage(sim);
-                RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
-                Use(sim, Ability.DoubleStrike);  // its first hit lands at once, in the opening
+                RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
+                Finish(sim, Ability.DoubleStrike);  // it dashes back in (the hit threw her back); the first hit lands in the opening
                 var first = sim.Events.First(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike");
                 if (sim.Events.Any(e => e.Type == CombatEventType.CriticalHit && e.Id == "double_strike" && e.Time == first.Time)) crits++;
             }
@@ -828,7 +843,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var sim = Sim(PrototypeContent.StarterBuild, "T5", "steady", "slam", "cleave", "charge");
             Engage(sim);
 
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
             Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f).Within(1e-3));
         }
@@ -855,7 +870,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "rings", "slam", "cleave");
             Engage(sim);
 
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SkillMissed && e.Id == "rings"), Is.True);
         }
@@ -987,7 +1002,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.CooldownRemaining(Ability.Lunge), Is.GreaterThan(0f));
             Engage(sim);
 
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
             Use(sim, Ability.UltimateSlash);
 
             Assert.That(sim.CooldownRemaining(Ability.Lunge), Is.Zero);
@@ -999,7 +1014,7 @@ namespace TheArtifacts.Core.Tests.Combat
             // Max HP 1150 after the plate; standing in Slam leaves the player well below full.
             var sim = Sim(TestArtifacts.With(TestArtifacts.WardensPlate), "T3", "steady", "slam", "cleave", "charge");
             Engage(sim);
-            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
             Use(sim, Ability.Guard);
 

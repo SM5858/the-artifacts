@@ -90,6 +90,55 @@ namespace TheArtifacts.PC.Combat
         bool _outcomeRecorded;
         /// <summary>The Guardian's opening line stays on screen until this time.</summary>
         float _announcementUntil;
+        // Feedback added after the first external playtest (2026-11-28): the tester mashed Q not knowing about cooldowns,
+        // never found when Ultimate Slash works, and rarely used T and F.
+        readonly Dictionary<Ability, float> _cooldownTotal = new Dictionary<Ability, float>();
+        readonly Dictionary<Ability, float> _rejectedAt = new Dictionary<Ability, float>();
+        string _notice;
+        float _noticeUntil, _shakeUntil, _shakeAmount, _shakeLength;
+
+        static string SkillName(Ability a) => a switch
+        {
+            Ability.DoubleStrike => "Q Double Strike",
+            Ability.Evade => "W Evade",
+            Ability.Lunge => "E Lunge",
+            Ability.UltimateSlash => "R Ultimate Slash",
+            Ability.LightningBolt => "T Lightning",
+            Ability.FireBolt => "F Fire Bolt",
+            _ => a.ToString(),
+        };
+
+        void Shake(float amount, float seconds)
+        {
+            if (Time.time < _shakeUntil && _shakeAmount > amount) return;
+            _shakeAmount = amount;
+            _shakeLength = seconds;
+            _shakeUntil = Time.time + seconds;
+        }
+
+        void Notice(string text)
+        {
+            _notice = text;
+            _noticeUntil = Time.time + 1.8f;
+        }
+
+        /// <summary>Says why a skill key did nothing, so a new player learns about cooldowns, ranges, and Ultimate Slash's rule.</summary>
+        void ExplainRejection(string id)
+        {
+            var parts = id.Split(':');
+            if (parts.Length != 2 || !System.Enum.TryParse<Ability>(parts[0], out var ability)) return;
+            _rejectedAt[ability] = Time.time;
+            var name = SkillName(ability);
+            switch (parts[1])
+            {
+                case "cooldown": Notice($"{name} is on cooldown: ready in {_sim.CooldownRemaining(ability):0.0} s"); break;
+                case "gcd": Notice("Wait a moment: 1 s between skills"); break;
+                case "opening": Notice("Ultimate Slash works only while the Guardian glows GREEN (right after its attack)"); break;
+                case "range": Notice(ability == Ability.LightningBolt ? "T Lightning reaches 7 m around you: get closer" : $"{name}: too far from the Guardian"); break;
+                case "mana": Notice($"{name}: not enough MP"); break;
+                case "rooted": Notice("Rooted! W Evade breaks free"); break;
+            }
+        }
         const float AnnouncementSeconds = 4f;
         float _accumulator;
         Ability _pendingAbility;
@@ -499,6 +548,11 @@ namespace TheArtifacts.PC.Combat
             _camera.transform.position = Vector3.Lerp(_camera.transform.position, target, 1f - Mathf.Exp(-10f * Time.deltaTime));
             var lookAt = Vector3.Lerp(_player.position, _guardian.position, 0.5f) + Vector3.up;
             _camera.transform.rotation = Quaternion.LookRotation(lookAt - _camera.transform.position);
+            if (Time.time < _shakeUntil)
+            {
+                var left = (_shakeUntil - Time.time) / Mathf.Max(0.01f, _shakeLength);
+                _camera.transform.position += Random.insideUnitSphere * (_shakeAmount * left);
+            }
         }
 
         // ---------------- Visuals ----------------
@@ -951,7 +1005,13 @@ namespace TheArtifacts.PC.Combat
             for (; _eventCursor < events.Count; _eventCursor++)
             {
                 var e = events[_eventCursor];
-                if (e.Type == CombatEventType.PlayerDamaged && e.Amount > 0f) _hurtUntil = Time.time + 0.15f;
+                if (e.Type == CombatEventType.PlayerDamaged && e.Amount > 0f)
+                {
+                    _hurtUntil = Time.time + 0.15f;
+                    Shake(e.Id == "guardian_auto" ? 0.08f : 0.2f, 0.2f);
+                }
+                if (e.Type == CombatEventType.PlayerKnockedBack) Shake(0.45f, 0.35f);
+                if (e.Type == CombatEventType.AbilityRejected) ExplainRejection(e.Id);
                 // The model lunges when a skill lands (hit or dodged) and swings lighter for an auto-attack.
                 if (e.Type == CombatEventType.SkillHit || e.Type == CombatEventType.SkillMissed) _motion?.Strike();
                 if (e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto") _motion?.Strike(0.5f);
@@ -974,6 +1034,7 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.PlayerDamaged when e.Id == "guardian_auto" => $"Guardian strikes you {e.Amount:0}",
                     CombatEventType.TellStarted => $"Guardian readies {Name(e.Id)}",
                     CombatEventType.SkillHit => $"{Name(e.Id)} hits you",
+                    CombatEventType.PlayerKnockedBack => "  knocked back!",
                     CombatEventType.SkillMissed => $"You avoid {Name(e.Id)}",
                     CombatEventType.Evaded => $"  evaded {Name(e.Id)}!",
                     CombatEventType.PlayerStatusApplied => e.Id == "Root" ? $"ROOTED for {e.Amount:0.#}s  (W Evade breaks it)" : $"SLOWED for {e.Amount:0.#}s  (W Evade breaks it)",
@@ -1085,15 +1146,62 @@ namespace TheArtifacts.PC.Combat
                 var cd = _sim.CooldownRemaining(ability);
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
                 var blocked = _sim.BlockReason(ability, spell ? _spellTarget : null);
-                Bar(slot, 1f, blocked == null ? new Color(0.2f, 0.25f, 0.35f) : new Color(0.12f, 0.12f, 0.14f));
-                // Ultimate Slash lights up gold when the Guardian is open (green) and it is ready.
-                if (ability == Ability.UltimateSlash && blocked == null) Bar(slot, 1f, new Color(0.75f, 0.55f, 0.1f));
+                // Ready skills light up (the spells in their colors, Ultimate Slash gold); a cooldown drains as a dark band.
+                var ready = blocked == null ? ability switch
+                {
+                    Ability.UltimateSlash => new Color(0.75f, 0.55f, 0.1f),
+                    Ability.LightningBolt => new Color(0.15f, 0.35f, 0.75f),
+                    Ability.FireBolt => new Color(0.7f, 0.3f, 0.08f),
+                    _ => new Color(0.2f, 0.3f, 0.42f),
+                } : new Color(0.12f, 0.12f, 0.14f);
+                Bar(slot, 1f, ready);
+                if (cd > 0f)
+                {
+                    if (!_cooldownTotal.TryGetValue(ability, out var total) || cd > total) _cooldownTotal[ability] = total = cd;
+                    Fill(new Rect(slot.x, slot.y, slot.width * cd / total, slot.height), new Color(0f, 0f, 0f, 0.55f));
+                }
+                else _cooldownTotal.Remove(ability);
+                if (_rejectedAt.TryGetValue(ability, out var at) && Time.time - at < 0.35f)
+                    Fill(slot, new Color(1f, 0.15f, 0.1f, 0.45f * (1f - (Time.time - at) / 0.35f)));
                 GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}"
                     : blocked == "opening" ? $"{label}\nwhen green"
                     : blocked is "range" or "mana" or "target" or "rooted" ? $"{label}\n{blocked}" : label, _center);
             }
             if (_sim.GcdRemaining > 0f)
                 Bar(new Rect(w * 0.5f - 250f, h - 28f, 500f * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 4f), 1f, Color.white);
+
+            // Ultimate Slash's moment: a pulsing gold call to press R while the Guardian is open.
+            if (_sim.Outcome == CombatOutcome.Ongoing && _sim.BlockReason(Ability.UltimateSlash) == null)
+            {
+                var pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 10f);
+                var call = new Rect(w * 0.5f - 230f, h - 205f, 460f, 40f);
+                Fill(call, new Color(0.45f, 0.3f, 0.02f, 0.8f * pulse));
+                GUI.Label(call, "Guardian is open!   Press R  -  ULTIMATE SLASH", _center);
+            }
+            // Why the last key did nothing.
+            if (Time.time < _noticeUntil && _notice != null)
+            {
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((_noticeUntil - Time.time) / 0.5f));
+                var box = new Rect(w * 0.5f - 300f, h - 160f, 600f, 24f);
+                Fill(box, new Color(0.25f, 0.05f, 0.03f, 0.75f));
+                GUI.Label(box, _notice, _center);
+                GUI.color = old;
+            }
+            // First seconds of a fight: the rules a new player could not guess.
+            if (_sim.Time < 12f && _sim.Outcome == CombatOutcome.Ongoing)
+            {
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((12f - _sim.Time) / 2f));
+                var tips = new Rect(w * 0.5f - 330f, h * 0.3f, 660f, 92f);
+                Fill(tips, new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(tips,
+                    "Skills have cooldowns: the dark band on a slot drains until it is ready again.\n" +
+                    "Step out of the red areas.  W Evade dashes you through an attack (and out of a slow or root).\n" +
+                    "T Lightning hits everything within 7 m.  Hold F, aim with the mouse, release: a strong fireball.\n" +
+                    "When the Guardian glows GREEN after its attack, press R for Ultimate Slash.", _center);
+                GUI.color = old;
+            }
 
             ArtifactSkillBar(w, h);
 
@@ -1176,6 +1284,14 @@ namespace TheArtifacts.PC.Combat
             if (_swapFrom != slot) _sim.SwapArtifactSkills(_swapFrom, slot);
             _swapFrom = SkillBarSlot.None;
             _preferredBar = _sim.ArtifactSkillBar.ToArray();
+        }
+
+        static void Fill(Rect r, Color color)
+        {
+            var old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
         }
 
         static void Bar(Rect r, float fill, Color color)

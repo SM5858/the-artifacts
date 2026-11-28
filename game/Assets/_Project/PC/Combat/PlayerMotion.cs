@@ -41,7 +41,9 @@ namespace TheArtifacts.PC.Combat
         /// [DECIDED 2026-11-28].
         /// </summary>
         public float GuardianTop = 2f;
-        bool _ultimate;
+        bool _ultimate, _knockedDown;
+        /// <summary>A Guardian hit's knockback (1 at the hit, fading): she is thrown back, leaning far back, arms flung.</summary>
+        float _knock;
         int _ultimateCut;
         /// <summary>Her own chest height, metres: no rise for a Guardian this size or smaller.</summary>
         const float OwnChest = 1.25f;
@@ -123,6 +125,7 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.GuardianDamaged when e.Id == "auto": Play(Action.Slash); break;
                 case CombatEventType.GuardianDamaged when e.Id == "ultimate_slash": Play((_ultimateCut++ & 1) == 0 ? Action.Slash : Action.Double); break;
                 case CombatEventType.PlayerDamaged when e.Amount > 0f: _flinch = 1f; break;
+                case CombatEventType.PlayerKnockedBack: _knock = 1f; break;
                 case CombatEventType.DashStarted: Play(Action.Dash); break;
                 case CombatEventType.AbilityUsed:
                     switch (e.Id)
@@ -192,7 +195,7 @@ namespace TheArtifacts.PC.Combat
         public void Reset()
         {
             ResetCape();
-            _time = _runPhase = _moving = _guard = _flinch = _fall = _grip = _fromWeight = 0f;
+            _time = _runPhase = _moving = _guard = _flinch = _fall = _grip = _fromWeight = _knock = 0f;
             _leap = -1f;
             _action = Action.None;
             _from = _current = Key.Zero;
@@ -216,7 +219,9 @@ namespace TheArtifacts.PC.Combat
             var alive = sim.Outcome != CombatOutcome.Loss;
             // Ultimate Slash teleports her between blows: that is not running.
             _ultimate = sim.IsUltimateActive;
-            _moving = Damp(_moving, alive && speed > 0.5f && !_ultimate ? 1f : 0f, _ultimate ? 30f : 8f, dt);
+            _knockedDown = sim.IsKnockedDown;
+            _knock = Mathf.Max(0f, _knock - dt / 0.55f);
+            _moving = Damp(_moving, alive && speed > 0.5f && !_ultimate && !_knockedDown ? 1f : 0f, _ultimate || _knockedDown ? 30f : 8f, dt);
             _runPhase += dt * Mathf.Min(speed, 12f) * Stride;
             _guard = Damp(_guard, sim.GuardRemaining > 0f ? 1f : 0f, 14f, dt);
             _flinch = Mathf.Max(0f, _flinch - dt / 0.25f);
@@ -231,7 +236,7 @@ namespace TheArtifacts.PC.Combat
 
             // Face where she is going while she moves (even mid-swing or mid-cast); standing, face the Guardian.
             var toGuardian = sim.GuardianPosition - sim.PlayerPosition;
-            var face = speed > 0.5f && !_ultimate ? velocity : toGuardian;
+            var face = speed > 0.5f && !_ultimate && !_knockedDown ? velocity : toGuardian;
             if (alive && face.LengthSquared > 1e-6f)
                 _frame.rotation = _ultimate
                     ? Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y))  // each blink lands facing it
@@ -387,7 +392,8 @@ namespace TheArtifacts.PC.Combat
                 }
             }
             _root.localPosition = _rootPosition + new Vector3(0f, bob - crouch - 0.05f * f, 0f) + root;
-            _root.localRotation = Quaternion.AngleAxis(-80f * f - 6f * fl, Vector3.right) * _rootRotation;
+            var knock = Mathf.Sin(Mathf.Clamp01(_knock) * Mathf.PI * 0.5f);
+            _root.localRotation = Quaternion.AngleAxis(-80f * f - 6f * fl - 40f * knock, Vector3.right) * _rootRotation;
 
             // Legs: a run with folding knees and swinging thighs; the clip's stance (thigh pitch, knee bend) when planted,
             // the thighs turned back against the hips so the feet stay put; bent knees on guard.

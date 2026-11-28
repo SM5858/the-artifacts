@@ -86,6 +86,8 @@ namespace TheArtifacts.Core.Combat
         LoreTriggered,
         /// <summary>A spell of another element hit a lore target and did nothing; Id is "target:ability".</summary>
         LoreNoEffect,
+        /// <summary>A Guardian skill threw the player back; Id is the skill, Amount the distance.</summary>
+        PlayerKnockedBack,
         /// <summary>A Guardian skill put crowd control on the player; Id is the status (Slow, Root), Amount its duration.</summary>
         PlayerStatusApplied,
         /// <summary>A Guardian hit passed through the player during Evade; Id is its source.</summary>
@@ -171,6 +173,9 @@ namespace TheArtifacts.Core.Combat
         public float SlowRemaining { get; private set; }
         public float RootRemaining { get; private set; }
         public bool IsRooted => RootRemaining > 0f;
+        /// <summary>Thrown back by a Guardian hit, then getting up: she cannot move or act until this runs out.</summary>
+        public float KnockdownRemaining { get; private set; }
+        public bool IsKnockedDown => KnockdownRemaining > 0f;
         public bool IsEvading => _evadeLeft > 0f;
         /// <summary>Ultimate Slash is under way (blows still to land): she blinks around the Guardian, untouchable.</summary>
         public bool IsUltimateActive => _strikes.Any(s => s.Ability == Ability.UltimateSlash);
@@ -216,7 +221,8 @@ namespace TheArtifacts.Core.Combat
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
             { Ability.FireBolt, 0f }, { Ability.Evade, 0f },
         };
-        float _slowFraction, _evadeLeft;
+        float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
+        Vec2 _knockDir;
         Vec2 _evadeDir, _moveInput, _aimInput;
         bool _hasAim;
         int _nextProjectileId, _blinkCount;
@@ -327,7 +333,8 @@ namespace TheArtifacts.Core.Combat
             _moveInput = input.Move;
             _hasAim = input.Aim.HasValue;
             _aimInput = input.Aim ?? Vec2.Zero;
-            if (_dash.HasValue) Dash(dt);
+            if (IsKnockedDown) KnockStep(dt);
+            else if (_dash.HasValue) Dash(dt);
             else if (IsEvading) EvadeStep(dt);
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
@@ -339,7 +346,7 @@ namespace TheArtifacts.Core.Combat
                 Emit(CombatEventType.AbilityUsed, AutoAttacking ? "auto_attack_on" : "auto_attack_off", 0f);
             }
             if (input.Ability != Ability.None) TryUse(input.Ability, input.Target);
-            if (input.ArtifactSkill != SkillBarSlot.None) TryUseArtifactSkill(input.ArtifactSkill);
+            if (input.ArtifactSkill != SkillBarSlot.None && !IsKnockedDown) TryUseArtifactSkill(input.ArtifactSkill);
             PlayerAutoAttack(standing: input.Move.LengthSquared < 1e-8f);
             if (CheckEnd()) return;
 
@@ -448,6 +455,34 @@ namespace TheArtifacts.Core.Combat
             PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + _evadeDir * (PlayerRules.EvadeDistance / PlayerRules.EvadeTime * step)));
         }
 
+        /// <summary>Flying back from a hit (sliding round the Guardian's body and stopping at the arena edge), then getting up.</summary>
+        void KnockStep(float dt)
+        {
+            if (_knockLeft > 0f)
+            {
+                var step = Math.Min(dt, _knockLeft);
+                _knockLeft -= step;
+                PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + _knockDir * (_knockSpeed * step)));
+            }
+            KnockdownRemaining = Math.Max(0f, KnockdownRemaining - dt);
+        }
+
+        /// <summary>A Guardian hit throws her straight away from the Guardian (along the line for Charge).</summary>
+        void KnockBack(GuardianSkillDef skill, Area area)
+        {
+            if (skill.Knockback <= 0f) return;
+            var dir = area is LineArea line ? line.End - GuardianPosition : PlayerPosition - GuardianPosition;
+            if (dir.LengthSquared < 1e-8f) dir = GuardianFacing;
+            _knockDir = dir.Normalized();
+            _knockSpeed = skill.Knockback / GuardianRules.KnockbackTime;
+            _knockLeft = GuardianRules.KnockbackTime;
+            KnockdownRemaining = GuardianRules.KnockbackTime + GuardianRules.KnockdownRecovery;
+            // A hit cancels what she was doing: a dash-in, a leap, a blow still to land.
+            _dash = null;
+            _strikes.Clear();
+            Emit(CombatEventType.PlayerKnockedBack, skill.Id, skill.Knockback);
+        }
+
         void StartEvade()
         {
             var dir = _moveInput.LengthSquared > 1e-8f ? _moveInput : PlayerPosition - GuardianPosition;
@@ -495,6 +530,7 @@ namespace TheArtifacts.Core.Combat
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
             if (CooldownRemaining(ability) > 0f) return "cooldown";
+            if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
             if (GcdRemaining > 0f) return "gcd";
             if (IsDashMelee(ability) && DistanceToGuardian > PlayerRules.DashInRange) return "range";
@@ -827,7 +863,7 @@ namespace TheArtifacts.Core.Combat
         /// (dodging) or the Guardian is telegraphing a skill, auto-attack never pulls her in.</param>
         void PlayerAutoAttack(bool standing)
         {
-            if (!AutoAttacking || _playerAutoTimer > 0f || IsCommitted) return;
+            if (!AutoAttacking || _playerAutoTimer > 0f || IsCommitted || IsKnockedDown) return;
             if (!InMeleeRange)
             {
                 if (standing && !IsRooted && !IsEvading && Phase != GuardianPhase.Tell && DistanceToGuardian <= PlayerRules.DashInRange) StartDash(Ability.None);
@@ -1158,7 +1194,11 @@ namespace TheArtifacts.Core.Combat
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
                 DamagePlayer(skill.BaseDamage, skill.Id, skill.DamageType);
-                if (PlayerHp > 0f) ApplyPlayerStatus(skill);
+                if (PlayerHp > 0f)
+                {
+                    ApplyPlayerStatus(skill);
+                    KnockBack(skill, t.Area);
+                }
             }
             else
             {
