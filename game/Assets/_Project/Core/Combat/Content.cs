@@ -200,7 +200,7 @@ namespace TheArtifacts.Core.Combat
         /// Every tell is this share of its tier's length (never below the skill's minimum) [DECIDED 2026-11-28]: with Evade
         /// the student found the fight easier, so the Guardian casts faster.
         /// </summary>
-        public const float TellSpeed = 0.85f;
+        public const float TellSpeed = 0.7f;
 
         /// <summary>Combat Spec 4.8: slower than the player's 7 m/s so evading is always possible.</summary>
         public const float MoveSpeed = 5f;

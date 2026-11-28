@@ -101,7 +101,7 @@ The Guardian auto-attacks the player for 20 base damage every 2.5 s when in rang
 
 **Aiming spells (PC, 2026-11-28):** hold F to see the fireball's line toward the mouse; release to cast. T casts at once.
 
-**Faster Guardian casting [DECIDED 2026-11-28]:** every tell is 85% of its tier length (`GuardianRules.TellSpeed`), never below the skill's minimum tell. With Evade the student found the fight easier.
+**Faster Guardian casting [DECIDED 2026-11-28]:** every tell is 70% of its tier length (`GuardianRules.TellSpeed`; 85% earlier the same day), never below the skill's minimum tell. With Evade the student found the fight easier, then still easy to dodge. At T3: Cleave 0.84 s, Slam 1.12 s, Charge 0.98 s, Shock Rings 1.26 s, Embers 0.9 s (floor), Frost Wave 0.77 s, Binding Glyph 0.8 s (floor).
 
 **Guardian crowd control [DECIDED 2026-11-28]:** two skills put a status on the player when they hit. **Frost Wave** (`frost`): 120° cone, 9 m past the body, tell 1.1 s (min 0.7), 60 magic, slows movement 50% for 3 s, recovery 0.6 s. **Binding Glyph** (`bind`): 2.5 m circle on the player, tell 1.0 s (min 0.8), 40 magic, roots (no movement, Lunge, or dash-in) for 1.6 s, recovery 0.5 s. A longer status replaces a shorter; Evade breaks both. They telegraph in blue to violet. The **Combo** strategy leads each pair with a crowd-control skill when the set has one, then a damaging skill; Reactive adds Binding Glyph to its far picks and Frost Wave to its near picks. The agent sees each skill's `crowd_control` effect (prompt 0.2.0).
 
