@@ -66,15 +66,16 @@ The allowed range belongs to each Guardian and is the guard against the main des
 
 | Item | Value | Basis |
 |---|---|---|
-| Model **[DECIDED 2026-11-16]** | `claude-haiku-5-5` (Claude Haiku 5.5) | Fastest current model; the task is a choice among engine-defined options. Price $0.10 / $0.50 per 1M input / output tokens (API list price, checked 2026-11-03; re-check before live evaluation) |
-| Thinking | Disabled for the first build (Haiku 5.5 allows this at effort `high` or below), so the 300-token output cap holds and latency stays low; compare low-effort adaptive thinking in the live trials | Latency and validity measured per C5 |
-| Where it runs | Server side only, in a Unity Gaming Services Cloud Code C# module; the API key lives in UGS secrets, never in the game client | Section 2.4; GDD Q1 |
+| Model **[DECIDED 2026-11-28]** | Gemini, the model named by `COURSE_MODEL` (default `gemini-3.5-flash-lite`), through the Gemini API with `GOOGLE_API_KEY`; code `GeminiGuardianModel.cs` | The student's decision on 2026-11-28: the API and model used in the midterm. Price $0.30 / $2.50 per 1M input / output tokens is an **estimate** (third-party directories, 2026-10-26; confirm on Google's pricing page). Claude Haiku 5.5 (decided 2026-11-16, $0.10 / $0.50) is kept as the alternative: the server uses it when only `ANTHROPIC_API_KEY` is set |
+| Interface on Gemini | One forced function call (`toolConfig` mode `ANY`, only `configure_guardian` allowed) with the same per-request schema and enums; keys Gemini rejects (`additionalProperties`, `strict`) are dropped, the validator still checks every field | Section 2.3, 2.5 |
+| Thinking | Off: `thinkingBudget: 0`, as in the midterm, so the 300-token output cap holds and latency stays low. If the model rejects it, `thinkingLevel: minimal` is the switch (`--thinking minimal` in the live trials); thinking tokens are counted as output | Latency and validity measured per C5 |
+| Where it runs | Server side only: the Unity Gaming Services Cloud Code C# module (key in UGS secrets `GOOGLE_API_KEY` / `COURSE_MODEL`), or, until it is deployed, `tools/LiveEval serve` on 127.0.0.1 for Editor and development builds and `tools/LiveEval eval` for the bounded trials (key from the environment or a git-ignored `.env`). The key is never in the game client | Section 2.4; GDD Q1; `server/README.md` |
 | Deadline per call | 3 s at fight start, then default Guardian | A short loading wait before the fight; combat never waits. To verify against measured latency |
 | Client timeout | 3.5 s, then the local default Guardian | Server deadline plus the round trip (Section 2.5) |
 | Retries | 0 (fallback instead) | A retry would break the deadline |
 | Input cap | 2,000 tokens per call | Snapshot plus options plus instructions |
 | Output cap | 300 tokens per call | One tool call with three fields |
-| Cost per session | **$0.0035 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. 2,000 in × $0.10/M + 300 out × $0.50/M = $0.00035/call = $0.0035/session. The cap is kept from the G1 planning rates and leaves room for thinking or a larger model if trials need it. |
+| Cost per session | **$0.0135 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,000 in × $0.30/M + 300 out × $2.50/M = $0.00135/call = $0.0135/session (estimated rates). With Claude: $0.00035/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed. |
 | Spending limit | **[OPEN]** C4 — total evaluation cap | Set before live evaluation |
 
 ### 2.8 Failure modes
@@ -128,6 +129,7 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 |---|---|---|---|
 | 0.1 (Initial) | 2026-11-15 | First planned configuration for G1 | Pending G1 decision |
 | 0.2 | 2026-11-16 | Model Claude Haiku 5.5, UGS Cloud Code runtime, Guardian artifact files and server module with fake-model tests (branch `unity-setup`) | Student (Executive Producer); system prompt awaiting my review |
+| 0.3 | 2026-11-28 | Model Gemini (`COURSE_MODEL`, default `gemini-3.5-flash-lite`), Claude kept as the alternative; `tools/LiveEval` for budgeted live trials and a localhost stand-in server; the game's `LocalGuardianBackend` in Editor and development builds. Prompt, schema, validation, and fallback unchanged | Student (Executive Producer), 2026-11-28 |
 
 ## 6. Open questions
 
@@ -135,7 +137,7 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 |---|---|---|
 | C1 | Required fields of the common manifest for the extension artifact (check syllabus) | Before the Guardian interface task |
 | C2 | Should the snapshot include the previous attempt's outcome? (The attempt count was removed from the snapshot on 2026-11-20; only whether easing is unlocked remains.) | Before adaptive Guardian task |
-| C3 | ~~Runtime model and settings for the Guardian~~ **Resolved 2026-11-16:** Claude Haiku 5.5, thinking off, server-side (Section 2.7) | Before adaptive policy task |
+| C3 | ~~Runtime model and settings for the Guardian~~ **Resolved 2026-11-16:** Claude Haiku 5.5, thinking off, server-side; **changed 2026-11-28** to Gemini (`COURSE_MODEL`) with Claude as the alternative (Section 2.7) | Before adaptive policy task |
 | C4 | Per-session and total evaluation spending limits | Before live evaluation |
 | C5 | Number of live trials per build strength | Before live evaluation |
 | C6 | ~~Test command and CI workflow path (depends on stack, GDD Q1)~~ **Resolved 2026-11-16** (Section 2.9) | With the first prototype task |

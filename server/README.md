@@ -10,9 +10,14 @@ server/
 │       ├── GuardianFunctions.cs    [CloudCodeFunction("ConfigureGuardian")] + UGS setup
 │       ├── GuardianService.cs      one call, 3 s deadline, validate, fall back, trace (returns Core's GuardianDecision)
 │       ├── GuardianRequest.cs      allowed snapshot + allowed options → model input
-│       └── ClaudeGuardianModel.cs  Claude Haiku 5.5, thinking off, forced strict tool call
-└── GuardianModule.Tests/           fake-model tests; not in the .sln, never deployed
+│       ├── GeminiGuardianModel.cs  Gemini (COURSE_MODEL) over HTTP, forced function call, thinking budget 0 (the model since 2026-11-28)
+│       └── ClaudeGuardianModel.cs  Claude Haiku 5.5, thinking off, forced strict tool call (the alternative)
+└── GuardianModule.Tests/           fake-model and stub-HTTP tests; not in the .sln, never deployed
+
+tools/LiveEval/                     budgeted live trials (eval) and a localhost stand-in for the function (serve); not in CI
 ```
+
+**Model choice.** `ConfigureGuardian` uses Gemini when a `GOOGLE_API_KEY` secret exists (model from a `COURSE_MODEL` secret, default `gemini-3.5-flash-lite`), else Claude with `ANTHROPIC_API_KEY`, else the default Guardian marked `ServiceUnavailable`. Gemini replaced Claude on 2026-11-28 (the student's decision, the API used in the midterm); Claude stays as the alternative.
 
 The module compiles the engine-free Core from `game/Assets/_Project/Core` and embeds `agents/guardian/system_prompt.md` and `configure_guardian.schema.json`, so the server, the game, and the tests share one copy of the rules and the prompt.
 
@@ -26,7 +31,34 @@ The module compiles the engine-free Core from `game/Assets/_Project/Core` and em
 dotnet test server/GuardianModule.Tests
 ```
 
-They use a fake model and make no API calls: valid proposal, forced timeout, forced out-of-range, malformed answer, service error, unknown artifact, no blocked fields in the request, enums limited to the challenger's range, and tool-call parsing. CI runs them on every push.
+They use a fake model or a stub HTTP handler and make no API calls: valid proposal, forced timeout, forced out-of-range, malformed answer, service error, unknown artifact, no blocked fields in the request, enums limited to the challenger's range, and tool-call parsing; for Gemini, parsing a function call, no call / wrong call / bad JSON (Malformed), HTTP errors (ServiceUnavailable, one call, no key in the message), the key only in the header, and the schema conversion (no `additionalProperties`/`strict`, enums kept). They also check that the Unity client's parser for the local server (`Shared/LocalServer/GuardianDecisionJson.cs`) reads the server's JSON. CI runs them on every push.
+
+## Live evaluation and the local stand-in (tools/LiveEval)
+
+Both commands read `GOOGLE_API_KEY` and `COURSE_MODEL` (default `gemini-3.5-flash-lite`) from the environment, or from a `.env` file at the repository root, which git ignores:
+
+```
+GOOGLE_API_KEY=your-key
+COURSE_MODEL=gemini-3.5-flash-lite
+```
+
+The key is sent only in the `x-goog-api-key` header and is never printed or logged.
+
+**Live trials** (spends money; set a spending limit on the key first, open item C4):
+
+```bash
+dotnet run --project tools/LiveEval -- eval --trials 36 --budget-usd 0.10 --out docs/live-eval
+```
+
+It cycles through builds (`starter`, `geared` = wreath + fang + robe, `bookstore`, `mythic`) x attempts 0, 2, 5 x the Guardians `alma_mater`, `columbia_lion`, `book_keeper` (36 cells), through the real `GuardianService` and `GeminiGuardianModel`, and stops before the estimated spend would pass the budget. It writes `trials-<date>_<time>Z.jsonl` (one line per trial: the full `GuardianDecision`, timestamp, model, estimated cost) and `summary-<date>_<time>Z.md` (valid vs fallback with reasons, latency p50/p95/max, tokens, estimated cost, setups per build, the scripted baseline). Costs use $0.30 / $2.50 per 1M input / output tokens, an **estimate** from the midterm's `pricing.json`, not confirmed on Google's pricing page. `--offline` runs the same harness against a stub model with no calls; `--thinking minimal` (or `omit`) changes the thinking setting if the model rejects `thinkingBudget: 0`.
+
+**Local stand-in** for playing in the Editor before the Cloud Code module is deployed:
+
+```bash
+dotnet run --project tools/LiveEval -- serve --port 8787
+```
+
+It listens on `127.0.0.1` only. `POST /configure` with `{"equippedArtifactIds":[...],"attemptsOnThisGuardian":0,"adaptive":true,"guardianId":"alma_mater"}` and `Content-Type: application/json` returns the `GuardianDecision` JSON (the same PascalCase names Cloud Code returns) and prints one `guardian_trace` line, as `GuardianFunctions` logs. Without a key every adaptive call returns the default Guardian marked `ServiceUnavailable`. In the Editor and development builds the game's `LocalGuardianBackend` (`game/Assets/_Project/Shared/LocalServer/`, no UGS package needed) calls it whenever Cloud Code is not installed. Start the server before pressing Play: if the first call fails, `GuardianClient` flags the session and uses the default Guardian until Play is restarted.
 
 ## One-time setup (needs you)
 
@@ -35,16 +67,17 @@ These steps need your Unity account, the Unity Cloud dashboard, and your Anthrop
 1. **Create the Unity Cloud project.** In the Unity Cloud dashboard, create a project, then in the Unity Editor link it under **Edit → Project Settings → Services**. Use the `production` environment or create a `dev` environment for testing.
 2. **Install packages** in the Unity project (Package Manager → Unity Registry): **Cloud Code** (`com.unity.services.cloudcode`, 3.0.0 or later), **Authentication**, **Cloud Save** (`com.unity.services.cloudsave`, 3.0.0 or later, for online accounts), and **Deployment** (`com.unity.services.deployment`). In the dashboard, enable **Username & Password** under Authentication → Identity providers.
 3. **Set the .NET path** for Cloud Code: **Unity → Settings → Cloud Code → .NET path**. Unity 6.3 has no system `dotnet`; install the .NET 8 SDK (`brew install --cask dotnet-sdk`) and point this at it.
-4. **Add the API key as a secret.** In the Unity Cloud dashboard, open **Secret Manager** for the project and environment and add a secret named **`ANTHROPIC_API_KEY`** with your Anthropic API key. Never put the key in the repository or the game.
+4. **Add the API key as a secret.** In the Unity Cloud dashboard, open **Secret Manager** for the project and environment and add a secret named **`GOOGLE_API_KEY`** with your Gemini API key, and optionally **`COURSE_MODEL`** (default `gemini-3.5-flash-lite`). To use Claude instead, leave those out and add **`ANTHROPIC_API_KEY`**. Never put a key in the repository or the game.
 5. **Link the module.** In the Project window, **Create → Services → Cloud Code C# Module Reference**, save it as `Assets/_Project/Shared/CloudCode/GuardianModule.ccmr`, and in its Inspector set **Solution Path** to `server/GuardianModule/GuardianModule.sln`. (Unity 6.3 uses this module-reference workflow; in-editor module authoring needs Unity 6.7+.)
 6. **Deploy.** **Services → Deployment**, select `GuardianModule.ccmr`, **Deploy Selected**. The module is named `GuardianModule` after the main project.
 
-Live calls are billed to your Anthropic account: about $0.00035 per attempt (Configuration Document 2.7). Set a spending limit on the key before playtests (open item C4).
+Live calls are billed to your Google account: about $0.00135 per attempt at the estimated Gemini rates (2,000 input + 300 output tokens; Configuration Document 2.7), or about $0.00035 with Claude. Set a spending limit on the key before playtests (open item C4).
 
 ## Still to verify after the first deploy
 
 - Real latency against the 3 s deadline (C8), and the cold start after 15 idle minutes.
-- That Cloud Code's 15 s execution limit and outbound HTTP behave as documented with the Claude API.
+- That Cloud Code's 15 s execution limit and outbound HTTP behave as documented with the Gemini API (and the Claude API, if used).
+- That `COURSE_MODEL` accepts `thinkingBudget: 0` with a forced function call; `tools/LiveEval eval` shows it within the first trial (an HTTP 400 is recorded as `ServiceUnavailable`).
 - Where the `guardian_trace` log lines appear in the dashboard, and whether to also store traces in Cloud Save for BI.
 
 ## The client
