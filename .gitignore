@@ -68,3 +68,8 @@
 
 # Raw AI-generated models (tools/blender/prepare_generated.py keeps them; tens of MB each)
 /art_source/
+
+# ---- Course template (agent team tools) ----
+__pycache__/
+*.pyc
+.env
