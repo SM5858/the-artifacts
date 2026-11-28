@@ -91,8 +91,7 @@ namespace TheArtifacts.PC.Game
         readonly List<Rect> _buildings = new List<Rect>();
         /// <summary>Statues, pedestals, rings and light: hidden while a battle is fought here.</summary>
         readonly List<GameObject> _landmarkProps = new List<GameObject>();
-        /// <summary>Fountains and the tree, with their map spots: hidden while an arena covers them.</summary>
-        readonly List<(GameObject go, Vector2 at)> _props = new List<(GameObject, Vector2)>();
+
         readonly List<Landmark> _landmarks = new List<Landmark>();
         Vector3 _cameraVelocity;
         bool _cameraPlaced;
@@ -147,7 +146,8 @@ namespace TheArtifacts.PC.Game
                 go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, stone };
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 _buildings.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
-                RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
+                var label = RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
+                _structures.Add(new Structure { Root = go, Label = label, Map = Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1) });
             }
             // Low Library's dome (the box version).
             var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -214,70 +214,124 @@ namespace TheArtifacts.PC.Game
 
         // ---------------- Battle: the fight happens where it started, in another dimension ----------------
 
+        /// <summary>Something on campus a battle's arena can take in: a building (cut into pieces) or a prop (whole).</summary>
+        sealed class Structure
+        {
+            public GameObject Root, Label;
+            public Rect Map;
+            public bool Prop;
+        }
+
+        readonly List<Structure> _structures = new List<Structure>();
         bool _inBattle;
         GameObject _rift;
+        Transform _riftWall, _riftVeil, _riftBand;
         Material _riftMaterial;
         (bool on, Color color, FogMode mode, float start, float end) _fog;
-        const float ArenaMargin = 2f;
-        /// <summary>The farthest (map units) an arena moves from its landmark to find open ground.</summary>
-        const float BattleSearch = 40f;
+        /// <summary>The battle's pieces of buildings and props: what each structure index shows, and what was made for it.</summary>
+        readonly List<List<GameObject>> _pieceViews = new List<List<GameObject>>();
+        readonly List<(Vector2 min, Vector2 max)> _obstacles = new List<(Vector2, Vector2)>();
+        readonly List<GameObject> _made = new List<GameObject>();
+        readonly List<Renderer> _hidden = new List<Renderer>();
+        readonly List<GameObject> _hiddenObjects = new List<GameObject>();
+        readonly List<(Transform t, Vector3 v, Vector3 spin, float until)> _debris = new List<(Transform, Vector3, Vector3, float)>();
+        Material _debrisMaterial;
+        /// <summary>Pieces of buildings inside the arena are cut on this grid (metres).</summary>
+        const float PieceSize = 4f;
+
+        public bool InBattle => _inBattle;
+        /// <summary>The structures inside the arena, in arena coordinates (x, z), in the order the fight numbers them.</summary>
+        public IReadOnlyList<(Vector2 min, Vector2 max)> BattleObstacles => _obstacles;
 
         /// <summary>
         /// Brings the campus around the arena for a fight with this Guardian [DECIDED 2026-11-28 by the student: the fight
-        /// is fought where it began, as if in another dimension]. The arena (at the world origin) is set on the open ground
-        /// nearest the landmark; where the campus is too tight for it, the campus grows around it until it fits. Statues,
-        /// light and what the arena covers are hidden; a violet haze and a wall of rising light mark the other dimension.
+        /// is fought where it began, as if in another dimension]. The arena (radius <paramref name="arenaRadius"/>, at the
+        /// parent's origin) is centred on the Guardian's own landmark; the campus's ground is its floor. The buildings and
+        /// props inside it are cut into pieces the fight can break (Combat Spec 4.12). Statues and light are hidden; a violet
+        /// haze, a dense band of violet fog and a wall of rising light mark the edge of the other dimension.
         /// </summary>
         public void Battle(string guardianId, float arenaRadius)
         {
+            EndBattle();
             var landmark = Spawn;
             foreach (var (id, x, y, _) in Landmarks)
                 if (id == guardianId) landmark = new Vector2(x, y);
-            var need = (arenaRadius + ArenaMargin) / MetresPerUnit;
-            var best = landmark;
-            var bestScore = float.MinValue;
-            var bestClear = 0f;
-            for (var dx = -BattleSearch; dx <= BattleSearch; dx += 2f)
-                for (var dy = -BattleSearch; dy <= BattleSearch; dy += 2f)
-                {
-                    var off = new Vector2(dx, dy);
-                    if (off.magnitude > BattleSearch) continue;
-                    var p = landmark + off;
-                    var clear = Clearance(p);
-                    // Room enough matters most; then staying near the landmark.
-                    var score = Mathf.Min(clear, need) - 0.25f * off.magnitude;
-                    if (score > bestScore)
-                    {
-                        bestScore = score;
-                        best = p;
-                        bestClear = clear;
-                    }
-                }
-            var grow = Mathf.Max(1f, need / Mathf.Max(bestClear, 1f));
-            _root.localScale = Vector3.one * grow;
-            _root.localPosition = -(Local(best.x, best.y) * grow) + Vector3.down * 0.03f;  // just under the arena floor
-
-            var covered = arenaRadius / (MetresPerUnit * grow);
+            _root.localScale = Vector3.one;
+            _root.localPosition = -Local(landmark.x, landmark.y) + Vector3.down * 0.03f;  // just under the arena's effects
             foreach (var go in _landmarkProps) go.SetActive(false);
-            foreach (var (go, at) in _props) go.SetActive(Vector2.Distance(at, best) > covered + 6f);
+            CutStructures(arenaRadius);
 
-            if (!_inBattle)
-            {
-                _fog = (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
-                _inBattle = true;
-            }
+            _fog = (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
+            _inBattle = true;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.42f, 0.34f, 0.58f);
             RenderSettings.fogStartDistance = 30f;
-            RenderSettings.fogEndDistance = 260f;
-            Rift(arenaRadius).SetActive(true);
+            RenderSettings.fogEndDistance = 220f;
+            Rift().SetActive(true);
+            BattleTick(arenaRadius);
         }
 
-        /// <summary>The rift's light rises; call each frame of the fight.</summary>
-        public void BattleTick()
+        /// <summary>Each frame of the fight: the rift follows the arena's edge as it closes; debris falls.</summary>
+        public void BattleTick(float arenaRadius)
         {
-            if (_inBattle && _riftMaterial != null) _riftMaterial.SetTextureOffset("_BaseMap", new Vector2(0f, Time.time * 0.6f));
+            if (!_inBattle) return;
+            if (_riftMaterial != null) _riftMaterial.SetTextureOffset("_BaseMap", new Vector2(0f, Time.time * 0.6f));
+            foreach (var t in new[] { _riftWall, _riftVeil, _riftBand })
+                if (t != null) t.localScale = new Vector3(arenaRadius, 1f, arenaRadius);
+            var dt = Time.deltaTime;
+            for (var i = _debris.Count - 1; i >= 0; i--)
+            {
+                var (t, v, spin, until) = _debris[i];
+                if (t == null || Time.time > until)
+                {
+                    if (t != null) UnityEngine.Object.Destroy(t.gameObject);
+                    _debris.RemoveAt(i);
+                    continue;
+                }
+                v += Vector3.down * 18f * dt;
+                t.position += v * dt;
+                t.Rotate(spin * dt);
+                if (t.position.y < 0.1f) { t.position = new Vector3(t.position.x, 0.1f, t.position.z); v = new Vector3(v.x * 0.5f, -v.y * 0.25f, v.z * 0.5f); }
+                _debris[i] = (t, v, spin, until);
+            }
+        }
+
+        /// <summary>A structure broke in the fight: its piece disappears in a burst of rubble.</summary>
+        public void BreakStructure(int index)
+        {
+            if (index < 0 || index >= _pieceViews.Count) return;
+            var (min, max) = _obstacles[index];
+            var centre = new Vector3((min.x + max.x) * 0.5f, 0f, (min.y + max.y) * 0.5f);
+            var height = 4f;
+            foreach (var go in _pieceViews[index])
+            {
+                if (go == null) continue;
+                var r = go.GetComponentInChildren<Renderer>();
+                if (r != null) height = Mathf.Clamp(r.bounds.max.y, 1f, 12f);
+                go.SetActive(false);
+            }
+            _debrisMaterial ??= BuildingMaterial("Limestone", Shader.Find("Universal Render Pipeline/Lit"));
+            for (var k = 0; k < 10; k++)
+            {
+                var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                UnityEngine.Object.Destroy(cube.GetComponent<Collider>());
+                cube.transform.SetParent(_root.parent, false);
+                cube.transform.localPosition = centre + new Vector3(UnityEngine.Random.Range(-1.5f, 1.5f), UnityEngine.Random.Range(0.5f, height), UnityEngine.Random.Range(-1.5f, 1.5f));
+                cube.transform.localScale = Vector3.one * UnityEngine.Random.Range(0.3f, 0.9f);
+                cube.GetComponent<Renderer>().sharedMaterial = _debrisMaterial;
+                _debris.Add((cube.transform, new Vector3(UnityEngine.Random.Range(-4f, 4f), UnityEngine.Random.Range(2f, 7f), UnityEngine.Random.Range(-4f, 4f)),
+                    UnityEngine.Random.insideUnitSphere * 360f, Time.time + 2.5f));
+            }
+        }
+
+        /// <summary>A new attempt: every piece stands again.</summary>
+        public void ResetStructures()
+        {
+            foreach (var views in _pieceViews)
+                foreach (var go in views) if (go != null) go.SetActive(true);
+            foreach (var (t, _, _, _) in _debris) if (t != null) UnityEngine.Object.Destroy(t.gameObject);
+            _debris.Clear();
         }
 
         void EndBattle()
@@ -285,61 +339,294 @@ namespace TheArtifacts.PC.Game
             _root.localScale = Vector3.one;
             _root.position = Origin;
             foreach (var go in _landmarkProps) go.SetActive(true);
-            foreach (var (go, _) in _props) go.SetActive(true);
+            foreach (var go in _made) if (go != null) UnityEngine.Object.Destroy(go);
+            _made.Clear();
+            foreach (var r in _hidden) if (r != null) r.enabled = true;
+            _hidden.Clear();
+            foreach (var go in _hiddenObjects) if (go != null) go.SetActive(true);
+            _hiddenObjects.Clear();
+            ResetStructures();
+            _pieceViews.Clear();
+            _obstacles.Clear();
             if (_rift != null) _rift.SetActive(false);
             if (!_inBattle) return;
             _inBattle = false;
             (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = _fog;
         }
 
-        /// <summary>Distance (map units) from a point to the nearest building, 0 inside one.</summary>
-        float Clearance(Vector2 p)
+        /// <summary>Arena coordinates (the parent's space, the arena at its origin) of a map point.</summary>
+        Vector3 ArenaPoint(float x, float y) => _root.parent.InverseTransformPoint(_root.TransformPoint(Local(x, y)));
+
+        /// <summary>
+        /// Every structure reaching into the arena becomes pieces the fight can break: a prop whole; a building cut on a
+        /// <see cref="PieceSize"/> grid, its meshes clipped along the grid so each piece inside the arena is its own object
+        /// (the rest of the building stays as one), each with its footprint as an obstacle.
+        /// </summary>
+        void CutStructures(float radius)
         {
-            var least = float.MaxValue;
-            foreach (var b in _buildings)
+            foreach (var st in _structures)
             {
-                var dx = Mathf.Max(b.xMin - p.x, 0f, p.x - b.xMax);
-                var dy = Mathf.Max(b.yMin - p.y, 0f, p.y - b.yMax);
-                least = Mathf.Min(least, Mathf.Sqrt(dx * dx + dy * dy));
+                var a = ArenaPoint(st.Map.xMin, st.Map.yMin);
+                var b = ArenaPoint(st.Map.xMax, st.Map.yMax);
+                var min = new Vector2(Mathf.Min(a.x, b.x), Mathf.Min(a.z, b.z));
+                var max = new Vector2(Mathf.Max(a.x, b.x), Mathf.Max(a.z, b.z));
+                if (!RectTouchesCircle(min, max, radius)) continue;
+                if (st.Label != null && st.Label.activeSelf) { st.Label.SetActive(false); _hiddenObjects.Add(st.Label); }
+                if (st.Prop)
+                {
+                    _obstacles.Add((min, max));
+                    _pieceViews.Add(new List<GameObject> { st.Root });
+                    _hiddenObjects.Add(st.Root);  // shown again when the battle ends
+                    continue;
+                }
+                try { CutBuilding(st, min, max, radius); }
+                catch (Exception e) { Debug.LogException(e); }
             }
-            return least;
         }
 
-        /// <summary>An open tube of violet light at the arena's edge, bright at the floor and fading upward.</summary>
-        GameObject Rift(float radius)
+        static bool RectTouchesCircle(Vector2 min, Vector2 max, float r)
+        {
+            var cx = Mathf.Clamp(0f, min.x, max.x);
+            var cz = Mathf.Clamp(0f, min.y, max.y);
+            return cx * cx + cz * cz < r * r;
+        }
+
+        struct V { public Vector3 p, n; public Vector2 uv; }
+
+        static V Lerp(V a, V b, float t) => new V { p = Vector3.Lerp(a.p, b.p, t), n = Vector3.Lerp(a.n, b.n, t), uv = Vector2.Lerp(a.uv, b.uv, t) };
+
+        sealed class Builder
+        {
+            public readonly List<Vector3> P = new List<Vector3>();
+            public readonly List<Vector3> N = new List<Vector3>();
+            public readonly List<Vector2> UV = new List<Vector2>();
+            public readonly Dictionary<Material, List<int>> Sub = new Dictionary<Material, List<int>>();
+
+            public void Polygon(List<V> poly, Material m)
+            {
+                if (poly.Count < 3) return;
+                if (!Sub.TryGetValue(m, out var tris)) Sub[m] = tris = new List<int>();
+                var start = P.Count;
+                foreach (var v in poly) { P.Add(v.p); N.Add(v.n); UV.Add(v.uv); }
+                for (var k = 1; k + 1 < poly.Count; k++) { tris.Add(start); tris.Add(start + k); tris.Add(start + k + 1); }
+            }
+
+            public GameObject Make(string name, Transform parent)
+            {
+                if (P.Count == 0) return null;
+                var mesh = new Mesh { name = name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.SetVertices(P);
+                mesh.SetNormals(N);
+                mesh.SetUVs(0, UV);
+                var mats = Sub.Keys.ToArray();
+                mesh.subMeshCount = mats.Length;
+                for (var k = 0; k < mats.Length; k++) mesh.SetTriangles(Sub[mats[k]], k);
+                mesh.RecalculateBounds();
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+                return go;
+            }
+        }
+
+        /// <summary>Clips a polygon to x or z (axis 0 or 2) on one side of a value (keep below when <paramref name="below"/>).</summary>
+        static List<V> Clip(List<V> poly, int axis, float value, bool below)
+        {
+            var result = new List<V>(poly.Count + 2);
+            for (var k = 0; k < poly.Count; k++)
+            {
+                var a = poly[k];
+                var b = poly[(k + 1) % poly.Count];
+                float da = (below ? value - a.p[axis] : a.p[axis] - value), db = (below ? value - b.p[axis] : b.p[axis] - value);
+                if (da >= 0f) result.Add(a);
+                if ((da >= 0f) != (db >= 0f)) result.Add(Lerp(a, b, da / (da - db)));
+            }
+            return result;
+        }
+
+        void CutBuilding(Structure st, Vector2 min, Vector2 max, float radius)
+        {
+            var parent = _root.parent;
+            // The grid cells that hold a piece: inside the building's footprint and reaching into the arena.
+            int gx0 = Mathf.FloorToInt(min.x / PieceSize), gx1 = Mathf.FloorToInt(max.x / PieceSize);
+            int gz0 = Mathf.FloorToInt(min.y / PieceSize), gz1 = Mathf.FloorToInt(max.y / PieceSize);
+            var cells = new Dictionary<(int, int), Builder>();
+            for (var gx = gx0; gx <= gx1; gx++)
+                for (var gz = gz0; gz <= gz1; gz++)
+                {
+                    var cmin = new Vector2(Mathf.Max(gx * PieceSize, min.x), Mathf.Max(gz * PieceSize, min.y));
+                    var cmax = new Vector2(Mathf.Min((gx + 1) * PieceSize, max.x), Mathf.Min((gz + 1) * PieceSize, max.y));
+                    if (cmax.x - cmin.x < 0.2f || cmax.y - cmin.y < 0.2f || !RectTouchesCircle(cmin, cmax, radius)) continue;
+                    cells[(gx, gz)] = new Builder();
+                }
+            if (cells.Count == 0) return;
+            float ax0 = cells.Keys.Min(c => c.Item1) * PieceSize, ax1 = (cells.Keys.Max(c => c.Item1) + 1) * PieceSize;
+            float az0 = cells.Keys.Min(c => c.Item2) * PieceSize, az1 = (cells.Keys.Max(c => c.Item2) + 1) * PieceSize;
+            var rest = new Builder();
+
+            foreach (var filter in st.Root.GetComponentsInChildren<MeshFilter>())
+            {
+                var renderer = filter.GetComponent<MeshRenderer>();
+                var mesh = filter.sharedMesh;
+                if (renderer == null || !renderer.enabled || mesh == null || !mesh.isReadable) continue;
+                var toArena = parent.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                var verts = mesh.vertices;
+                var normals = mesh.normals;
+                var uvs = mesh.uv;
+                var vs = new V[verts.Length];
+                for (var k = 0; k < verts.Length; k++)
+                    vs[k] = new V
+                    {
+                        p = toArena.MultiplyPoint3x4(verts[k]),
+                        n = normals.Length == verts.Length ? toArena.MultiplyVector(normals[k]).normalized : Vector3.up,
+                        uv = uvs.Length == verts.Length ? uvs[k] : Vector2.zero,
+                    };
+                var mats = renderer.sharedMaterials;
+                for (var sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    var m = mats.Length > 0 ? mats[Mathf.Min(sub, mats.Length - 1)] : null;
+                    if (m == null) continue;
+                    var tris = mesh.GetTriangles(sub);
+                    for (var t = 0; t + 2 < tris.Length; t += 3)
+                    {
+                        var tri = new List<V> { vs[tris[t]], vs[tris[t + 1]], vs[tris[t + 2]] };
+                        float tx0 = Mathf.Min(tri[0].p.x, Mathf.Min(tri[1].p.x, tri[2].p.x)), tx1 = Mathf.Max(tri[0].p.x, Mathf.Max(tri[1].p.x, tri[2].p.x));
+                        float tz0 = Mathf.Min(tri[0].p.z, Mathf.Min(tri[1].p.z, tri[2].p.z)), tz1 = Mathf.Max(tri[0].p.z, Mathf.Max(tri[1].p.z, tri[2].p.z));
+                        if (tx1 <= ax0 || tx0 >= ax1 || tz1 <= az0 || tz0 >= az1)
+                        {
+                            rest.Polygon(tri, m);
+                            continue;
+                        }
+                        // Cut along the grid lines it crosses; each part goes to its cell's piece, or to the rest.
+                        int cx0 = Mathf.FloorToInt(tx0 / PieceSize), cx1 = Mathf.FloorToInt(tx1 / PieceSize);
+                        int cz0 = Mathf.FloorToInt(tz0 / PieceSize), cz1 = Mathf.FloorToInt(tz1 / PieceSize);
+                        for (var gx = cx0; gx <= cx1; gx++)
+                        {
+                            var column = tri;
+                            if (cx0 != cx1)
+                            {
+                                if (gx > cx0) column = Clip(column, 0, gx * PieceSize, false);
+                                if (gx < cx1) column = Clip(column, 0, (gx + 1) * PieceSize, true);
+                            }
+                            if (column.Count < 3) continue;
+                            for (var gz = cz0; gz <= cz1; gz++)
+                            {
+                                var part = column;
+                                if (cz0 != cz1)
+                                {
+                                    if (gz > cz0) part = Clip(part, 2, gz * PieceSize, false);
+                                    if (gz < cz1) part = Clip(part, 2, (gz + 1) * PieceSize, true);
+                                }
+                                if (part.Count < 3) continue;
+                                (cells.TryGetValue((gx, gz), out var cell) ? cell : rest).Polygon(part, m);
+                            }
+                        }
+                    }
+                }
+                renderer.enabled = false;
+                _hidden.Add(renderer);
+            }
+
+            var restGo = rest.Make(st.Root.name + " (outside the arena)", parent);
+            if (restGo != null) _made.Add(restGo);
+            foreach (var pair in cells)
+            {
+                var (gx, gz) = pair.Key;
+                var go = pair.Value.Make($"{st.Root.name} piece {gx},{gz}", parent);
+                if (go == null) continue;
+                _made.Add(go);
+                var cmin = new Vector2(Mathf.Max(gx * PieceSize, min.x), Mathf.Max(gz * PieceSize, min.y));
+                var cmax = new Vector2(Mathf.Min((gx + 1) * PieceSize, max.x), Mathf.Min((gz + 1) * PieceSize, max.y));
+                _obstacles.Add((cmin, cmax));
+                _pieceViews.Add(new List<GameObject> { go });
+            }
+        }
+
+        /// <summary>
+        /// The edge of the other dimension: a wall of rising violet light, a dense curtain of violet fog just outside it,
+        /// and a dark violet band on the ground; all of unit radius, scaled to the arena's radius as it closes.
+        /// </summary>
+        GameObject Rift()
         {
             if (_rift != null) return _rift;
-            const int n = 96;
-            const float height = 7f;
+            _rift = new GameObject("Dimension Rift");
+            _rift.transform.SetParent(_root.parent, false);
+
+            _riftMaterial = PlayerEffects.Additive(Streaks());
+            _riftMaterial.SetFloat("_Cull", 0f);  // seen from inside and out
+            _riftMaterial.SetColor("_BaseColor", new Color(0.8f, 0.45f, 1f) * 1.3f);
+            _riftWall = RiftPart("Rift wall", Tube(1f, 1f, 8f, 12f), _riftMaterial);
+
+            var fog = PlayerEffects.Additive(null);
+            fog.SetFloat("_Blend", 0f);
+            fog.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            fog.SetFloat("_Cull", 0f);
+            fog.SetColor("_BaseColor", new Color(0.36f, 0.22f, 0.55f, 1f));
+            _riftVeil = RiftPart("Rift fog", Tube(1.04f, 1.04f, 14f, 1f, 0.85f), fog);
+            _riftBand = RiftPart("Rift band", Band(1f, 1.45f), fog);
+            return _rift;
+        }
+
+        Transform RiftPart(string name, Mesh mesh, Material material)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(_rift.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go.transform;
+        }
+
+        /// <summary>An open tube of unit-ish radius, opaque at the floor (alpha <paramref name="baseAlpha"/>) fading to nothing above.</summary>
+        static Mesh Tube(float radiusBottom, float radiusTop, float height, float uRepeat, float baseAlpha = 1f)
+        {
+            const int n = 128;
             var verts = new Vector3[(n + 1) * 2];
             var uvs = new Vector2[verts.Length];
             var colors = new Color[verts.Length];
-            var tris = new int[n * 6];
+            var tris = new List<int>();
             for (var i = 0; i <= n; i++)
             {
                 var a = i * Mathf.PI * 2f / n;
-                var p = new Vector3(Mathf.Sin(a) * radius, 0f, Mathf.Cos(a) * radius);
-                verts[i * 2] = p;
-                verts[i * 2 + 1] = p + Vector3.up * height;
-                uvs[i * 2] = new Vector2(i * 12f / n, 1f);       // streak heads at the floor, trails rising
-                uvs[i * 2 + 1] = new Vector2(i * 12f / n, 0f);
-                colors[i * 2] = Color.white;
-                colors[i * 2 + 1] = new Color(0f, 0f, 0f, 0f);
+                var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                verts[i * 2] = d * radiusBottom;
+                verts[i * 2 + 1] = d * radiusTop + Vector3.up * height;
+                uvs[i * 2] = new Vector2(i * uRepeat / n, 1f);       // streak heads at the floor, trails rising
+                uvs[i * 2 + 1] = new Vector2(i * uRepeat / n, 0f);
+                colors[i * 2] = new Color(1f, 1f, 1f, baseAlpha);
+                colors[i * 2 + 1] = new Color(1f, 1f, 1f, 0f);
                 if (i == n) break;
-                var t = i * 6;
-                tris[t] = i * 2; tris[t + 1] = i * 2 + 1; tris[t + 2] = i * 2 + 2;
-                tris[t + 3] = i * 2 + 1; tris[t + 4] = i * 2 + 3; tris[t + 5] = i * 2 + 2;
+                tris.AddRange(new[] { i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2 });
             }
-            var mesh = new Mesh { name = "Rift", vertices = verts, uv = uvs, colors = colors, triangles = tris };
-            mesh.RecalculateBounds();
-            _rift = new GameObject("Dimension Rift");
-            _rift.transform.SetParent(_root.parent, false);
-            _rift.AddComponent<MeshFilter>().sharedMesh = mesh;
-            _riftMaterial = PlayerEffects.Additive(Streaks());
-            _riftMaterial.SetFloat("_Cull", 0f);  // seen from inside and out
-            _riftMaterial.SetColor("_BaseColor", new Color(0.65f, 0.4f, 1f) * 0.8f);
-            _rift.AddComponent<MeshRenderer>().sharedMaterial = _riftMaterial;
-            return _rift;
+            var mesh = new Mesh { name = "Rift tube", vertices = verts, uv = uvs, colors = colors };
+            mesh.SetTriangles(tris, 0);
+            mesh.bounds = new Bounds(Vector3.up * height * 0.5f, new Vector3(80f, height, 80f));  // scaled with the arena
+            return mesh;
+        }
+
+        /// <summary>A flat ring on the ground from radius <paramref name="inner"/> (opaque) to <paramref name="outer"/> (clear).</summary>
+        static Mesh Band(float inner, float outer)
+        {
+            const int n = 128;
+            var verts = new Vector3[(n + 1) * 2];
+            var colors = new Color[verts.Length];
+            var uvs = new Vector2[verts.Length];
+            var tris = new List<int>();
+            for (var i = 0; i <= n; i++)
+            {
+                var a = i * Mathf.PI * 2f / n;
+                var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                verts[i * 2] = d * inner + Vector3.up * 0.04f;
+                verts[i * 2 + 1] = d * outer + Vector3.up * 0.04f;
+                colors[i * 2] = new Color(1f, 1f, 1f, 0.8f);
+                colors[i * 2 + 1] = new Color(1f, 1f, 1f, 0f);
+                if (i == n) break;
+                tris.AddRange(new[] { i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3 });
+            }
+            var mesh = new Mesh { name = "Rift band", vertices = verts, colors = colors, uv = uvs };
+            mesh.SetTriangles(tris, 0);
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(80f, 1f, 80f));
+            return mesh;
         }
 
         /// <summary>Walks the player with the arrow keys (up is away from the camera) and finds the landmark she is at.</summary>
@@ -695,6 +982,7 @@ namespace TheArtifacts.PC.Game
             var ne = ToMap(new Vector3(bounds.max.x, 0f, bounds.max.z));
             _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             _buildings.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
+            _structures.Add(new Structure { Root = model, Map = Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y) });
             return true;
         }
 
@@ -732,10 +1020,10 @@ namespace TheArtifacts.PC.Game
         static Font _font;
 
         /// <summary>The building's name lying flat on its roof, reading from the south (the camera); along a long, narrow building.</summary>
-        void RoofLabel(string name, float x0, float y0, float x1, float y1, float height)
+        GameObject RoofLabel(string name, float x0, float y0, float x1, float y1, float height)
         {
             _font ??= Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (_font == null) return;
+            if (_font == null) return null;
             float width = (x1 - x0) * MetresPerUnit, depth = (y1 - y0) * MetresPerUnit;
             var centre = Local((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
             // Low Library's dome fills the middle of its roof: put the name by its south edge.
@@ -760,6 +1048,7 @@ namespace TheArtifacts.PC.Game
             var length = along ? size.z : size.x;
             var room = (along ? depth : width) * 0.85f;
             if (length > room && length > 1e-3f) go.transform.localScale = Vector3.one * (room / length);
+            return go;
         }
 
         /// <summary>The particle shader multiplies by vertex colour; built-in primitives have none, so give this one white.</summary>
@@ -785,8 +1074,8 @@ namespace TheArtifacts.PC.Game
                 r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
             foreach (var c in tree.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
             FitHeight(tree, 9f);
-            _props.Add((tree, BigTree));
             var r0 = 0.6f / MetresPerUnit;
+            _structures.Add(new Structure { Root = tree, Prop = true, Map = new Rect(BigTree.x - r0 * 2f, BigTree.y - r0 * 2f, r0 * 4f, r0 * 4f) });
             _blocked.Add(new Rect(BigTree.x - r0, BigTree.y - r0, r0 * 2f, r0 * 2f));
         }
 
@@ -807,8 +1096,8 @@ namespace TheArtifacts.PC.Game
                 Cylinder("Fountain bowl water", at + Vector3.up * 1.85f, new Vector3(1.5f, 0.03f, 1.5f), water),
             }) part.SetParent(fountain, true);
             var map = ToMap(_root.TransformPoint(at));
-            _props.Add((fountain.gameObject, map));
             var r = 2.5f / MetresPerUnit;
+            _structures.Add(new Structure { Root = fountain.gameObject, Prop = true, Map = new Rect(map.x - r, map.y - r, r * 2f, r * 2f) });
             _blocked.Add(new Rect(map.x - r, map.y - r, r * 2f, r * 2f));
         }
 

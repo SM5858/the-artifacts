@@ -219,6 +219,28 @@ Approved after playing the sandbox; art scales to these values.
 | First skill | One strategy interval into the fight (8 s for Steady) | Time to close in and set up |
 | Charge | Leaves the Guardian at the end of its line | The charge animation moves the Guardian; it is not in place |
 
+### 4.9 Guardian gimmicks [DECIDED 2026-11-28 by the student]
+
+Each prototype Guardian has one fixed gimmick, part of its identity (never part of the adaptive setup).
+
+| Guardian | Gimmick | Rule |
+|---|---|---|
+| Alma Mater | Owl ward | When the owl (weak point) peeks out, a ward rises: damage not aimed at the owl is cut by 60%. A hit on the owl breaks the ward. |
+| Columbia Lion | Roar, then pounce | First at 14 s, then every 18 s: Roar (circle 13 m, 1.0 s tell, no damage, Slow 50% for 2.5 s), then at once Pounce (circle 8 m, 2.2 s tell, 320 damage, knockback 5 m). Evade breaks the slow. |
+| Book Keeper | Spreading fire | First at 10 s, then every 12 s: a fire patch (radius 2.5 m) is laid under the player; it burns 1.5 s later and stays, 30 damage every 0.5 s to whoever stands in it; at most 8 patches. |
+
+### 4.10 Phase two [DECIDED 2026-11-28 by the student]
+
+At 50% HP the Guardian is enraged for the rest of the fight: its tells are 20% shorter (never below a skill's minimum tell), and each skill it picks is followed at once by a different second skill (a chained combo).
+
+### 4.11 The closing rift [DECIDED 2026-11-28 by the student]
+
+After 60 s the arena's edge closes in at 0.12 m/s down to a radius of 9 m. It pushes the player inward, and touching it burns 40 damage every 0.5 s. On campus the violet rift wall follows the edge.
+
+### 4.12 Arena on campus [DECIDED 2026-11-28 by the student]
+
+A campus fight is fought at the Guardian's own landmark: the arena (radius 20 m, 4.8) is centred on it, with no search for open ground and no scaling, and the campus ground is its floor. Buildings reaching into the arena are cut into 4 m pieces, and the fountains and the tree stand whole; each is an obstacle with 500 HP that blocks movement (the player's start moves to a clear spot 12 m away if one covers it). A Fire Bolt bursts on the first obstacle in its way (two break one); a Guardian skill's area smashes what it touches; a chasing Guardian bulldozes through (900 damage per second). Pieces stand again for each attempt. A dense band of violet fog marks the arena's edge.
+
 ## 5. Rewards (Q5)
 
 ### 5.1 Drop on a win

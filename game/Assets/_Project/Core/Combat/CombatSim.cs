@@ -100,6 +100,36 @@ namespace TheArtifacts.Core.Combat
         DashStarted,
         /// <summary>A hit staggered the Guardian; Id is the hit's source, Amount the stagger in seconds.</summary>
         GuardianStaggered,
+        /// <summary>The Guardian fell to half HP and is enraged (phase two, Combat Spec 4.10).</summary>
+        Enraged,
+        /// <summary>The arena's edge began to close (Combat Spec 4.11).</summary>
+        RiftClosing,
+        /// <summary>Alma Mater's ward rose (Id "ward") or broke (Id "ward_broken"), Combat Spec 4.9.</summary>
+        Ward,
+        /// <summary>A fire patch was laid (Id its index, Amount the seconds before it burns).</summary>
+        FireLaid,
+        /// <summary>A structure in the arena was struck; Id its index, Amount the damage.</summary>
+        ObstacleDamaged,
+        /// <summary>A structure in the arena broke; Id its index.</summary>
+        ObstacleBroken,
+    }
+
+    /// <summary>A piece of a building inside the arena (Combat Spec 4.12): it blocks the way and Fire Bolts until it breaks.</summary>
+    public sealed class ArenaObstacle
+    {
+        public int Index { get; internal set; }
+        public Vec2 Min { get; internal set; }
+        public Vec2 Max { get; internal set; }
+        public float Hp { get; internal set; }
+        public bool IsBroken => Hp <= 0f;
+    }
+
+    /// <summary>The Book Keeper's fire on the floor (Combat Spec 4.9): it burns from <see cref="BurnsFrom"/> to the end.</summary>
+    public sealed class FirePatch
+    {
+        public Vec2 Position { get; internal set; }
+        public float Radius { get; internal set; }
+        public float BurnsFrom { get; internal set; }
     }
 
     /// <summary>Feedback for the UI and the per-attempt trace.</summary>
@@ -213,6 +243,17 @@ namespace TheArtifacts.Core.Combat
         public bool IsCommitted => _dash.HasValue || _strikes.Count > 0;
 
         public IReadOnlyList<Telegraph> ActiveTelegraphs => _telegraphs;
+        /// <summary>Pieces of buildings inside the arena (Combat Spec 4.12), broken or whole.</summary>
+        public IReadOnlyList<ArenaObstacle> Obstacles => _obstacles;
+        /// <summary>The Book Keeper's fire patches (Combat Spec 4.9).</summary>
+        public IReadOnlyList<FirePatch> Fires => _fires;
+        /// <summary>Phase two: at or below half HP (Combat Spec 4.10).</summary>
+        public bool IsEnraged => GuardianHp <= GuardianMaxHp * GuardianRules.EnrageAtHpShare;
+        /// <summary>Alma Mater's ward is up: she takes less damage until the owl is struck (Combat Spec 4.9).</summary>
+        public bool IsWarded { get; private set; }
+        /// <summary>The arena's radius now: the full radius until the rift starts closing (Combat Spec 4.11).</summary>
+        public float ArenaRadiusNow => Time < GuardianRules.RiftCloseStart ? GuardianRules.ArenaRadius
+            : Math.Max(GuardianRules.RiftMinRadius, GuardianRules.ArenaRadius - (Time - GuardianRules.RiftCloseStart) * GuardianRules.RiftCloseSpeed);
         public IReadOnlyList<CombatEvent> Events => _events;
 
         // ---- Private state ----
@@ -254,6 +295,10 @@ namespace TheArtifacts.Core.Combat
         float _guardianAutoTimer;
         float _furyEnd = float.NegativeInfinity;
         float _furyMultiplier = 1f;
+        readonly List<ArenaObstacle> _obstacles = new List<ArenaObstacle>();
+        readonly List<FirePatch> _fires = new List<FirePatch>();
+        bool _enragedAnnounced, _riftAnnounced, _owlWasOut;
+        float _nextGimmick, _riftBurn, _fireBurn;
         readonly float _dealtVsType;
         readonly float _takenVsType;
 
@@ -282,13 +327,109 @@ namespace TheArtifacts.Core.Combat
             GuardianFacing = new Vec2(0f, -1f);
             _nextSkillTime = _strategy.Interval;
             _skillBar = build.DefaultSkillBar.ToArray();
+            _nextGimmick = Guardian.Gimmick == GuardianGimmick.Roar ? GuardianRules.FirstRoar
+                : Guardian.Gimmick == GuardianGimmick.SpreadingFire ? GuardianRules.FirstFire : float.PositiveInfinity;
+        }
+
+        /// <summary>
+        /// Puts pieces of buildings in the arena (Combat Spec 4.12), as rectangles in arena coordinates, before the fight
+        /// starts. The player is moved round the Guardian, at the same distance, to the nearest clear spot if her start is
+        /// inside one.
+        /// </summary>
+        public void SetObstacles(IEnumerable<(Vec2 Min, Vec2 Max)> rects)
+        {
+            if (Time > 0f) throw new InvalidOperationException("Structures are placed before the fight starts.");
+            _obstacles.Clear();
+            foreach (var (min, max) in rects)
+                _obstacles.Add(new ArenaObstacle { Index = _obstacles.Count, Min = min, Max = max, Hp = GuardianRules.ObstacleHp });
+            if (!InObstacle(PlayerPosition, GuardianRules.PlayerRadius)) return;
+            for (var step = 1; step <= 36; step++)
+                foreach (var sign in new[] { 1, -1 })
+                {
+                    var a = -Math.PI / 2 + sign * step * Math.PI / 36;
+                    var p = new Vec2((float)Math.Cos(a), (float)Math.Sin(a)) * GuardianRules.StartDistance;
+                    if (InObstacle(p, GuardianRules.PlayerRadius)) continue;
+                    PlayerPosition = p;
+                    return;
+                }
+        }
+
+        bool InObstacle(Vec2 p, float radius)
+        {
+            foreach (var o in _obstacles)
+                if (!o.IsBroken && p.X > o.Min.X - radius && p.X < o.Max.X + radius && p.Y > o.Min.Y - radius && p.Y < o.Max.Y + radius)
+                    return true;
+            return false;
+        }
+
+        /// <summary>Slides a body of this radius out of every whole structure it overlaps (the shortest way out).</summary>
+        Vec2 PushOut(Vec2 p, float radius, Action<ArenaObstacle> touched = null)
+        {
+            for (var pass = 0; pass < 3; pass++)
+            {
+                var moved = false;
+                foreach (var o in _obstacles)
+                {
+                    if (o.IsBroken) continue;
+                    float x0 = o.Min.X - radius, x1 = o.Max.X + radius, y0 = o.Min.Y - radius, y1 = o.Max.Y + radius;
+                    if (p.X <= x0 || p.X >= x1 || p.Y <= y0 || p.Y >= y1) continue;
+                    touched?.Invoke(o);
+                    if (o.IsBroken) continue;
+                    float left = p.X - x0, right = x1 - p.X, down = p.Y - y0, up = y1 - p.Y;
+                    var least = Math.Min(Math.Min(left, right), Math.Min(down, up));
+                    p = least == left ? new Vec2(x0, p.Y) : least == right ? new Vec2(x1, p.Y) : least == down ? new Vec2(p.X, y0) : new Vec2(p.X, y1);
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return p;
+        }
+
+        void DamageObstacle(ArenaObstacle o, float amount)
+        {
+            if (o.IsBroken || amount <= 0f) return;
+            o.Hp = Math.Max(0f, o.Hp - amount);
+            Emit(CombatEventType.ObstacleDamaged, o.Index.ToString(), amount);
+            if (o.IsBroken) Emit(CombatEventType.ObstacleBroken, o.Index.ToString(), 0f);
+        }
+
+        /// <summary>Where along the segment (0–1) it first enters a whole structure grown by <paramref name="radius"/>, or null.</summary>
+        ArenaObstacle FirstObstacleOn(Vec2 a, Vec2 b, float radius, out float at)
+        {
+            at = float.PositiveInfinity;
+            ArenaObstacle first = null;
+            var d = b - a;
+            foreach (var o in _obstacles)
+            {
+                if (o.IsBroken) continue;
+                float t0 = 0f, t1 = 1f;
+                if (!Slab(a.X, d.X, o.Min.X - radius, o.Max.X + radius, ref t0, ref t1)) continue;
+                if (!Slab(a.Y, d.Y, o.Min.Y - radius, o.Max.Y + radius, ref t0, ref t1)) continue;
+                if (t0 < at)
+                {
+                    at = t0;
+                    first = o;
+                }
+            }
+            return first;
+        }
+
+        static bool Slab(float start, float delta, float min, float max, ref float t0, ref float t1)
+        {
+            if (Math.Abs(delta) < 1e-8f) return start >= min && start <= max;
+            float ta = (min - start) / delta, tb = (max - start) / delta;
+            if (ta > tb) (ta, tb) = (tb, ta);
+            t0 = Math.Max(t0, ta);
+            t1 = Math.Min(t1, tb);
+            return t0 <= t1;
         }
 
         /// <summary>From the player to the Guardian's body (its centre less <see cref="GuardianProfile.BodyRadius"/>).</summary>
         public float DistanceToGuardian => Math.Max(0f, Vec2.Distance(PlayerPosition, GuardianPosition) - Guardian.BodyRadius);
         public bool InMeleeRange => DistanceToGuardian <= PlayerRules.MeleeRange;
         /// <summary>A skill's tell at this fight's tier: base × tier multiplier, never below the skill's fair minimum.</summary>
-        public float TellFor(GuardianSkillDef skill) => Math.Max(skill.MinTell, skill.Tell * Tier.TellMultiplier * GuardianRules.TellSpeed);
+        public float TellFor(GuardianSkillDef skill) => Math.Max(skill.MinTell,
+            skill.Tell * Tier.TellMultiplier * GuardianRules.TellSpeed * (IsEnraged ? GuardianRules.EnragedTellScale : 1f));
 
         /// <summary>
         /// An opening: the Guardian is recovering from a skill, or under a lore status that grants one
@@ -339,6 +480,7 @@ namespace TheArtifacts.Core.Combat
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
             UpdateProjectiles(dt);
+            UpdateArena(dt);
             if (CheckEnd()) return;
             if (input.ToggleAutoAttack)
             {
@@ -783,6 +925,15 @@ namespace TheArtifacts.Core.Combat
                 p.Travelled += step;
 
                 bool done;
+                var wall = FirstObstacleOn(from, to, PlayerRules.FireBoltRadius, out var wallAt);
+                if (wall != null && (p.LoreAim != null || Approach(from, from + (to - from) * wallAt, GuardianPosition) > Guardian.BodyRadius + PlayerRules.FireBoltRadius))
+                {
+                    // A structure stands between: the bolt bursts on it (Combat Spec 4.12).
+                    p.Position = from + (to - from) * wallAt;
+                    DamageObstacle(wall, PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * Build.Intelligence);
+                    _projectiles.RemoveAt(i);
+                    continue;
+                }
                 if (p.LoreAim != null)
                 {
                     done = Approach(from, to, p.LoreAim.Position) <= PlayerRules.LoreHitRadius;
@@ -886,12 +1037,18 @@ namespace TheArtifacts.Core.Combat
             if (crit) amount *= PlayerRules.CritMultiplier;
             var weakPoint = canCrit && _aimedWeakPoint != null && IsWeakPointExposed(_aimedWeakPoint.Id) ? _aimedWeakPoint : null;
             if (weakPoint != null) amount *= weakPoint.DamageMultiplier;
+            else if (IsWarded) amount *= 1f - GuardianRules.WardReduction;
             var resist = type == DamageType.Physical ? Guardian.Def + Tier.Def : Guardian.Res + Tier.Res;
             amount *= _dealtVsType * (1f - PlayerRules.Rating(resist));
             GuardianHp = Math.Max(0f, GuardianHp - amount);
             Emit(CombatEventType.GuardianDamaged, source, amount);
             if (crit) Emit(CombatEventType.CriticalHit, source, amount);
             if (weakPoint != null) Emit(CombatEventType.WeakPointHit, weakPoint.Id, amount);
+            if (weakPoint != null && IsWarded)
+            {
+                IsWarded = false;
+                Emit(CombatEventType.Ward, "ward_broken", 0f);
+            }
             if (stagger > 0f && amount > 0f && CanStagger && stagger > StaggerRemaining)
             {
                 StaggerRemaining = stagger;
@@ -1035,9 +1192,16 @@ namespace TheArtifacts.Core.Combat
             switch (Phase)
             {
                 case GuardianPhase.Idle:
+                    if (TryGimmick()) break;
                     if (Time >= _nextSkillTime)
                     {
-                        var picks = _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng));
+                        var picks = _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng)).ToList();
+                        // Enraged, a single skill gets a different one chained after it (Combat Spec 4.10).
+                        if (IsEnraged && picks.Count == 1 && Setup.SkillIds.Count > 1)
+                        {
+                            var others = Setup.SkillIds.Where(id => id != picks[0]).ToArray();
+                            picks.Add(others[_rng.Next(others.Length)]);
+                        }
                         foreach (var id in picks) _queued.Enqueue(PrototypeContent.Skill(id));
                         // Start-to-start cadence on a fixed schedule, so tick size does not drift it.
                         // If a skill ran past its slot, restart the cadence from now.
@@ -1093,6 +1257,9 @@ namespace TheArtifacts.Core.Combat
             if (DistanceToGuardian <= GuardianRules.ChaseStopDistance) return;
             var target = PlayerPosition - GuardianFacing * (GuardianRules.ChaseStopDistance + Guardian.BodyRadius);
             GuardianPosition = Vec2.MoveTowards(GuardianPosition, target, GuardianRules.MoveSpeed * dt);
+            // It shoulders through structures in its way (Combat Spec 4.12), held back while they stand.
+            if (_obstacles.Count > 0)
+                GuardianPosition = PushOut(GuardianPosition, Guardian.BodyRadius, o => DamageObstacle(o, GuardianRules.BulldozePerSecond * dt));
         }
 
         void GuardianAutoAttack()
@@ -1185,6 +1352,9 @@ namespace TheArtifacts.Core.Combat
                 return;
             }
 
+            foreach (var o in _obstacles)
+                if (!o.IsBroken && Touches(t.Area, o)) DamageObstacle(o, o.Hp);
+
             if (t.Area.Contains(PlayerPosition) && IsUntouchable)
             {
                 Emit(CombatEventType.Evaded, skill.Id, 0f);
@@ -1208,12 +1378,95 @@ namespace TheArtifacts.Core.Combat
             if (t.Area is LineArea line) GuardianPosition = ClampToArena(line.End);
         }
 
+        /// <summary>Whether a skill's area reaches a structure: any of a grid of points over it.</summary>
+        static bool Touches(Area area, ArenaObstacle o)
+        {
+            for (var i = 0; i <= 4; i++)
+                for (var j = 0; j <= 4; j++)
+                    if (area.Contains(new Vec2(o.Min.X + (o.Max.X - o.Min.X) * i / 4f, o.Min.Y + (o.Max.Y - o.Min.Y) * j / 4f)))
+                        return true;
+            return false;
+        }
+
         // ---------------- Shared ----------------
 
-        static Vec2 ClampToArena(Vec2 p)
+        /// <summary>Keeps the player (or a point) inside the arena as it is now, and out of whole structures.</summary>
+        Vec2 ClampToArena(Vec2 p)
         {
-            var r = GuardianRules.ArenaRadius;
-            return p.LengthSquared <= r * r ? p : p.Normalized() * r;
+            var r = ArenaRadiusNow;
+            p = p.LengthSquared <= r * r ? p : p.Normalized() * r;
+            return _obstacles.Count == 0 ? p : PushOut(p, GuardianRules.PlayerRadius);
+        }
+
+        /// <summary>
+        /// The arena's own rules each tick: the rift closing in and burning whoever touches it (Combat Spec 4.11), the
+        /// Book Keeper's fire burning underfoot, Alma Mater's ward rising when the owl peeks out (4.9), and phase two (4.10).
+        /// </summary>
+        void UpdateArena(float dt)
+        {
+            if (!_enragedAnnounced && IsEnraged)
+            {
+                _enragedAnnounced = true;
+                Emit(CombatEventType.Enraged, Guardian.Id, GuardianHp);
+            }
+            if (Time >= GuardianRules.RiftCloseStart)
+            {
+                if (!_riftAnnounced)
+                {
+                    _riftAnnounced = true;
+                    Emit(CombatEventType.RiftClosing, null, GuardianRules.RiftCloseSpeed);
+                }
+                // The closing edge pushes both inward.
+                var r = ArenaRadiusNow;
+                if (PlayerPosition.LengthSquared > r * r) PlayerPosition = PlayerPosition.Normalized() * r;
+                if (GuardianPosition.LengthSquared > r * r) GuardianPosition = GuardianPosition.Normalized() * r;
+                var touching = PlayerPosition.Length >= r - 0.3f;
+                _riftBurn = touching ? _riftBurn + dt : 0f;
+                if (_riftBurn >= GuardianRules.RiftTick)
+                {
+                    _riftBurn -= GuardianRules.RiftTick;
+                    DamagePlayer(GuardianRules.RiftDamage, "rift", DamageType.Magic);
+                }
+            }
+            var burning = false;
+            foreach (var f in _fires)
+                if (Time >= f.BurnsFrom && Vec2.Distance(f.Position, PlayerPosition) <= f.Radius) burning = true;
+            _fireBurn = burning ? _fireBurn + dt : 0f;
+            if (_fireBurn >= GuardianRules.RiftTick)
+            {
+                _fireBurn -= GuardianRules.RiftTick;
+                DamagePlayer(GuardianRules.FireDamage, "spreading_fire", DamageType.Magic);
+            }
+            if (Guardian.Gimmick == GuardianGimmick.OwlWard)
+            {
+                var owl = Guardian.WeakPoints.FirstOrDefault();
+                var outNow = owl != null && IsWeakPointExposed(owl.Id);
+                if (outNow && !_owlWasOut && !IsWarded)
+                {
+                    IsWarded = true;
+                    Emit(CombatEventType.Ward, "ward", 0f);
+                }
+                _owlWasOut = outNow;
+            }
+        }
+
+        /// <summary>The Guardian's own timed mechanic, when it is free to act: the lion's roar, the keeper's fire.</summary>
+        bool TryGimmick()
+        {
+            if (Time < _nextGimmick) return false;
+            _nextGimmick = Time + (Guardian.Gimmick == GuardianGimmick.Roar ? GuardianRules.RoarInterval : GuardianRules.FireInterval);
+            if (Guardian.Gimmick == GuardianGimmick.Roar)
+            {
+                _queued.Enqueue(PrototypeContent.LionPounce);
+                StartSkill(PrototypeContent.LionRoar);
+                return true;
+            }
+            if (Guardian.Gimmick == GuardianGimmick.SpreadingFire && _fires.Count < GuardianRules.MaxFires)
+            {
+                _fires.Add(new FirePatch { Position = PlayerPosition, Radius = GuardianRules.FireRadius, BurnsFrom = Time + GuardianRules.FireIgnite });
+                Emit(CombatEventType.FireLaid, (_fires.Count - 1).ToString(), GuardianRules.FireIgnite);
+            }
+            return false;
         }
 
         bool CheckEnd()

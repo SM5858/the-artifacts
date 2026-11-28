@@ -178,6 +178,14 @@ namespace TheArtifacts.PC.Combat
         Camera _camera;
         Vector3 _cameraBack = Vector3.back;
         Transform _player, _guardian, _moveMarker;
+        /// <summary>The plain arena floor; hidden when the fight is on campus (the campus ground is the floor).</summary>
+        GameObject _arenaFloor;
+        /// <summary>Alma Mater's ward (Combat Spec 4.9): a shimmering shell around her while it holds.</summary>
+        Transform _ward;
+        Material _wardMaterial;
+        /// <summary>The Book Keeper's fire patches, by index.</summary>
+        readonly List<(Transform circle, Material circleMat, Transform glow, Material glowMat)> _fireViews =
+            new List<(Transform, Material, Transform, Material)>();
         Material _playerMaterial;
         /// <summary>The player flashes red until this time after taking damage.</summary>
         float _hurtUntil, _guardianHitUntil;
@@ -255,6 +263,7 @@ namespace TheArtifacts.PC.Combat
             }
             // Fight where the quest began: the campus around the arena, in another dimension.
             _hub?.Battle(id, GuardianRules.ArenaRadius);
+            if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
             Restart();
         }
 
@@ -381,6 +390,18 @@ namespace TheArtifacts.PC.Combat
             _moveTarget = null;
             _spellTarget = null;
             _sim = new CombatSim(CurrentBuild, fight.Setup, seed, PrototypeContent.GuardianById(guardianId));
+            // On campus the buildings inside the arena stand in the fight, whole again for each attempt (Combat Spec 4.12).
+            if (_hub != null && _hub.InBattle)
+            {
+                _hub.ResetStructures();
+                _sim.SetObstacles(_hub.BattleObstacles.Select(o => (new Vec2(o.min.x, o.min.y), new Vec2(o.max.x, o.max.y))));
+            }
+            foreach (var view in _fireViews)
+            {
+                Destroy(view.circle.gameObject);
+                Destroy(view.glow.gameObject);
+            }
+            _fireViews.Clear();
             _motion?.Reset();
             _playerMotion?.Reset();
             _playerEffects?.Reset();
@@ -655,7 +676,7 @@ namespace TheArtifacts.PC.Combat
                 _playerMotion.GuardianTop = _guardianTop;
             }
             if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
-            _hub?.BattleTick();
+            _hub?.BattleTick(_sim.ArenaRadiusNow);
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
             if (!_inMenu)
@@ -699,6 +720,7 @@ namespace TheArtifacts.PC.Combat
 
             // A flat disc with planar UVs (0–1 across the arena), so a floor material tiles evenly.
             var floor = new GameObject("Arena");
+            _arenaFloor = floor;
             floor.transform.SetParent(transform, false);
             floor.AddComponent<MeshFilter>().sharedMesh = Disc(GuardianRules.ArenaRadius, 96);
             floor.AddComponent<MeshRenderer>().sharedMaterial =
@@ -1055,6 +1077,56 @@ namespace TheArtifacts.PC.Combat
             return go.transform;
         }
 
+        /// <summary>Alma Mater's ward shell and the Book Keeper's fire (Combat Spec 4.9).</summary>
+        void SyncGimmicks()
+        {
+            if (_ward == null)
+            {
+                _wardMaterial = PlayerEffects.Additive(PlayerEffects.SoftDot(64));
+                _ward = Primitive(PrimitiveType.Sphere, "Ward", _wardMaterial);
+                var mesh = Instantiate(_ward.GetComponent<MeshFilter>().sharedMesh);
+                mesh.colors = Enumerable.Repeat(Color.white, mesh.vertexCount).ToArray();
+                _ward.GetComponent<MeshFilter>().sharedMesh = mesh;
+            }
+            _ward.gameObject.SetActive(_sim.IsWarded);
+            if (_sim.IsWarded)
+            {
+                var size = Mathf.Max(3.2f, _guardianTop * 1.2f);
+                _ward.position = TelegraphMeshes.ToWorld(_sim.GuardianPosition, _guardianTop * 0.5f);
+                _ward.localScale = Vector3.one * size * (1f + 0.03f * Mathf.Sin(Time.time * 4f));
+                _wardMaterial.SetColor("_BaseColor", new Color(0.5f, 0.8f, 1f) * (0.45f + 0.15f * Mathf.Sin(Time.time * 6f)));
+            }
+
+            while (_fireViews.Count < _sim.Fires.Count)
+            {
+                var fire = _sim.Fires[_fireViews.Count];
+                var circleMat = new Material(_telegraphTemplate);
+                var circle = new GameObject("Fire warning");
+                circle.transform.SetParent(transform, false);
+                circle.AddComponent<MeshFilter>().sharedMesh = TelegraphMeshes.Build(new CircleArea(fire.Position, fire.Radius), TelegraphY + 0.01f);
+                circle.AddComponent<MeshRenderer>().sharedMaterials = new[] { circleMat, circleMat };
+                var glowMat = PlayerEffects.Additive(PlayerEffects.SoftDot(64));
+                var glow = Primitive(PrimitiveType.Quad, "Fire", glowMat);
+                var mesh = Instantiate(glow.GetComponent<MeshFilter>().sharedMesh);
+                mesh.colors = Enumerable.Repeat(Color.white, mesh.vertexCount).ToArray();
+                glow.GetComponent<MeshFilter>().sharedMesh = mesh;
+                glow.position = TelegraphMeshes.ToWorld(fire.Position, 0.06f);
+                glow.rotation = Quaternion.Euler(90f, 0f, 0f);
+                glow.localScale = Vector3.one * fire.Radius * 2.6f;
+                _fireViews.Add((circle.transform, circleMat, glow, glowMat));
+            }
+            for (var i = 0; i < _fireViews.Count; i++)
+            {
+                var fire = _sim.Fires[i];
+                var view = _fireViews[i];
+                var burning = _sim.Time >= fire.BurnsFrom;
+                var flicker = 0.75f + 0.25f * Mathf.PerlinNoise(Time.time * 6f, i * 3.1f);
+                view.circleMat.SetColor("_BaseColor", burning ? new Color(1f, 0.35f, 0.05f) * 0.9f
+                    : new Color(1f, 0.6f, 0.1f) * (1.2f + 0.6f * Mathf.Sin(Time.time * 14f)));
+                view.glowMat.SetColor("_BaseColor", burning ? new Color(1f, 0.45f, 0.1f) * flicker : new Color(0f, 0f, 0f, 0f));
+            }
+        }
+
         void SyncViews()
         {
             _player.position = TelegraphMeshes.ToWorld(_sim.PlayerPosition, 1f);
@@ -1089,6 +1161,8 @@ namespace TheArtifacts.PC.Combat
                 };
                 _guardianMaterial.SetColor("_BaseColor", color);
             }
+
+            SyncGimmicks();
 
             var exposed = _sim.Guardian.WeakPoints.FirstOrDefault(wp => _sim.IsWeakPointExposed(wp.Id));
             _weakPoint.gameObject.SetActive(exposed != null);
@@ -1145,6 +1219,14 @@ namespace TheArtifacts.PC.Combat
                     Shake(e.Id == "guardian_auto" ? 0.08f : 0.2f, 0.2f);
                 }
                 if (e.Type == CombatEventType.PlayerKnockedBack) Shake(0.45f, 0.35f);
+                if (e.Type == CombatEventType.ObstacleBroken && int.TryParse(e.Id, out var broken))
+                {
+                    _hub?.BreakStructure(broken);
+                    Shake(0.25f, 0.25f);
+                }
+                if (e.Type == CombatEventType.Enraged) Notice($"{_sim.Guardian.Name} is enraged: faster, and chaining skills!");
+                if (e.Type == CombatEventType.RiftClosing) Notice("The rift is closing in! Its edge burns.");
+                if (e.Type == CombatEventType.Ward) Notice(e.Id == "ward" ? "A ward shields Alma Mater: strike the owl!" : "The ward breaks!");
                 if (e.Type == CombatEventType.AbilityRejected) ExplainRejection(e.Id);
                 // The model lunges when a skill lands (hit or dodged) and swings lighter for an auto-attack.
                 if (e.Type == CombatEventType.SkillHit || e.Type == CombatEventType.SkillMissed) _motion?.Strike();
@@ -1188,6 +1270,12 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.WeakPointHit => $"  {_sim.FindWeakPoint(e.Id)?.Name.ToLowerInvariant()} struck!",
                     CombatEventType.LoreTriggered => $"The {_sim.FindLoreTarget(e.Id)?.Name.ToLowerInvariant()} burns!",
                     CombatEventType.LoreNoEffect => $"Nothing happens to the {_sim.FindLoreTarget(e.Id.Split(':')[0])?.Name.ToLowerInvariant()}",
+                    CombatEventType.Enraged => "Guardian is ENRAGED",
+                    CombatEventType.RiftClosing => "The rift closes in",
+                    CombatEventType.Ward => e.Id == "ward" ? "A ward rises (strike the owl)" : "  the ward breaks!",
+                    CombatEventType.FireLaid => "Fire spreads under you: move!",
+                    CombatEventType.ObstacleBroken => "  a wall crumbles",
+                    CombatEventType.PlayerDamaged when e.Id == "rift" || e.Id == "spreading_fire" => null,
                     CombatEventType.Win => "Guardian defeated",
                     CombatEventType.Loss => "You fell",
                     _ => null,

@@ -451,7 +451,8 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var (body, owl, sim) = DoubleStrikeAt(12.5f);
             Assert.That(body, Is.GreaterThan(0f));
-            Assert.That(owl, Is.EqualTo(2f * body).Within(1e-3));
+            // The owl's peeking raised Alma Mater's ward (Combat Spec 4.9), which cut the body hit; the owl hit is double, unwarded.
+            Assert.That(owl, Is.EqualTo(2f * body / (1f - GuardianRules.WardReduction)).Within(1e-2));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.WeakPointHit && e.Id == "owl"));
         }
 
@@ -1102,7 +1103,9 @@ namespace TheArtifacts.Core.Tests.Combat
         public void Steady_UsesFixedRotationOnItsInterval()
         {
             var every = GuardianStrategy.Create("steady").Interval;  // 6 s since 2026-11-28 (8 s before)
-            var sim = Sim(PrototypeContent.GearedBuild, "T1", "steady", "cleave", "slam", "charge");
+            // A Guardian without a gimmick of its own (the lion's roar would cut into the rotation).
+            var sim = new CombatSim(PrototypeContent.GearedBuild, new GuardianSetup("T1", new[] { "cleave", "slam", "charge" }, "steady"), seed: 1,
+                new GuardianProfile { Id = "plain", Type = CreatureType.Beast, BodyRadius = 1.8f });
             RunFor(sim, 4f * every + 1f);
 
             var tells = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).ToArray();

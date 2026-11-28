@@ -225,6 +225,42 @@ namespace TheArtifacts.Core.Combat
         public const float ArenaRadius = 20f;
         /// <summary>Combat Spec 4.8: player starts this far from the Guardian.</summary>
         public const float StartDistance = 12f;
+
+        // ---- Phase two (Combat Spec 4.10) [DECIDED 2026-11-28 by the student] ----
+        /// <summary>At or below this share of its HP the Guardian is enraged.</summary>
+        public const float EnrageAtHpShare = 0.5f;
+        /// <summary>Enraged, every tell is this much shorter (never below the skill's fair minimum).</summary>
+        public const float EnragedTellScale = 0.8f;
+
+        // ---- The closing rift (Combat Spec 4.11) [DECIDED 2026-11-28 by the student] ----
+        /// <summary>The arena's edge starts closing in this long into the fight...</summary>
+        public const float RiftCloseStart = 60f;
+        /// <summary>...at this speed (metres per second)...</summary>
+        public const float RiftCloseSpeed = 0.12f;
+        /// <summary>...down to this radius.</summary>
+        public const float RiftMinRadius = 9f;
+        /// <summary>Touching the closing edge burns: this much damage every <see cref="RiftTick"/> seconds.</summary>
+        public const float RiftDamage = 40f;
+        public const float RiftTick = 0.5f;
+
+        // ---- Gimmicks (Combat Spec 4.9) ----
+        /// <summary>Alma Mater's ward cuts the damage she takes by this share until the owl is struck.</summary>
+        public const float WardReduction = 0.6f;
+        /// <summary>The Columbia Lion roars this long into the fight, then every <see cref="RoarInterval"/>.</summary>
+        public const float FirstRoar = 14f, RoarInterval = 18f;
+        /// <summary>The Book Keeper leaves fire under the player this long into the fight, then every <see cref="FireInterval"/>.</summary>
+        public const float FirstFire = 10f, FireInterval = 12f;
+        /// <summary>A fire patch's radius, its warning before it burns, its damage per <see cref="RiftTick"/>, and how many at most.</summary>
+        public const float FireRadius = 2.5f, FireIgnite = 1.5f, FireDamage = 30f;
+        public const int MaxFires = 8;
+
+        // ---- Structures in the arena (Combat Spec 4.12) [DECIDED 2026-11-28 by the student] ----
+        /// <summary>A piece of a building inside the arena: two Fire Bolts break it; any Guardian skill smashes it.</summary>
+        public const float ObstacleHp = 500f;
+        /// <summary>The Guardian shoulders through a structure in its way at this damage per second.</summary>
+        public const float BulldozePerSecond = 900f;
+        /// <summary>The player's footprint against structures.</summary>
+        public const float PlayerRadius = 0.5f;
     }
 
     public enum AreaShape { None, Cone, Circle, Line, Ring, CirclesOnPlayer }
@@ -419,6 +455,14 @@ namespace TheArtifacts.Core.Combat
 
         public static readonly IReadOnlyList<string> StrategyIds = new[] { "steady", "aggressive", "combo", "reactive" };
 
+        /// <summary>The Columbia Lion's roar (its gimmick, never chosen by a setup): it slows whoever is near.</summary>
+        public static readonly GuardianSkillDef LionRoar = new GuardianSkillDef { Id = "lion_roar", Name = "Roar", Shape = AreaShape.Circle,
+            Range = 13f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 0f, Recovery = 0.1f, DamageType = DamageType.Magic,
+            PlayerStatus = PlayerStatus.Slow, StatusDuration = 2.5f, SlowFraction = 0.5f };
+        /// <summary>The pounce that follows the roar: a wide, heavy blow, then a long opening.</summary>
+        public static readonly GuardianSkillDef LionPounce = new GuardianSkillDef { Id = "lion_pounce", Name = "Pounce", Shape = AreaShape.Circle,
+            Range = 8f, Tell = 2.2f, MinTell = 1.8f, BaseDamage = 320f, Recovery = 2.2f, DamageType = DamageType.Physical, Knockback = 5f };
+
         /// <summary>The six Columbia landmark artifacts (Combat Spec 5.3), grouped by the landmark that drops them.</summary>
         public static readonly IReadOnlyList<ArtifactDef> Artifacts = new[]
         {
@@ -462,6 +506,7 @@ namespace TheArtifacts.Core.Combat
         public static readonly IReadOnlyList<GuardianProfile> Guardians = new[]
         {
             new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Res = 400f, BodyRadius = 0.8f,
+                Gimmick = GuardianGimmick.OwlWard,
                 Landmark = "Alma Mater statue", LootPool = new[] { "wreath_of_alma_mater", "staff_of_alma_mater" },
                 StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of Alma Mater's robe. Students say " +
                     "the first of each class to find it will graduate at the top. The owl still peeks out now and then: " +
@@ -472,10 +517,12 @@ namespace TheArtifacts.Core.Combat
                     new WeakPoint { Id = "owl", Name = "Owl", FirstAppearance = 12f, Interval = 15f, Duration = 3f, DamageMultiplier = 2f },
                 } },
             new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, BodyRadius = 1.8f,
+                Gimmick = GuardianGimmick.Roar,
                 Landmark = "Columbia Lion statue", LootPool = new[] { "columbia_lions_fang", "columbia_lions_pelt" },
                 StoryCard = "The lion has stood for Columbia for more than a century. It keeps no secrets and plays no tricks: " +
                     "read its moves, step out of its reach, and strike when it tires." },
             new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, BodyRadius = 1.8f,
+                Gimmick = GuardianGimmick.SpreadingFire,
                 Landmark = "Columbia bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
                 StoryCard = "The keeper has guarded these shelves longer than anyone remembers, and it fears for its books " +
                     "far more than for itself. Fire near the shelves would break its nerve.",
@@ -507,7 +554,9 @@ namespace TheArtifacts.Core.Combat
             ?? throw new ArgumentException($"Unknown Guardian '{id}'.");
 
         public static TierDef Tier(string id) => Tiers.FirstOrDefault(t => t.Id == id);
-        public static GuardianSkillDef Skill(string id) => Skills.FirstOrDefault(s => s.Id == id);
+        /// <summary>A skill by id: the setup skills, then the Guardians' own (the lion's roar and pounce).</summary>
+        public static GuardianSkillDef Skill(string id) =>
+            Skills.FirstOrDefault(s => s.Id == id) ?? (id == LionRoar.Id ? LionRoar : id == LionPounce.Id ? LionPounce : null);
         public static ArtifactDef Artifact(string id) => Artifacts.FirstOrDefault(a => a.Id == id)
             ?? throw new ArgumentException($"Unknown artifact '{id}'.");
 

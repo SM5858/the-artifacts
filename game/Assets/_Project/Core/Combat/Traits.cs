@@ -88,6 +88,23 @@ namespace TheArtifacts.Core.Combat
         public IReadOnlyList<LoreTarget> LoreTargets = new LoreTarget[0];
         /// <summary>Lore weak points on the Guardian's body (GDD 6.7), such as Alma Mater's hidden owl.</summary>
         public IReadOnlyList<WeakPoint> WeakPoints = new WeakPoint[0];
+        /// <summary>The Guardian's own mechanic (Combat Spec 4.9) [DECIDED 2026-11-28 by the student].</summary>
+        public GuardianGimmick Gimmick;
+    }
+
+    /// <summary>
+    /// Each Guardian's own mechanic (Combat Spec 4.9) [DECIDED 2026-11-28 by the student, to make the adaptive fight
+    /// challenging but learnable]: something to read and answer, not just more damage.
+    /// </summary>
+    public enum GuardianGimmick
+    {
+        None,
+        /// <summary>Alma Mater: when the owl peeks out a ward rises (damage taken cut); striking the owl breaks it.</summary>
+        OwlWard,
+        /// <summary>Columbia Lion: a roar that slows whoever is near, then a great pounce around it.</summary>
+        Roar,
+        /// <summary>Book Keeper: fire left where the player stands, more and more of the floor burning.</summary>
+        SpreadingFire,
     }
 
     /// <summary>
