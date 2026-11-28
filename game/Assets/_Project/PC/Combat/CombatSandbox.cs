@@ -208,7 +208,9 @@ namespace TheArtifacts.PC.Combat
             _motion?.Reset();
             _playerMotion?.Reset();
             _playerEffects?.Reset();
-            WearArtifacts(_sim.Build);
+            // Worn artifacts are cosmetic: a failure there must never stop the fight or its HUD from starting.
+            try { WearArtifacts(_sim.Build); }
+            catch (System.Exception e) { Debug.LogException(e); }
             if (_preferredBar != null)
             {
                 try { _sim.SetArtifactSkillBar(_preferredBar); }
@@ -568,7 +570,7 @@ namespace TheArtifacts.PC.Combat
                 {
                     var mesh = filter.sharedMesh;
                     if (mesh == null) continue;
-                    if (mesh.isReadable || Application.isEditor)
+                    if (mesh.isReadable)
                     {
                         foreach (var v in mesh.vertices)
                         {
