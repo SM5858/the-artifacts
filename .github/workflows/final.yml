@@ -12,7 +12,7 @@ jobs:
   final:
     name: Agent team and your tests
     runs-on: ${{ vars.CI_RUNNER == 'self-hosted' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux","x64","course-lxd","conductor1"]') || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,9 +34,14 @@ jobs:
             echo "The generated team files are out of date. Run python -m team render and commit the result."
             exit 1
           fi
-      # Replace the command below with your game's test command.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      # The game's deterministic tests: engine-free Core rules, and the Guardian server module with a fake model (no API calls).
       - name: Your tests
-        run: echo "Add your game's test command here"
+        run: |
+          dotnet test tools/CoreTests --logger "console;verbosity=normal"
+          dotnet test server/GuardianModule.Tests --logger "console;verbosity=normal"
       - uses: actions/upload-artifact@v4
         if: hashFiles('agent-team/board.html') != ''
         with:
