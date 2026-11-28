@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TheArtifacts.PC
+{
+    /// <summary>
+    /// The game's sound effects [DECIDED 2026-11-28 by the student]: blades striking, a woman's battle cry for Lunge and
+    /// Ultimate Slash, footsteps, the wind of an evade, a structure crumbling, a bag opened for the equipment page, and the
+    /// clink of putting an artifact on. Every clip is synthesised here when first played, so the game ships no audio files
+    /// (and owes no licence). No background music.
+    /// </summary>
+    public static class GameAudio
+    {
+        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip }
+
+        const int Rate = 44100;
+        static readonly Dictionary<(Sound, int), AudioClip> Clips = new Dictionary<(Sound, int), AudioClip>();
+        static readonly List<AudioSource> Sources = new List<AudioSource>();
+        static readonly Dictionary<Sound, float> LastPlayed = new Dictionary<Sound, float>();
+        static int _next;
+        /// <summary>Variations made of each sound, so repeats do not sound mechanical.</summary>
+        const int Variants = 3;
+
+        public static float Volume = 0.8f;
+
+        public static void Play(Sound sound, float volume = 1f, float minGap = 0.03f)
+        {
+            try
+            {
+                if (LastPlayed.TryGetValue(sound, out var last) && Time.unscaledTime - last < minGap) return;
+                LastPlayed[sound] = Time.unscaledTime;
+                var variant = UnityEngine.Random.Range(0, Variants);
+                if (!Clips.TryGetValue((sound, variant), out var clip))
+                    Clips[(sound, variant)] = clip = Make(sound, variant);
+                var source = Source();
+                source.pitch = 1f + UnityEngine.Random.Range(-0.04f, 0.04f);
+                source.PlayOneShot(clip, volume * Volume);
+            }
+            catch (Exception e) { Debug.LogException(e); }  // sound must never stop the game
+        }
+
+        static AudioSource Source()
+        {
+            Sources.RemoveAll(s => s == null);
+            if (Sources.Count < 8)
+            {
+                var go = new GameObject("Game Audio");
+                UnityEngine.Object.DontDestroyOnLoad(go);
+                var s = go.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                s.spatialBlend = 0f;
+                Sources.Add(s);
+                if (UnityEngine.Object.FindFirstObjectByType<AudioListener>() == null) go.AddComponent<AudioListener>();
+                return s;
+            }
+            return Sources[_next++ % Sources.Count];
+        }
+
+        static AudioClip Make(Sound sound, int variant)
+        {
+            var rng = new System.Random(1000 + (int)sound * 10 + variant);
+            float[] data = sound switch
+            {
+                Sound.Clang => Clang(rng),
+                Sound.Swish => Swish(rng),
+                Sound.Cry => Cry(rng, variant),
+                Sound.Step => Step(rng, 380f),
+                Sound.StepStone => Step(rng, 900f),
+                Sound.Whoosh => Whoosh(rng),
+                Sound.Crumble => Crumble(rng),
+                Sound.Bag => Bag(rng),
+                Sound.Equip => Equip(rng),
+                _ => new float[1],
+            };
+            Normalize(data, sound == Sound.Step || sound == Sound.StepStone ? 0.5f : 0.9f);
+            var clip = AudioClip.Create($"{sound} {variant}", data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // ---------------- Synthesis ----------------
+
+        static float[] Buffer(float seconds) => new float[Mathf.CeilToInt(seconds * Rate)];
+        static float Noise(System.Random r) => (float)(r.NextDouble() * 2.0 - 1.0);
+
+        static void Normalize(float[] d, float peak)
+        {
+            var max = 1e-6f;
+            foreach (var v in d) max = Mathf.Max(max, Mathf.Abs(v));
+            for (var i = 0; i < d.Length; i++) d[i] *= peak / max;
+            // A few milliseconds' fade at the end, so nothing clicks.
+            var fade = Mathf.Min(d.Length, Rate / 200);
+            for (var i = 0; i < fade; i++) d[d.Length - 1 - i] *= i / (float)fade;
+        }
+
+        /// <summary>A state-variable band-pass, retuned every sample.</summary>
+        sealed class BandPass
+        {
+            float _low, _band;
+            public float Q = 2f;
+            public float Next(float x, float freq)
+            {
+                var f = 2f * Mathf.Sin(Mathf.PI * Mathf.Min(freq, Rate / 6f) / Rate);
+                _low += f * _band;
+                var high = x - _low - _band / Q;
+                _band += f * high;
+                return _band;
+            }
+        }
+
+        sealed class LowPass
+        {
+            float _y;
+            public float Next(float x, float freq)
+            {
+                var a = 1f - Mathf.Exp(-2f * Mathf.PI * freq / Rate);
+                _y += a * (x - _y);
+                return _y;
+            }
+        }
+
+        /// <summary>Steel on steel: a sharp tick, then a ring of inharmonic partials.</summary>
+        static float[] Clang(System.Random r)
+        {
+            var d = Buffer(0.7f);
+            var f0 = 1250f + (float)r.NextDouble() * 500f;
+            var partials = new[] { (1f, 1f, 9f), (2.76f, 0.6f, 12f), (5.40f, 0.35f, 18f), (8.93f, 0.2f, 26f), (1.51f, 0.3f, 7f) };
+            var hp = new BandPass { Q = 0.8f };
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var v = 0f;
+                foreach (var (ratio, amp, decay) in partials)
+                    v += amp * Mathf.Exp(-decay * t) * Mathf.Sin(2f * Mathf.PI * f0 * ratio * t + ratio);
+                v *= Mathf.Min(1f, t * 2000f);
+                v += 1.2f * hp.Next(Noise(r), 5000f) * Mathf.Exp(-t * 220f);
+                d[i] = v;
+            }
+            return d;
+        }
+
+        /// <summary>A blade cutting the air.</summary>
+        static float[] Swish(System.Random r)
+        {
+            var d = Buffer(0.22f);
+            var bp = new BandPass { Q = 3f };
+            for (var i = 0; i < d.Length; i++)
+            {
+                var u = i / (float)d.Length;
+                d[i] = bp.Next(Noise(r), Mathf.Lerp(900f, 3800f, u)) * Mathf.Pow(Mathf.Sin(Mathf.PI * u), 2f);
+            }
+            return d;
+        }
+
+        /// <summary>A woman's short battle cry, "Hah!" / "Yah!": a breathy onset, a voiced /a/ through its formants.</summary>
+        static float[] Cry(System.Random r, int variant)
+        {
+            var d = Buffer(0.42f);
+            var formants = new[] { (new BandPass { Q = 6f }, 880f, 1f), (new BandPass { Q = 9f }, 1550f, 0.55f), (new BandPass { Q = 12f }, 2900f, 0.3f), (new BandPass { Q = 12f }, 3900f, 0.12f) };
+            var pitch = 330f + variant * 25f;
+            var phase = 0f;
+            var vibrato = (float)r.NextDouble() * 6f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                // Pitch jumps up and falls away; a slight waver.
+                var f = pitch * (1.18f - 0.38f * Mathf.Clamp01((t - 0.05f) / 0.35f)) * (1f + 0.012f * Mathf.Sin(2f * Mathf.PI * (5.5f * t) + vibrato));
+                phase += f / Rate;
+                phase -= Mathf.Floor(phase);
+                // A glottal pulse: a softened sawtooth.
+                var glottal = Mathf.Pow(phase, 3f) - 0.25f;
+                var voiced = Mathf.Clamp01((t - 0.035f) / 0.02f) * Mathf.Clamp01((0.42f - t) / 0.18f);
+                var breath = Mathf.Exp(-Mathf.Max(0f, t - 0.03f) * 30f) * (t < 0.045f ? 1f : 0.35f);
+                var src = glottal * voiced * 2.2f + Noise(r) * (breath * 0.8f + voiced * 0.08f);
+                var v = 0f;
+                foreach (var (bp, freq, amp) in formants) v += amp * bp.Next(src, freq * (1f + variant * 0.02f));
+                d[i] = v;
+            }
+            return d;
+        }
+
+        /// <summary>A footfall: a dull thump and a little scuff; <paramref name="brightness"/> lifts it from earth to paving.</summary>
+        static float[] Step(System.Random r, float brightness)
+        {
+            var d = Buffer(0.14f);
+            var lp = new LowPass();
+            var scuff = new BandPass { Q = 1.2f };
+            var f = 70f + (float)r.NextDouble() * 25f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var thump = Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * 45f);
+                var grit = lp.Next(Noise(r), brightness) * Mathf.Exp(-t * 35f) * 2.5f;
+                var heel = scuff.Next(Noise(r), brightness * 3f) * Mathf.Exp(-Mathf.Max(0f, t - 0.025f) * 60f) * (t > 0.025f ? 0.5f : 0f);
+                d[i] = thump + grit + heel;
+            }
+            return d;
+        }
+
+        /// <summary>The wind of an evade: a rushing swell of air, rising then falling.</summary>
+        static float[] Whoosh(System.Random r)
+        {
+            var d = Buffer(0.45f);
+            var a = new BandPass { Q = 1.5f };
+            var b = new BandPass { Q = 4f };
+            for (var i = 0; i < d.Length; i++)
+            {
+                var u = i / (float)d.Length;
+                var env = Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(u, 0.7f)), 2f);
+                var centre = 250f + 800f * Mathf.Sin(Mathf.PI * u);
+                var n = Noise(r);
+                d[i] = (a.Next(n, centre) + 0.35f * b.Next(n, centre * 1.6f)) * env;
+            }
+            return d;
+        }
+
+        /// <summary>Stone giving way: a heavy thud, a rumble, and rubble clattering down, thinning out.</summary>
+        static float[] Crumble(System.Random r)
+        {
+            var d = Buffer(1.8f);
+            var rumble = new LowPass();
+            var rumble2 = new LowPass();
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var thud = Mathf.Sin(2f * Mathf.PI * (55f - 15f * t) * t) * Mathf.Exp(-t * 6f) * 1.2f;
+                var rum = rumble2.Next(rumble.Next(Noise(r), 220f), 220f) * 9f * Mathf.Exp(-t * 1.6f) * Mathf.Min(1f, t * 40f);
+                d[i] = thud + rum;
+            }
+            // Rubble: short knocks of stone, many at first, then fewer.
+            for (var k = 0; k < 70; k++)
+            {
+                var at = Mathf.Pow((float)r.NextDouble(), 1.8f) * 1.5f;
+                var start = (int)(at * Rate);
+                var bp = new BandPass { Q = 5f };
+                var freq = 500f + (float)r.NextDouble() * 2500f;
+                var amp = (0.25f + 0.5f * (float)r.NextDouble()) * Mathf.Exp(-at * 1.2f);
+                var len = (int)(0.05f * Rate);
+                for (var i = 0; i < len && start + i < d.Length; i++)
+                    d[start + i] += amp * bp.Next(Noise(r), freq) * Mathf.Exp(-i / (float)Rate * 70f) * 3f;
+            }
+            return d;
+        }
+
+        /// <summary>A bag opened: a zip pulled, then the canvas rustling open.</summary>
+        static float[] Bag(System.Random r)
+        {
+            var d = Buffer(0.75f);
+            // Zip: teeth clicking past, faster as the pull speeds up.
+            var t0 = 0.02f;
+            var teeth = 0;
+            while (t0 < 0.34f)
+            {
+                var start = (int)(t0 * Rate);
+                var bp = new BandPass { Q = 3f };
+                for (var i = 0; i < 260 && start + i < d.Length; i++)
+                    d[start + i] += 0.6f * bp.Next(Noise(r), 3200f + 600f * (teeth & 1)) * Mathf.Exp(-i / 60f);
+                t0 += Mathf.Lerp(0.018f, 0.007f, t0 / 0.34f);
+                teeth++;
+            }
+            // Rustle: crinkled noise in uneven bursts.
+            var rustle = new BandPass { Q = 0.9f };
+            var gate = 0f;
+            for (var i = (int)(0.3f * Rate); i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                if (r.NextDouble() < 0.002) gate = 0.4f + (float)r.NextDouble() * 0.6f;
+                gate *= 0.9993f;
+                d[i] += rustle.Next(Noise(r), 2500f) * gate * Mathf.Clamp01((0.75f - t) / 0.2f) * 0.8f;
+            }
+            return d;
+        }
+
+        /// <summary>An artifact put on: a buckle's clink and the soft knock of it settling.</summary>
+        static float[] Equip(System.Random r)
+        {
+            var d = Buffer(0.5f);
+            foreach (var (at, f0, amp) in new[] { (0f, 2400f, 0.6f), (0.075f, 3100f, 0.45f) })
+            {
+                var start = (int)(at * Rate);
+                for (var i = 0; start + i < d.Length; i++)
+                {
+                    var t = i / (float)Rate;
+                    d[start + i] += amp * Mathf.Exp(-t * 28f) * (Mathf.Sin(2f * Mathf.PI * f0 * t) + 0.5f * Mathf.Sin(2f * Mathf.PI * f0 * 2.7f * t));
+                }
+            }
+            var lp = new LowPass();
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                d[i] += (Mathf.Sin(2f * Mathf.PI * 110f * t) * 0.5f + lp.Next(Noise(r), 600f) * 2f) * Mathf.Exp(-t * 30f) * Mathf.Min(1f, t * 400f);
+            }
+            return d;
+        }
+    }
+}

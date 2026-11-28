@@ -178,6 +178,15 @@ namespace TheArtifacts.PC.Combat
         Camera _camera;
         Vector3 _cameraBack = Vector3.back;
         Transform _player, _guardian, _moveMarker;
+        /// <summary>Damage numbers floating up from the Guardian [DECIDED 2026-11-28 by the student]: where, what, when, crit.</summary>
+        readonly List<(Vector3 at, float amount, float born, bool crit, string id)> _numbers = new List<(Vector3, float, float, bool, string)>();
+        const float NumberSeconds = 1.1f;
+        /// <summary>Distance walked since the last footstep, metres; and the last position it was measured from.</summary>
+        float _stepDistance;
+        Vec2 _stepFrom;
+        bool _equipmentWasOpen;
+        /// <summary>The player's melee hits: a blade striking (the other damage is spells and traits).</summary>
+        static readonly HashSet<string> BladeHits = new HashSet<string> { "auto", "double_strike", "lunge", "ultimate_slash", "overpower" };
         /// <summary>The plain arena floor; hidden when the fight is on campus (the campus ground is the floor).</summary>
         GameObject _arenaFloor;
         /// <summary>Alma Mater's ward (Combat Spec 4.9): a shimmering shell around her while it holds.</summary>
@@ -323,12 +332,17 @@ namespace TheArtifacts.PC.Combat
         /// <summary>The campus: walk, visit a landmark (E), challenge its open dungeon (Enter), equipment (I), quest list (Tab).</summary>
         void UpdateHub(Keyboard kb)
         {
+            // Opening the equipment page opens her bag.
+            var equipment = _frontEnd.ShowingEquipment;
+            if (equipment && !_equipmentWasOpen) GameAudio.Play(GameAudio.Sound.Bag);
+            _equipmentWasOpen = equipment;
             // Dressed in what is equipped, at once, so the equipment page shows each change on her.
             if (GameSession.SignedIn)
             {
                 var worn = string.Join(",", GameSession.Profile.Equipped);
                 if (worn != _hubWorn)
                 {
+                    if (_hubWorn != null) GameAudio.Play(GameAudio.Sound.Equip);
                     _hubWorn = worn;
                     _playerMotion?.Reset();
                     try { WearArtifacts(Progress.Build(GameSession.Profile)); }
@@ -380,6 +394,7 @@ namespace TheArtifacts.PC.Combat
             _telegraphViews.Clear();
             _log.Clear();
             _eventCursor = 0;
+            _numbers.Clear();
             _accumulator = 0f;
             _pendingAbility = Ability.None;
             _pendingArtifactSkill = SkillBarSlot.None;
@@ -402,6 +417,7 @@ namespace TheArtifacts.PC.Combat
                 Destroy(view.glow.gameObject);
             }
             _fireViews.Clear();
+            _stepFrom = _sim.PlayerPosition;
             _motion?.Reset();
             _playerMotion?.Reset();
             _playerEffects?.Reset();
@@ -677,6 +693,7 @@ namespace TheArtifacts.PC.Combat
             }
             if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
             _hub?.BattleTick(_sim.ArenaRadiusNow);
+            if (!_inMenu) Footsteps();
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
             if (!_inMenu)
@@ -1207,6 +1224,79 @@ namespace TheArtifacts.PC.Combat
 
         // ---------------- HUD ----------------
 
+        /// <summary>The fight's sounds: blades on a melee hit, a cry with Lunge and Ultimate Slash, wind with Evade, stone falling.</summary>
+        static void PlaySound(CombatEvent e)
+        {
+            switch (e.Type)
+            {
+                case CombatEventType.GuardianDamaged when BladeHits.Contains(e.Id) && e.Amount > 0f:
+                    GameAudio.Play(GameAudio.Sound.Clang, e.Id == "auto" ? 0.55f : 0.8f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "Lunge" || e.Id == "UltimateSlash":
+                    GameAudio.Play(GameAudio.Sound.Cry, 0.9f, 0.5f);
+                    GameAudio.Play(GameAudio.Sound.Swish, 0.6f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "DoubleStrike" || e.Id == "Overpower":
+                    GameAudio.Play(GameAudio.Sound.Swish, 0.7f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "Evade":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.15f);
+                    break;
+                case CombatEventType.ObstacleBroken:
+                    GameAudio.Play(GameAudio.Sound.Crumble, 1f, 0.1f);
+                    break;
+            }
+        }
+
+        /// <summary>A footstep each stride she runs (not while evading or leaping).</summary>
+        void Footsteps()
+        {
+            var at = _sim.PlayerPosition;
+            var moved = Vec2.Distance(at, _stepFrom);
+            _stepFrom = at;
+            if (_sim.IsEvading || moved > 2f) { _stepDistance = 0f; return; }
+            _stepDistance += moved;
+            if (_stepDistance < 1.5f) return;
+            _stepDistance = 0f;
+            GameAudio.Play(_hub != null ? GameAudio.Sound.StepStone : GameAudio.Sound.Step, 0.45f);
+        }
+
+        /// <summary>Each damage number rises and fades over about a second; crits are bigger and gold.</summary>
+        void DrawDamageNumbers()
+        {
+            _numbers.RemoveAll(n => Time.time - n.born > NumberSeconds);
+            if (_camera == null || _numbers.Count == 0) return;
+            _numberStyle ??= new GUIStyle(_center) { fontSize = 26, fontStyle = FontStyle.Bold };
+            foreach (var n in _numbers)
+            {
+                var age = (Time.time - n.born) / NumberSeconds;
+                var screen = _camera.WorldToScreenPoint(n.at + Vector3.up * (1.4f * age));
+                if (screen.z <= 0f) continue;
+                var p = new Vector2(screen.x, Screen.height - screen.y) / _guiScale;
+                var pop = age < 0.12f ? Mathf.Lerp(1.6f, 1f, age / 0.12f) : 1f;
+                var size = Mathf.RoundToInt((n.crit ? 36 : 26) * pop);
+                _numberStyle.fontSize = size;
+                var alpha = age < 0.6f ? 1f : 1f - (age - 0.6f) / 0.4f;
+                var color = n.crit ? new Color(1f, 0.82f, 0.2f, alpha) : new Color(1f, 1f, 1f, alpha);
+                var text = n.amount.ToString("0") + (n.crit ? "!" : "");
+                ShadowLabel(new Rect(p.x - 100f, p.y - 30f, 200f, 60f), text, _numberStyle, color);
+            }
+        }
+
+        GUIStyle _numberStyle;
+
+        /// <summary>A label with a dark outline, readable on any background.</summary>
+        static void ShadowLabel(Rect r, string text, GUIStyle style, Color color)
+        {
+            var old = style.normal.textColor;
+            style.normal.textColor = new Color(0f, 0f, 0f, color.a * 0.85f);
+            foreach (var o in new[] { new Vector2(-2f, 0f), new Vector2(2f, 0f), new Vector2(0f, -2f), new Vector2(0f, 2f) })
+                GUI.Label(new Rect(r.x + o.x, r.y + o.y, r.width, r.height), text, style);
+            style.normal.textColor = color;
+            GUI.Label(r, text, style);
+            style.normal.textColor = old;
+        }
+
         void CollectEvents()
         {
             var events = _sim.Events;
@@ -1219,6 +1309,20 @@ namespace TheArtifacts.PC.Combat
                     Shake(e.Id == "guardian_auto" ? 0.08f : 0.2f, 0.2f);
                 }
                 if (e.Type == CombatEventType.PlayerKnockedBack) Shake(0.45f, 0.35f);
+                PlaySound(e);
+                if (e.Type == CombatEventType.GuardianDamaged && e.Amount >= 0.5f)
+                {
+                    var jitter = new Vector3(UnityEngine.Random.Range(-0.8f, 0.8f), UnityEngine.Random.Range(-0.2f, 0.4f), UnityEngine.Random.Range(-0.8f, 0.8f));
+                    _numbers.Add((TelegraphMeshes.ToWorld(_sim.GuardianPosition, _guardianTop + 0.4f) + jitter, e.Amount, Time.time, false, e.Id));
+                }
+                if (e.Type == CombatEventType.CriticalHit)
+                    for (var n = _numbers.Count - 1; n >= 0; n--)
+                        if (_numbers[n].id == e.Id && !_numbers[n].crit)
+                        {
+                            var hit = _numbers[n];
+                            _numbers[n] = (hit.at, hit.amount, hit.born, true, hit.id);
+                            break;
+                        }
                 if (e.Type == CombatEventType.ObstacleBroken && int.TryParse(e.Id, out var broken))
                 {
                     _hub?.BreakStructure(broken);
@@ -1321,7 +1425,7 @@ namespace TheArtifacts.PC.Combat
             // Guardian HP and cast bar
             var top = new Rect(w * 0.5f - 250f, 20f, 500f, 22f);
             Bar(top, _sim.GuardianHp / _sim.GuardianMaxHp, new Color(0.8f, 0.15f, 0.15f));
-            GUI.Label(top, $"{_sim.Guardian.Name} ({_sim.Guardian.Type}) {_sim.Tier.Id}   {_sim.GuardianHp:0} / {_sim.GuardianMaxHp:0}", _center);
+            ShadowLabel(top, $"{_sim.Guardian.Name} ({_sim.Guardian.Type}) {_sim.Tier.Id}   {Mathf.Ceil(_sim.GuardianHp):0} / {_sim.GuardianMaxHp:0}", _center, Color.white);
 
             var cast = new Rect(w * 0.5f - 160f, 48f, 320f, 20f);
             if (_sim.Phase == GuardianPhase.Tell && _sim.ActiveTelegraphs.Count > 0)
@@ -1348,14 +1452,18 @@ namespace TheArtifacts.PC.Combat
                     (_sim.IsOpening ? ", crit chance +50%" : ""), _center);
             }
 
+            DrawDamageNumbers();
+
             // Player HP and hotbar
             var hp = new Rect(w * 0.5f - 250f, h - 132f, 500f, 20f);
             Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, new Color(0.2f, 0.75f, 0.3f));
-            GUI.Label(hp, $"{_sim.PlayerHp:0} / {_sim.PlayerMaxHp:0}" + (_sim.IsRooted ? "   ROOTED" : _sim.SlowRemaining > 0f ? "   SLOWED" : "") + (_sim.IsEvading ? "   EVADE" : "") +
-                (_sim.AutoAttacking ? "   AUTO-ATTACK ON" : "   auto-attack off (A)"), _center);
+            ShadowLabel(hp, $"HP {Mathf.Ceil(_sim.PlayerHp):0} / {_sim.PlayerMaxHp:0}", _center, Color.white);
+            var state = (_sim.IsRooted ? "ROOTED   " : _sim.SlowRemaining > 0f ? "SLOWED   " : "") + (_sim.IsEvading ? "EVADE   " : "") +
+                (_sim.AutoAttacking ? "AUTO-ATTACK ON" : "auto-attack off (A)");
+            ShadowLabel(new Rect(hp.x, hp.y - 22f, hp.width, 20f), state, _center, new Color(0.9f, 0.9f, 0.9f));
             var mp = new Rect(w * 0.5f - 250f, h - 108f, 500f, 16f);
             Bar(mp, _sim.PlayerMp / _sim.PlayerMaxMp, new Color(0.25f, 0.4f, 0.95f));
-            GUI.Label(mp, $"MP {_sim.PlayerMp:0} / {_sim.PlayerMaxMp:0}", _center);
+            ShadowLabel(mp, $"MP {_sim.PlayerMp:0} / {_sim.PlayerMaxMp:0}", _center, Color.white);
 
             var abilities = new[]
             {

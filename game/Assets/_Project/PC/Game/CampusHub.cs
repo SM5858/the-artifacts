@@ -630,6 +630,8 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>Walks the player with the arrow keys (up is away from the camera) and finds the landmark she is at.</summary>
+        float _stepDistance;
+
         public void Update(Keyboard kb, float dt)
         {
             var input = Vector2.zero;
@@ -652,6 +654,13 @@ namespace TheArtifacts.PC.Game
             var before = _player.position;
             _player.position = _root.TransformPoint(Local(p.x, p.y)) + Vector3.up;
             var moved = (_player.position - before) / Mathf.Max(dt, 1e-4f);
+            // A footstep each stride on campus.
+            _stepDistance += Vector3.Distance(Flat(before), Flat(_player.position));
+            if (_stepDistance > 1.3f)
+            {
+                _stepDistance = 0f;
+                GameAudio.Play(GameAudio.Sound.StepStone, 0.4f);
+            }
 
             if (_motion != null) _motion.Walk(new Vector2(moved.x, moved.z), dt);
             else if (moved.sqrMagnitude > 0.25f)
