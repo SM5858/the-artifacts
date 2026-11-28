@@ -22,7 +22,7 @@ namespace TheArtifacts.Core.Combat
         public const float MaxStatMultiplierPerArtifact = 2f;
 
         public const float AutoSwing = 2.0f;
-        public const float AutoCoefficient = 1.0f;
+        public const float AutoCoefficient = 1.5f;
 
         /// <summary>
         /// Dash-in: a melee attack (Double Strike, Overpower, or an auto-attack swing) used out of melee range but within
@@ -48,7 +48,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Double Strike (Q): two quick hits, the second <see cref="DoubleStrikeInterval"/> after the first.</summary>
         public const float DoubleStrikeCooldown = 6f;
         /// <summary>Each hit's coefficient; the pair deals 2.5 × Strength, as Heavy Strike did.</summary>
-        public const float DoubleStrikeCoefficient = 1.25f;
+        public const float DoubleStrikeCoefficient = 1.9f;
         public const float DoubleStrikeInterval = 0.25f;
 
         public const float GuardCooldown = 12f;
@@ -57,7 +57,7 @@ namespace TheArtifacts.Core.Combat
 
         public const float LungeCooldown = 10f;
         public const float LungeDistance = 12f;
-        public const float LungeCoefficient = 1.0f;
+        public const float LungeCoefficient = 1.5f;
         /// <summary>Lunge is a leap: up to <see cref="LungeDistance"/> toward the Guardian over this long, striking on landing.</summary>
         public const float LungeLeapTime = 0.6f;
 
@@ -72,8 +72,8 @@ namespace TheArtifacts.Core.Combat
 
         public const float LightningBoltCooldown = 8f;
         /// <summary>Lightning Bolt damage = base + coefficient × Intelligence, so it is useful at any Intelligence.</summary>
-        public const float LightningBoltBaseDamage = 100f;
-        public const float LightningBoltCoefficient = 1.5f;
+        public const float LightningBoltBaseDamage = 150f;
+        public const float LightningBoltCoefficient = 2.25f;
         public const float LightningBoltManaCost = 30f;
         public const float LightningBoltRange = 15f;
 
@@ -82,8 +82,8 @@ namespace TheArtifacts.Core.Combat
         /// target such as the Book Keeper's bookshelves (GDD 6.7).
         /// </summary>
         public const float FireBoltCooldown = 6f;
-        public const float FireBoltBaseDamage = 60f;
-        public const float FireBoltCoefficient = 1.0f;
+        public const float FireBoltBaseDamage = 90f;
+        public const float FireBoltCoefficient = 1.5f;
         public const float FireBoltManaCost = 20f;
         public const float FireBoltRange = 25f;
 
@@ -167,11 +167,10 @@ namespace TheArtifacts.Core.Combat
     public static class GuardianRules
     {
         /// <summary>
-        /// Whether the Guardian auto-attacks between skills. Off since 2026-11-28 [DECIDED]: in the student's own play the
-        /// fight was nearly unwinnable with them, so the Guardian now hurts only with its telegraphed skills, which a player
-        /// can read and avoid.
+        /// Whether the Guardian auto-attacks between skills. Turned off and back on the same day (2026-11-28): the student
+        /// found the Guardian's HP, not its auto-attacks, made the fight too hard, and raised player damage instead.
         /// </summary>
-        public static readonly bool AutoAttacks = false;
+        public static readonly bool AutoAttacks = true;
         public const float AutoBaseDamage = 20f;
         public const float AutoSwing = 2.5f;
         public const float MeleeRange = 3f;

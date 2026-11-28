@@ -28,7 +28,16 @@ namespace TheArtifacts.PC.Combat
         /// <summary>Radians of run cycle per metre: about 3.1 m per cycle, 2.2 strides a second at her 7 m/s run.</summary>
         const float Stride = 2.0f;
 
-        float _time, _runPhase, _moving, _guard, _flinch, _fall, _dt, _leap = -1f;
+        float _time, _runPhase, _moving, _guard, _flinch, _fall, _dt, _leap = -1f, _gap;
+
+        /// <summary>
+        /// Height above the floor of the Guardian's chest, metres. Melee strikes (auto slash, Double Strike, Lunge,
+        /// Overpower) carry her body up and in to it, so the blade meets a large Guardian's body instead of the air at her
+        /// own height, then bring her back to where she stands (the sim position does not move).
+        /// </summary>
+        public float ReachHeight = 1.25f;
+        /// <summary>Her own chest height, metres: no rise for a Guardian this size or smaller.</summary>
+        const float OwnChest = 1.25f;
         Action _action;
         /// <summary>The pose a new clip fades in from, and whether there is one.</summary>
         Key _from, _current;
@@ -201,6 +210,7 @@ namespace TheArtifacts.PC.Combat
             _flinch = Mathf.Max(0f, _flinch - dt / 0.25f);
             _fall = alive ? 0f : Mathf.Min(1f, _fall + dt / 0.9f);
             _leap = alive ? sim.LeapProgress : -1f;
+            _gap = sim.DistanceToGuardian;
             if (_action != Action.None && (_actionTime += dt) >= _actionLength)
             {
                 _action = Action.None;
@@ -270,6 +280,24 @@ namespace TheArtifacts.PC.Combat
             }
         }
 
+        /// <summary>
+        /// How far into the reach she is (0 at her spot, 1 at the Guardian's chest) at clip fraction <paramref name="u"/>:
+        /// a quick rise into the blow, a hold through it, and a return.
+        /// </summary>
+        float Reach(float u)
+        {
+            float Ramp(float a, float b) => Smooth(Mathf.Clamp01((u - a) / (b - a)));
+            switch (_action)
+            {
+                case Action.Slash: return Ramp(0f, 0.25f) * (1f - Ramp(0.55f, 1f));
+                case Action.Double: return Ramp(0f, 0.1f) * (1f - Ramp(0.62f, 1f));
+                case Action.Overpower: return Ramp(0.1f, 0.4f) * (1f - Ramp(0.65f, 1f));
+                // The leap's own arc carries her up; the reach takes over as she comes down onto the Guardian's chest.
+                case Action.Lunge: return Ramp(0.3f, 0.55f) * (1f - Ramp(0.72f, 1f));
+                default: return 0f;
+            }
+        }
+
         /// <summary>A turn about her own axes (pitch about her right, yaw about up, roll about forward) in the bone's parent space.</summary>
         Quaternion FrameTurn(Transform bone, float pitch, float yaw, float roll)
         {
@@ -309,6 +337,16 @@ namespace TheArtifacts.PC.Combat
             var crouch = 0.06f * g;
             var leap = _leap >= 0f ? LeapHeight * 4f * _leap * (1f - _leap) : 0f;
             var root = new Vector3(p.Root.x * plant, p.Root.y + leap, p.Root.z * plant);
+
+            // The reach: up to the Guardian's chest and in to its body while the blow lands, then back (see ReachHeight).
+            var reach = plant * Reach(u);
+            if (reach > 0f)
+            {
+                var scale = Mathf.Max(1e-3f, _frame.lossyScale.y);
+                var up = Mathf.Max(0f, ReachHeight - OwnChest);
+                var forward = Mathf.Clamp(_gap - 0.45f, 0f, 3.5f);
+                root += new Vector3(0f, up, forward) * (reach / scale);
+            }
             _root.localPosition = _rootPosition + new Vector3(0f, bob - crouch - 0.05f * f, 0f) + root;
             _root.localRotation = Quaternion.AngleAxis(-80f * f - 6f * fl, Vector3.right) * _rootRotation;
 

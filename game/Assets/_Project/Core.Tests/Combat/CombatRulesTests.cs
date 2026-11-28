@@ -141,10 +141,10 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
 
             Use(sim, Ability.DoubleStrike);
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(50f)).Within(1e-3), "the first hit");
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(PlayerRules.DoubleStrikeCoefficient * 40f)).Within(1e-3), "the first hit");
             Assert.That(sim.IsCommitted, Is.True);
             RunUntil(sim, s => !s.IsCommitted, 1f);
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(100f)).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(2f * PlayerRules.DoubleStrikeCoefficient * 40f)).Within(1e-3));
             var hits = sim.Events.Where(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike").ToArray();
             Assert.That(hits.Length, Is.EqualTo(2));
             Assert.That(hits[1].Time - hits[0].Time, Is.EqualTo(PlayerRules.DoubleStrikeInterval).Within(Dt));
@@ -155,7 +155,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunFor(sim, 5f);
             Finish(sim, Ability.DoubleStrike);
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(200f)).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(4f * PlayerRules.DoubleStrikeCoefficient * 40f)).Within(1e-3));
         }
 
         [Test]
@@ -166,17 +166,17 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
 
             Finish(sim, Ability.DoubleStrike);
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(100f, guardianDef: 100f)).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(2f * PlayerRules.DoubleStrikeCoefficient * 40f, guardianDef: 100f)).Within(1e-3));
         }
 
         // ---------- Lightning Bolt, Agility, Precision, Speed (Combat Spec 2, 3.2) ----------
 
-        [TestCase("columbia_lion")]  // 100 + 1.5 × Intelligence 40 = 160, only the tier's Res
+        [TestCase("columbia_lion")]  // base + coefficient × Intelligence 40, only the tier's Res
         [TestCase("alma_mater")]     // the lich: Res 400 on top → about 80% less
         public void LightningBolt_IsRangedMagic_ResistedByHighRes(string guardianId)
         {
             var res = PrototypeContent.GuardianById(guardianId).Res + PrototypeContent.Tier("T3").Res;
-            var expected = 160f * (1f - PlayerRules.Rating(res));
+            var expected = (PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * 40f) * (1f - PlayerRules.Rating(res));
             var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1,
                 PrototypeContent.GuardianById(guardianId));
             Assert.That(sim.DistanceToGuardian, Is.GreaterThan(PlayerRules.MeleeRange));
@@ -217,13 +217,13 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void FireBolt_DamagesTheGuardian()  // 60 + 1.0 × Intelligence 40 = 100, only the tier's Res
+        public void FireBolt_DamagesTheGuardian()  // base + coefficient × Intelligence 40, only the tier's Res
         {
             var sim = BookKeeper();
             Use(sim, Ability.FireBolt);
 
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "fire_bolt"),
-                Is.EqualTo(100f * (1f - PlayerRules.Rating(PrototypeContent.Tier("T3").Res))).Within(1e-3));
+                Is.EqualTo((PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * 40f) * (1f - PlayerRules.Rating(PrototypeContent.Tier("T3").Res))).Within(1e-3));
             Assert.That(sim.PlayerMp, Is.EqualTo(80f).Within(0.1f));
         }
 
@@ -365,7 +365,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             Finish(sim, Ability.DoubleStrike);
 
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(150f)).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(2f * PlayerRules.DoubleStrikeCoefficient * 40f * 1.5f)).Within(1e-3));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.CriticalHit && e.Id == "double_strike"), Is.True);
         }
 
@@ -943,18 +943,17 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void Guardian_NeverAutoAttacks_AndFuryRaisesItsSkills()
+        public void Fury_RaisesGuardianAutoAttacks()
         {
-            // 2026-11-28: no Guardian auto-attacks; Fury now raises its skill damage by its multiplier.
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "fury", "slam", "cleave");
             Engage(sim);
-            RunFor(sim, 40f);
 
-            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto"), Is.False);
-            var hits = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam").ToArray();
-            Assume.That(hits.Length, Is.GreaterThanOrEqualTo(1), "the bot-less player stands in every slam");
-            var furious = sim.Events.Any(e => e.Type == CombatEventType.BuffStarted);
-            Assert.That(furious, Is.True);
+            RunUntil(sim, s => s.IsFuryActive, 15f);
+            RunFor(sim, 5f);
+
+            var autos = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto").ToArray();
+            Assert.That(autos.First().Amount, Is.EqualTo(20f));
+            Assert.That(autos.Last().Amount, Is.EqualTo(30f));
         }
 
         // ---------- Strategies ----------

@@ -26,7 +26,7 @@ Labels as in the GDD: **[DECIDED]** chosen by me as Design Lead; **[OPEN]** unre
 - **Dash-in [DECIDED 2026-11-23]:** a melee attack (Double Strike, Overpower, or a due auto-attack swing) used out of melee range but within **8 m** of the Guardian's body dashes the player in at 25 m/s and lands on arrival, 2.5 m from the body. The GCD starts when the dash starts, the cooldown when the attack lands, and movement input is ignored during the dash. Auto-attack dashes in only while the player stands still (no movement input) and the Guardian is not telegraphing, so it never pulls a dodging player into a telegraph. A dash that has not arrived after 0.6 s is called off. Beyond 8 m the attack is rejected ("range"). Added after playtesting: landing melee hits from exactly 3 m was too hard.
 - **Stagger [DECIDED 2026-11-23]:** a direct hit staggers the Guardian (auto 0.4 s, each Double Strike hit 0.4 s, Lunge 0.7 s, Overpower 1.0 s, bolts 0.4 s; reflects and other indirect damage do not). While staggered it does not chase, auto-attack (its swing timer waits too), or start a skill; a skill whose time came starts as soon as the stagger ends, and a combo's second skill waits for it. Staggers do not stack: a longer one replaces a shorter one. A tell cannot be staggered (the Guardian is committed to a telegraphed skill; only a status interrupts a tell, Section 4.5), and neither can an incapacitated Guardian. A Guardian guard stance or damage immunity, if added, will also block stagger. The sandbox shows it with a white hit flash, the Guardian held recoiling and shaking, and a STAGGERED bar.
 - **Telegraphs:** every Guardian skill shows its area on the ground for its full tell time; the area is fixed when the tell starts.
-- **No fight timer.** A fight ends only when either side's HP reaches zero. Without Guardian auto-attacks (2026-11-28), a long fight is lost only by failing to avoid telegraphs.
+- **No fight timer.** A fight ends only when either side's HP reaches zero. Guardian auto-attacks already make a long fight a losing one for the player.
 
 ## 3. Player
 
@@ -95,7 +95,11 @@ Tiers scale HP, defense, and **tell time** **[DECIDED 2026-11-19]**: damage stay
 
 The tier's Def and Res add to the Guardian's own (Section 4.5); for example, Alma Mater at T3 has Res 410.
 
-**No Guardian auto-attacks [DECIDED 2026-11-28]:** the Guardian hurts the player only with its telegraphed skills. Changed after the student's own play: with auto-attacks (20 base damage every 2.5 s in range) the fight was nearly unwinnable for a person. The engine keeps the auto-attack behind `GuardianRules.AutoAttacks` (off).
+The Guardian auto-attacks the player for 20 base damage every 2.5 s when in range. (2026-11-28: turned off, then back on the same day after the student found the Guardian's HP, not its auto-attacks, made the fight too hard; `GuardianRules.AutoAttacks`.)
+
+**Player damage ×1.5 [DECIDED 2026-11-28, balance to revisit after playtests]:** every player damage source except Overpower (the burst-cap reference, GDD 6.6) is 1.5× its earlier value: auto 1.5 × Strength, Double Strike 1.9 × Strength per hit, Lunge 1.5 ×, Lightning Bolt 150 + 2.25 × Intelligence, Fire Bolt 90 + 1.5 × Intelligence. The student found the Guardians took too long to bring down in their own play. Bot results in 4.7 predate this.
+
+**Melee reach (presentation, 2026-11-28):** melee strikes carry the player's body up to the Guardian's chest and in to its body as the blow lands, then back to where she stands; the sim position and ranges are unchanged.
 
 ### 4.2 Skill pool (Q11)
 
@@ -110,9 +114,9 @@ Tell is the T3 value; tiers scale it (4.1). Minimum tell = worst-case escape fro
 | `charge` | Charge | Line toward the player, 15 m × 3 m | 1.4 s | 0.7 s | 220 | physical | 2.0 s | Sidestep |
 | `rings` | Shock Rings | Ring 4–12 m from the Guardian (safe up close) | 1.8 s | 1.0 s | 180 | magic | 1.2 s | Move **in** to the Guardian |
 | `embers` | Embers | Three 3 m circles placed on the player, 0.6 s apart | 1.0 s each | 0.9 s | 120 each | magic | 0.8 s | Keep moving |
-| `fury` | Fury | Self-buff: its skill damage +50% for 8 s (auto-attacks until 2026-11-28) | 1.0 s | 0.5 s | — | — | 0 s | Use Guard; back off |
+| `fury` | Fury | Self-buff: auto-attacks +50% for 8 s | 1.0 s | 0.5 s | — | — | 0 s | Use Guard; back off |
 
-Guardian auto-attacks, when enabled, are physical.
+Guardian auto-attacks are physical.
 
 A setup picks **3 or 4** skills from the pool.
 

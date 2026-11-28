@@ -944,8 +944,7 @@ namespace TheArtifacts.Core.Combat
             if (t.Area.Contains(PlayerPosition))
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
-                // Fury raises the Guardian's damage while it lasts (its skills, since it no longer auto-attacks).
-                DamagePlayer(skill.BaseDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
+                DamagePlayer(skill.BaseDamage, skill.Id, skill.DamageType);
             }
             else
             {

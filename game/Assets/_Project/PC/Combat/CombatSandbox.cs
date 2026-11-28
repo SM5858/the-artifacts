@@ -100,6 +100,7 @@ namespace TheArtifacts.PC.Combat
         readonly List<Rect> _hudRects = new List<Rect>();
         string _reward;
         Vec2? _moveTarget;
+        bool _leftMoveHeld;
         /// <summary>
         /// Picked with left-click: a lore target (spells 5 and 6 go to it) or a weak point on the Guardian (every attack
         /// aims at it). Null is the Guardian's body.
@@ -115,6 +116,8 @@ namespace TheArtifacts.PC.Combat
         /// <summary>The player flashes red until this time after taking damage.</summary>
         float _hurtUntil, _guardianHitUntil;
         int _doubleHits;
+        /// <summary>Height above the floor of the Guardian's chest, metres (melee strikes rise to it).</summary>
+        float _guardianChest = 2.4f;
         Material _guardianMaterial, _telegraphTemplate;
         /// <summary>The model's materials, one per slot kind; all of them glow with the tell.</summary>
         readonly List<Material> _guardianSlots = new List<Material>();
@@ -270,12 +273,12 @@ namespace TheArtifacts.PC.Combat
             if (kb.escapeKey.wasPressedThisFrame) _spellTarget = null;
             if (_pendingArtifactSkill == SkillBarSlot.None) _pendingArtifactSkill = ReadSkillBarKey(kb);
 
-            ReadMoveTarget();
             ReadSpellTarget();
+            ReadMoveTarget();
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                _sim.Step(SimStep, new PlayerInput(MoveTowardTarget(), _pendingAbility, _pendingArtifactSkill, _spellTarget, _pendingAutoToggle));
+                _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill, _spellTarget, _pendingAutoToggle));
                 if (_spellTarget != null && _sim.IsLoreSpent(_spellTarget)) _spellTarget = null;
                 if (_sim.IsDashing) _moveTarget = null;  // a dash-in attack replaces the walk
                 _pendingAbility = Ability.None;
@@ -327,14 +330,16 @@ namespace TheArtifacts.PC.Combat
         static bool ControlHeld => Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
 
         /// <summary>
-        /// Right-click (or hold) sets the move target on the arena floor; Control-click does the same.
-        /// QWE/ASD/XC are equipment-skill keys.
+        /// Right-click (or hold) sets the move target on the arena floor; Control-click does the same; so does holding the
+        /// left button on the floor (a mouse or a trackpad without a right-click), unless that click picked a spell target
+        /// or landed on the HUD. The arrow keys move directly instead (see <see cref="MoveInput"/>).
         /// </summary>
         void ReadMoveTarget()
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            if (!mouse.rightButton.isPressed && !(ControlHeld && mouse.leftButton.isPressed)) return;
+            if (!mouse.leftButton.isPressed) _leftMoveHeld = false;
+            if (!mouse.rightButton.isPressed && !(ControlHeld && mouse.leftButton.isPressed) && !_leftMoveHeld) return;
 
             var ray = _camera.ScreenPointToRay(mouse.position.ReadValue());
             if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out var enter))
@@ -352,6 +357,7 @@ namespace TheArtifacts.PC.Combat
             var screen = mouse.position.ReadValue();
             var gui = new Vector2(screen.x, Screen.height - screen.y) / _guiScale;
             if (_hudRects.Any(r => r.Contains(gui))) return;  // a click on the HUD, not the floor
+            _leftMoveHeld = true;  // a floor click moves too, unless it picks a target below
 
             var ray = _camera.ScreenPointToRay(mouse.position.ReadValue());
             if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out var enter)) return;
@@ -362,6 +368,7 @@ namespace TheArtifacts.PC.Combat
             if (weakPoint != null && Vec2.Distance(_sim.GuardianPosition, point) <= 2.5f)
             {
                 _spellTarget = weakPoint.Id;
+                _leftMoveHeld = false;
                 return;
             }
             _spellTarget = _sim.Guardian.LoreTargets
@@ -369,6 +376,32 @@ namespace TheArtifacts.PC.Combat
                 .OrderBy(t => Vec2.Distance(t.Position, point))
                 .Select(t => t.Id)
                 .FirstOrDefault();
+            if (_spellTarget != null) _leftMoveHeld = false;
+        }
+
+        /// <summary>
+        /// The arrow keys, relative to the camera (up runs away from the camera), override the click target while held;
+        /// otherwise the walk toward the clicked point.
+        /// </summary>
+        Vec2 MoveInput()
+        {
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                float x = (kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.leftArrowKey.isPressed ? 1f : 0f);
+                float y = (kb.upArrowKey.isPressed ? 1f : 0f) - (kb.downArrowKey.isPressed ? 1f : 0f);
+                if (x != 0f || y != 0f)
+                {
+                    _moveTarget = null;
+                    var forward = _camera.transform.forward;
+                    forward.y = 0f;
+                    forward = forward.sqrMagnitude > 1e-6f ? forward.normalized : Vector3.forward;
+                    var right = new Vector3(forward.z, 0f, -forward.x);
+                    var dir = forward * y + right * x;
+                    return new Vec2(dir.x, dir.z).Normalized();
+                }
+            }
+            return MoveTowardTarget();
         }
 
         /// <summary>Unit direction to the target, shortened on the last step so the player stops on it.</summary>
@@ -389,6 +422,7 @@ namespace TheArtifacts.PC.Combat
         {
             if (_camera == null || _sim == null) return;
             if (!_inMenu) _motion?.Update(_sim, Time.deltaTime);
+            if (_playerMotion != null) _playerMotion.ReachHeight = _guardianChest;
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
 
@@ -471,6 +505,7 @@ namespace TheArtifacts.PC.Combat
             _nose.gameObject.SetActive(_guardianModel == null);
             _owlSphere.gameObject.SetActive(false);
             _weakPoint = _owlSphere;
+            _guardianChest = 2.4f;  // the 4 m capsule
             if (_guardianModel == null) return;
 
             // The capsule is scaled ×2 around its centre; undo that so the model stands at its own size on the floor.
@@ -495,6 +530,12 @@ namespace TheArtifacts.PC.Combat
             }
             if (_weakPoint != _owlSphere) _weakPoint.gameObject.SetActive(false);
             _motion = new GuardianMotion(_guardianModel.transform, _guardian, guardianId);
+
+            // Chest height: about 65% of the model's standing height, where the player's melee strikes reach.
+            var top = float.MinValue;
+            foreach (var r in _guardianModel.GetComponentsInChildren<Renderer>(true))
+                if (r.name != "Owl") top = Mathf.Max(top, r.bounds.max.y);
+            if (top > 0f) _guardianChest = Mathf.Clamp(top * 0.65f, 1.2f, 4.5f);
         }
 
         /// <summary>
@@ -566,7 +607,7 @@ namespace TheArtifacts.PC.Combat
             var toward = player - guardian;
             toward.y = 0f;
             var radius = _sim.Guardian.BodyRadius;
-            var centre = guardian + toward.normalized * radius * 0.7f + Vector3.up * Mathf.Clamp(1.2f + radius * 0.4f, 1.2f, 2.2f);
+            var centre = guardian + toward.normalized * radius * 0.7f + Vector3.up * _guardianChest;
             var tilt = _doubleHits++ % 2 == 0 ? 35f : 180f - 35f;
             _playerEffects.SlashMark(centre, toward, tilt, 1.1f + radius * 0.6f, new Color(0.6f, 0.85f, 1f));
         }
@@ -951,7 +992,7 @@ namespace TheArtifacts.PC.Combat
             GUI.Label(new Rect(16f, 16f, 800f, 130f),
                 $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
                 $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
-                "Right-click (or Ctrl+click) move   Q Double Strike  W Guard  E Lunge  R Overpower  T Lightning Bolt  F Fire Bolt  A auto-attack on/off\n" +
+                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Guard  E Lunge  R Overpower  T Lightning Bolt  F Fire Bolt  A auto-attack on/off\n" +
                 "Left-click a bookshelf or something on the Guardian to aim at it (Esc: back to the Guardian)" +
                 (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
                 "Artifact skills: 1 2 3 4 C V (click two slots on the right to swap them)", _label);
