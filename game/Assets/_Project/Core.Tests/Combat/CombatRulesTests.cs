@@ -391,7 +391,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var tells = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).Select(e => e.Id).ToArray();
             Assert.That(tells.Length, Is.GreaterThanOrEqualTo(2));
             Assert.That(tells[0], Is.EqualTo("bind"));
-            Assert.That(tells[1], Is.AnyOf("slam", "cleave"));
+            Assert.That(new[] { "slam", "cleave" }, Does.Contain(tells[1]));
         }
 
         // ---------- Weak points: Alma Mater's owl (GDD 6.7) ----------
