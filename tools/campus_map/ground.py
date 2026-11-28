@@ -1,0 +1,42 @@
+import bpy, numpy as np, sys
+S=sys.argv[sys.argv.index("--")+1]
+img=bpy.data.images.load(S+"/map/campus.png"); w,h=img.size
+px=np.array(img.pixels[:],dtype=np.float32).reshape(h,w,4)
+r,g,b=px[:,:,0],px[:,:,1],px[:,:,2]
+blue=(b>=g-0.01)&(b-r>0.1)
+green=(g>b+0.04)&(g>r+0.1)
+def dil(m,n):
+    m=m.copy()
+    for _ in range(n):
+        t=m.copy(); t[1:]|=m[:-1]; t[:-1]|=m[1:]; t[:,1:]|=m[:,:-1]; t[:,:-1]|=m[:,1:]; m=t
+    return m
+def ero(m,n): return ~dil(~m,n)
+fill=dil(ero(dil(blue,12),12),2)&~green
+# Paving: the campus's beige inside the campus, the map's light grey outside (rows are bottom-up).
+k=w/420.0
+yy,xx=np.mgrid[0:h,0:w]
+ux=300+xx/k; uy=200+(h-1-yy)/k
+inside=(ux>375)&(ux<650)&(uy>278)&(uy<812)
+pave=np.where(inside[...,None],np.array([0.95,0.86,0.71],np.float32),np.array([0.94,0.94,0.9],np.float32))
+px[:,:,:3]=np.where(fill[...,None],pave,px[:,:,:3])
+# Grass: value noise at three scales, light mowing stripes, fine grain.
+rng=np.random.default_rng(7)
+def box(a,s):
+    c=np.cumsum(np.pad(a,((s,s),(0,0)),mode='edge'),0); a=(c[2*s:]-c[:-2*s])/(2*s)
+    c=np.cumsum(np.pad(a,((0,0),(s,s)),mode='edge'),1); return (c[:,2*s:]-c[:,:-2*s])/(2*s)
+def noise(s):
+    g0=rng.random((h//s+2,w//s+2)).astype(np.float32)
+    up=np.kron(g0,np.ones((s,s),np.float32))[:h,:w]
+    return box(up,max(1,s//2))
+n=0.5*noise(160)+0.3*noise(40)+0.2*noise(8)
+n=(n-n.min())/(n.max()-n.min())
+grain=rng.random((h,w)).astype(np.float32)
+stripes=0.5+0.5*np.sign(np.sin(xx/k*2*np.pi/12.0))
+t=np.clip(0.65*n+0.2*grain+0.15*stripes,0,1)[...,None]
+dark=np.array([0.24,0.42,0.14],np.float32); light=np.array([0.42,0.62,0.24],np.float32)
+grass=dark+(light-dark)*t
+gm=dil(green,1)&~fill&~((r<0.3)&(g<0.3)&(b<0.3))
+px[:,:,:3]=np.where(gm[...,None],grass,px[:,:,:3])
+img.pixels=px.ravel()
+img.filepath_raw=S+"/map/ground.png"; img.file_format='PNG'; img.save()
+print("done", fill.mean(), gm.mean())

@@ -12,37 +12,40 @@ namespace TheArtifacts.PC.Game
     /// <summary>
     /// The campus hub [DECIDED 2026-11-28 by the student, for the core-loop recording]: a small walkable Columbia
     /// Morningside campus built at run time from the university's campus map (StreamingAssets/campus_map.png, cropped
-    /// to the main campus between 120th and 114th Streets). The map lies on the ground; each building is a box standing
-    /// on its footprint with the map on its roof, so the building names stay readable from above. Each Guardian stands as
+    /// to the main campus between 120th and 114th Streets, with the map's blue building plans painted over as paving and
+    /// its green lawns painted as grass; tools/campus_map.md). The map lies on the ground; each building is a stone box
+    /// on its footprint with its name on the roof. Each Guardian stands as
     /// a statue at its landmark, with a ring and a beam of light showing whether its dungeon is locked, open, or resting.
     /// The quest list stays as the fallback (Tab).
     /// </summary>
     public sealed class CampusHub
     {
-        /// <summary>World metres per map unit (the map PDF's points). About a quarter of real size, so a walk is short.</summary>
-        const float MetresPerUnit = 0.25f;
+        /// <summary>World metres per map unit (the map PDF's points): about half of real size (a quarter until 2026-11-28, too cramped for her).</summary>
+        const float MetresPerUnit = 0.5f;
         /// <summary>The map crop: map units of the image's left, top, right, bottom edges.</summary>
         const float CropLeft = 300f, CropTop = 200f, CropRight = 720f, CropBottom = 860f;
         /// <summary>College Walk by the sundial: the hub's centre and where a session starts.</summary>
         static readonly Vector2 Spawn = new Vector2(512f, 640f);
         /// <summary>Far from the arena at the origin, so neither shows in the other's camera.</summary>
         public static readonly Vector3 Origin = new Vector3(3000f, 0f, 0f);
-        const float WalkSpeed = 8f, Reach = 5.5f, BodyRadius = 0.6f;
+        const float WalkSpeed = 10f, Reach = 5.5f, BodyRadius = 0.6f;
 
         /// <summary>Footprints in map units (left, top, right, bottom) and heights in metres, traced from the map.</summary>
         static readonly (string name, float x0, float y0, float x1, float y1, float height)[] Buildings =
         {
-            ("Low Library", 478, 472, 548, 545, 6), ("Butler Library", 465, 750, 559, 808, 6),
-            ("Uris", 472, 372, 550, 435, 4), ("University Hall", 478, 330, 550, 372, 3),
-            ("Pupin", 397, 282, 472, 305, 6), ("Schapiro", 482, 282, 545, 322, 6), ("Mudd", 555, 280, 642, 310, 6),
-            ("Fairchild", 565, 315, 592, 372, 4), ("Northwest Corner", 378, 282, 395, 330, 6), ("Chandler", 382, 330, 400, 392, 4),
-            ("Havemeyer", 380, 395, 465, 425, 4), ("Schermerhorn", 575, 395, 645, 425, 4), ("Mathematics", 378, 435, 400, 495, 4),
-            ("Earl", 397, 490, 440, 520, 4), ("Lewisohn", 378, 525, 400, 585, 4), ("Dodge", 378, 588, 455, 612, 4),
-            ("Avery", 568, 440, 597, 480, 4), ("Fayerweather", 622, 435, 642, 490, 4), ("St. Paul's", 580, 493, 630, 519, 5),
-            ("Buell", 565, 530, 590, 555, 3), ("Philosophy", 621, 528, 642, 597, 4), ("Kent", 573, 590, 645, 612, 4),
-            ("Pulitzer", 380, 647, 455, 666, 4), ("Furnald", 380, 674, 401, 738, 4), ("Lerner Hall", 378, 738, 455, 791, 4),
-            ("Carman", 378, 791, 455, 808, 6), ("Hamilton", 573, 646, 645, 666, 4), ("Hartley", 621, 672, 642, 736, 4),
-            ("Wallach", 621, 736, 642, 775, 4), ("John Jay", 572, 775, 640, 808, 6),
+            ("Low Library", 478, 472, 548, 545, 12), ("Butler Library", 465, 750, 559, 808, 12),
+            ("Uris", 472, 372, 550, 435, 8), ("University Hall", 478, 330, 550, 372, 6),
+            ("Pupin", 397, 282, 472, 305, 12), ("Schapiro", 482, 282, 545, 322, 12), ("Mudd", 555, 280, 645, 310, 12),
+            ("Fairchild", 568, 310, 598, 374, 8), ("Northwest Corner", 378, 282, 395, 330, 12), ("Chandler", 382, 330, 400, 392, 8),
+            ("Havemeyer", 380, 395, 465, 425, 8), ("Schermerhorn", 573, 395, 645, 425, 8), ("Mathematics", 378, 435, 400, 495, 8),
+            ("Earl", 397, 490, 440, 520, 8), ("Lewisohn", 378, 525, 400, 585, 8), ("Dodge", 378, 588, 455, 612, 8),
+            ("Avery", 568, 440, 597, 480, 8), ("Fayerweather", 622, 435, 642, 490, 8), ("St. Paul's", 580, 493, 630, 519, 10),
+            ("Buell", 565, 530, 590, 555, 6), ("Philosophy", 621, 528, 642, 597, 8), ("Kent", 573, 590, 645, 612, 8),
+            ("Pulitzer", 380, 647, 455, 666, 8), ("Furnald", 380, 674, 401, 738, 8), ("Lerner Hall", 378, 738, 455, 791, 8),
+            ("Carman", 378, 791, 455, 808, 12), ("Hamilton", 573, 646, 645, 666, 8), ("Hartley", 621, 672, 642, 736, 8),
+            ("Wallach", 621, 736, 642, 775, 8), ("John Jay", 572, 775, 640, 808, 12),
+            // The east range joining Mudd to Schermerhorn.
+            ("Computer Science", 623, 310, 645, 350, 18), ("Schermerhorn Extension", 622, 350, 645, 395, 18),
         };
 
         /// <summary>Where each Guardian's statue stands, in map units (GDD 6.7 landmarks).</summary>
@@ -93,7 +96,7 @@ namespace TheArtifacts.PC.Game
             // The streets around the crop, then the map itself.
             var street = new Material(lit);
             street.SetColor("_BaseColor", new Color(0.78f, 0.78f, 0.76f));
-            Box("Streets", new Vector3(0f, -0.06f, 0f), new Vector3(400f, 0.1f, 400f), street);
+            Box("Streets", new Vector3(0f, -0.06f, 0f), new Vector3(800f, 0.1f, 800f), street);
             var ground = new GameObject("Campus Map");
             ground.transform.SetParent(_root, false);
             ground.AddComponent<MeshFilter>().sharedMesh = MapQuad(CropLeft, CropTop, CropRight, CropBottom, 0f);
@@ -114,8 +117,8 @@ namespace TheArtifacts.PC.Game
             UnityEngine.Object.Destroy(dome.GetComponent<Collider>());
             dome.name = "Low Library Dome";
             dome.transform.SetParent(_root, false);
-            dome.transform.localPosition = Local(513f, 508.5f) + Vector3.up * 6f;
-            dome.transform.localScale = new Vector3(9f, 6f, 9f);
+            dome.transform.localPosition = Local(513f, 508.5f) + Vector3.up * 12f;
+            dome.transform.localScale = new Vector3(18f, 12f, 18f);
             dome.GetComponent<Renderer>().sharedMaterial = stone;
 
             foreach (var (id, x, y) in Landmarks)
@@ -392,14 +395,14 @@ namespace TheArtifacts.PC.Game
             float width = (x1 - x0) * MetresPerUnit, depth = (y1 - y0) * MetresPerUnit;
             var centre = Local((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
             // Low Library's dome fills the middle of its roof: put the name by its south edge.
-            if (name == "Low Library") centre.z -= depth * 0.5f - 1.5f;
+            if (name == "Low Library") centre.z -= depth * 0.5f - 3f;
             var go = new GameObject(name + " Label");
             go.transform.SetParent(_root, false);
             var text = go.AddComponent<TextMesh>();
             text.text = name;
             text.font = _font;
             text.fontSize = 64;
-            text.characterSize = 0.15f;
+            text.characterSize = 0.3f;
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;
             text.color = new Color(0.18f, 0.16f, 0.14f);
