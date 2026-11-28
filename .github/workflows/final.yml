@@ -35,6 +35,9 @@ jobs:
             exit 1
           fi
       - uses: actions/setup-dotnet@v4
+        env:
+          # The course runner cannot write /usr/share/dotnet; install into the job's temp folder instead.
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 8.0.x
       # The game's deterministic tests: engine-free Core rules, and the Guardian server module with a fake model (no API calls).
