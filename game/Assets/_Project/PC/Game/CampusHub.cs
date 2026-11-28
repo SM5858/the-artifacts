@@ -104,8 +104,10 @@ namespace TheArtifacts.PC.Game
                 var go = new GameObject(b.name);
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
-                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, map };
+                // Roofs in the wall stone [DECIDED 2026-11-28: the map's blue is only map colouring]; the name lies on top.
+                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, stone };
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
+                RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
             }
             // Low Library's dome.
             var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -378,6 +380,39 @@ namespace TheArtifacts.PC.Game
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = material;
             return go.transform;
+        }
+
+        static Font _font;
+
+        /// <summary>The building's name lying flat on its roof, reading from the south (the camera); along a long, narrow building.</summary>
+        void RoofLabel(string name, float x0, float y0, float x1, float y1, float height)
+        {
+            _font ??= Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_font == null) return;
+            float width = (x1 - x0) * MetresPerUnit, depth = (y1 - y0) * MetresPerUnit;
+            var centre = Local((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
+            // Low Library's dome fills the middle of its roof: put the name by its south edge.
+            if (name == "Low Library") centre.z -= depth * 0.5f - 1.5f;
+            var go = new GameObject(name + " Label");
+            go.transform.SetParent(_root, false);
+            var text = go.AddComponent<TextMesh>();
+            text.text = name;
+            text.font = _font;
+            text.fontSize = 64;
+            text.characterSize = 0.15f;
+            text.anchor = TextAnchor.MiddleCenter;
+            text.alignment = TextAlignment.Center;
+            text.color = new Color(0.18f, 0.16f, 0.14f);
+            var renderer = go.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = _font.material;
+            var along = depth > width * 1.5f;
+            go.transform.localPosition = centre + Vector3.up * (height + 0.02f);
+            go.transform.localRotation = Quaternion.Euler(90f, along ? -90f : 0f, 0f);
+            // Shrink to fit the roof (a margin either side); never grow past the base size.
+            var size = renderer.bounds.size;
+            var length = along ? size.z : size.x;
+            var room = (along ? depth : width) * 0.85f;
+            if (length > room && length > 1e-3f) go.transform.localScale = Vector3.one * (room / length);
         }
 
         static void FitHeight(GameObject model, float height)
