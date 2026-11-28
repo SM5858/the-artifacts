@@ -259,6 +259,14 @@
  "notes": [
   {
    "column": "G2",
+   "file": "handoffs/2026-11-28-qa-to-tech.md",
+   "from": "qa",
+   "kind": "",
+   "routed": false,
+   "to": "tech"
+  },
+  {
+   "column": "G2",
    "file": "handoffs/2026-11-28-tech-to-qa.md",
    "from": "tech",
    "kind": "",
