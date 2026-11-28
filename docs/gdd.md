@@ -1,6 +1,6 @@
 # The Artifacts — Game Design Document
 
-**Status: Initial (G1).** Next revision: Update at G2/G3. Final at G4.
+**Status: Update (G2/G3, 2026-11-28).** Next revision: Final at G4.
 **Owner:** the student, as Creative Director and in the Design Lead role. **Gate Approver:** instructor.
 
 Labels used in this document:
@@ -9,7 +9,21 @@ Labels used in this document:
 - **[PROPOSED]** intended behavior, not yet implemented.
 - **[OPEN]** an unresolved question. All open questions are collected in Section 13.
 
-Nothing in this document is implemented or verified yet. Implemented and verified labels are added from G2 on.
+Implemented rules are in the engine-free Core (`game/Assets/_Project/Core`) and tested in CI; where a section says "in code" it names the class and its tests.
+
+## Changes since G1 (2026-11-16 to 2026-11-28)
+
+**Game agent position: in the game.** The Guardian agent configures each attempt (stat tier, skills, strategy) from engine-defined options before the fight starts; it never runs during real-time combat.
+
+- **Built (first playable, Unity 6.3 LTS):** the real-time combat engine and the PC client: unlock by a simulated visit, the quest list, the equipment screen, and fights against three Columbia Guardians (Alma Mater, Columbia Lion, Book Keeper) in scripted and adaptive modes, with accounts and saved progress. Rules and numbers: [Combat Spec](combat-spec.md).
+- **The agent:** one call per attempt, validated against the challenger's tuning range, with the scripted default on any failure; easing limited to one step after many failures (Section 6.4). **Model changed 2026-11-28 to Gemini** (`COURSE_MODEL`, the API used in the midterm) because the Cloud Code + Claude path was never deployed; Claude stays as an alternative (Configuration Document, Changes since G1).
+- **Combat (Sections 6.2, 6.3):** nine stats; skills on Q W E R T F (Double Strike, Guard, Lunge as a leap, Overpower ultimate, Lightning Bolt, Fire Bolt); dash-in melee and Guardian stagger after playtesting by the student (melee from 3 m was too hard); whole-body attack animation with blade trails and an aura.
+- **Artifacts (Sections 6.5, 6.6):** grades renamed Relic, Heirloom, Treasure, Mythic; eight equipment slots; data-driven traits (multipliers capped at ×2, creature-type bonuses, equipment skills); six Columbia artifacts in per-landmark loot pools; budgets raised 2026-11-28 so every artifact out-points the best general item.
+- **Place-based mechanics (Section 6.7):** the Book Keeper's burning bookshelves (Fear), Alma Mater's hidden owl (weak point); the Columbia Lion is a pure combat-sense fight and hosts the comparison.
+- **Balance rules (Section 6.6):** the monthly rule (a 2-hour-a-day player who travels once ends slightly stronger than a 10-hour-a-day non-traveler), checked in CI with point budgets and bot fights; the weekly rest (a won dungeon closes for 7 days, then needs a new visit).
+- **Art (Section 9):** realistic PBR in URP with CC0 materials; three rigged Guardians and a rigged player, generated and rigged with Blender, animated procedurally from the fight; the Lion's Fang and the Blue Robe shown on the player.
+- **World and story direction (Section 6.8, full game only):** a present-day world rebuilt from real places, hub and zones per region, a hidden layer of places' memory held by the keepers' wards, and the hunter as a traveler who bears an old ring. **Excluded from the prototype by the G3 scope lock** ([Project Plan](project-plan.md)).
+- **Resolved open questions:** Q1, Q3–Q7, Q9–Q12, Q16–Q18 (Section 13). New: Q19 (level curve against the monthly rule), Q20 (world details).
 
 ## 1. The X
 
