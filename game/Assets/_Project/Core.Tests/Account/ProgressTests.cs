@@ -150,6 +150,26 @@ namespace TheArtifacts.Core.Tests.Account
         }
 
         [Test]
+        public void EquipAt_PutsItInTheDroppedSlot_ReplacingWhatWasThere_AndRefusesTheWrongSlot()
+        {
+            var p = new PlayerProfile();
+            p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_fang", Count = 1 });
+            p.Artifacts.Add(new OwnedArtifact { Id = "staff_of_alma_mater", Count = 1 });
+            p.Artifacts.Add(new OwnedArtifact { Id = "columbia_blue_robe", Count = 1 });
+
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.EquipAt(p, "columbia_blue_robe", ArtifactSlot.Armor), Is.Null);
+            Assert.That(Progress.EquipAt(p, "staff_of_alma_mater", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe" }));
+
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.Boots), Does.Contain("right hand"));
+            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe" }), "a refused drop changes nothing");
+
+            Assert.That(Progress.Unequip(p, "columbia_blue_robe"), Is.Null);
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "staff_of_alma_mater" }));
+        }
+
+        [Test]
         public void EveryGuardian_HasAStoryCard()
         {
             foreach (var g in PrototypeContent.Guardians)

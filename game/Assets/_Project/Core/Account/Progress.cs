@@ -141,6 +141,40 @@ namespace TheArtifacts.Core.Account
             return TryEquip(profile, next);
         }
 
+        /// <summary>
+        /// Puts an owned artifact into a slot the player dropped it on (the equipment screen's drag and drop), replacing
+        /// what was there: for the two trinket slots, <paramref name="index"/> (0 or 1) says which. Returns null on
+        /// success, or why it was refused (a helm cannot go in the boots slot).
+        /// </summary>
+        public static string EquipAt(PlayerProfile profile, string artifactId, ArtifactSlot slot, int index = 0)
+        {
+            var artifact = PrototypeContent.Artifact(artifactId);
+            if (artifact.Slot != slot) return $"{artifact.Name} goes in the {SlotName(artifact.Slot)} slot.";
+            var next = profile.Equipped.Where(id => id != artifactId).ToList();
+            var inSlot = next.Where(id => PrototypeContent.Artifact(id).Slot == slot).ToList();
+            var at = next.Count;
+            if (index < inSlot.Count)
+            {
+                at = next.IndexOf(inSlot[index]);
+                next.RemoveAt(at);
+            }
+            else if (inSlot.Count >= PlayerBuild.SlotCapacity(slot))
+                next.Remove(inSlot[0]);
+            next.Insert(Math.Min(at, next.Count), artifactId);
+            return TryEquip(profile, next);
+        }
+
+        /// <summary>Takes an artifact off (dragged out of its slot). Returns null on success.</summary>
+        public static string Unequip(PlayerProfile profile, string artifactId) =>
+            TryEquip(profile, profile.Equipped.Where(id => id != artifactId));
+
+        public static string SlotName(ArtifactSlot slot) => slot switch
+        {
+            ArtifactSlot.LeftHand => "left hand",
+            ArtifactSlot.RightHand => "right hand",
+            _ => slot.ToString().ToLowerInvariant(),
+        };
+
         public static PlayerBuild Build(PlayerProfile profile) => PrototypeContent.Build(profile.Equipped.ToArray());
 
         static string Stamp(DateTime utc) => utc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);

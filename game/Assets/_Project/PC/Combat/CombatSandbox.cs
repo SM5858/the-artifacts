@@ -308,20 +308,25 @@ namespace TheArtifacts.PC.Combat
         /// <summary>The campus: walk, visit a landmark (E), challenge its open dungeon (Enter), equipment (I), quest list (Tab).</summary>
         void UpdateHub(Keyboard kb)
         {
+            // Dressed in what is equipped, at once, so the equipment page shows each change on her.
+            if (GameSession.SignedIn)
+            {
+                var worn = string.Join(",", GameSession.Profile.Equipped);
+                if (worn != _hubWorn)
+                {
+                    _hubWorn = worn;
+                    _playerMotion?.Reset();
+                    try { WearArtifacts(Progress.Build(GameSession.Profile)); }
+                    catch (System.Exception e) { Debug.LogException(e); }
+                }
+            }
             if (_frontEnd.Open)
             {
                 if (kb.escapeKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.Close();
+                else if (_frontEnd.ShowingEquipment) _hub.Showcase(Time.deltaTime);
                 return;
             }
             if (!GameSession.SignedIn) return;
-            var worn = string.Join(",", GameSession.Profile.Equipped);
-            if (worn != _hubWorn)
-            {
-                _hubWorn = worn;
-                _playerMotion?.Reset();
-                try { WearArtifacts(Progress.Build(GameSession.Profile)); }
-                catch (System.Exception e) { Debug.LogException(e); }
-            }
             _hub.Update(kb, Time.deltaTime);
             if (kb.iKey.wasPressedThisFrame) _frontEnd.ShowEquipment();
             else if (kb.tabKey.wasPressedThisFrame) _frontEnd.ShowQuests();
@@ -626,7 +631,7 @@ namespace TheArtifacts.PC.Combat
         {
             if (_camera != null && _inMenu && _hub != null)
             {
-                _hub.LateUpdate(_camera, GameSession.Profile, Time.deltaTime);
+                _hub.LateUpdate(_camera, GameSession.Profile, Time.deltaTime, _frontEnd.ShowingEquipment);
                 return;
             }
             // While the Guardian is being configured she is still on campus: leave the camera there.
@@ -1193,7 +1198,7 @@ namespace TheArtifacts.PC.Combat
 
             if (_inMenu)
             {
-                if (_hub != null && !_frontEnd.SigningIn) _hub.DrawGui(_camera, _guiScale, w, h, _label, _center, GameSession.Profile);
+                if (_hub != null && !_frontEnd.SigningIn && !_frontEnd.ShowingEquipment) _hub.DrawGui(_camera, _guiScale, w, h, _label, _center, GameSession.Profile);
                 _frontEnd.Draw(w, h, _label);
                 return;
             }

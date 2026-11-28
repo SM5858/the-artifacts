@@ -200,7 +200,15 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>Colours each landmark by its dungeon's state and follows the player with a high, north-facing camera.</summary>
-        public void LateUpdate(Camera camera, PlayerProfile profile, float dt)
+        /// <summary>The equipment page is open: she stands facing the camera, breathing, wearing what is equipped.</summary>
+        public void Showcase(float dt)
+        {
+            _player.rotation = Quaternion.Slerp(_player.rotation, Quaternion.LookRotation(Vector3.back), 1f - Mathf.Exp(-10f * dt));
+            _motion?.Walk(Vector2.zero, dt);
+        }
+
+        /// <param name="showcase">The equipment page is open: frame her full length on the left of the screen (the page takes the right).</param>
+        public void LateUpdate(Camera camera, PlayerProfile profile, float dt, bool showcase = false)
         {
             var pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 3f);
             foreach (var mark in _landmarks)
@@ -213,14 +221,16 @@ namespace TheArtifacts.PC.Game
                 mark.BeamTransform.localScale = new Vector3(width, 15f, width);
             }
 
-            var target = _player.position + new Vector3(0f, 19f, -13f);
+            var lookAt = showcase ? _player.position + new Vector3(1.8f, -0.05f, 0f) : _player.position + Vector3.forward * 2f;
+            var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f) : _player.position + new Vector3(0f, 19f, -13f);
             if (!_cameraPlaced)
             {
                 camera.transform.position = target;
                 _cameraPlaced = true;
             }
             camera.transform.position = Vector3.SmoothDamp(camera.transform.position, target, ref _cameraVelocity, 0.15f, Mathf.Infinity, dt);
-            camera.transform.rotation = Quaternion.LookRotation(_player.position + Vector3.forward * 2f - camera.transform.position);
+            camera.transform.rotation = Quaternion.Slerp(camera.transform.rotation,
+                Quaternion.LookRotation(lookAt - camera.transform.position), 1f - Mathf.Exp(-20f * dt));
         }
 
         /// <summary>Names over the landmarks and the hub's own HUD, in GUI coordinates at the given scale.</summary>
