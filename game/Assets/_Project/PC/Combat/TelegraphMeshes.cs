@@ -96,6 +96,16 @@ namespace TheArtifacts.PC.Combat
         static Texture2D _magicCircle;
 
         /// <summary>
+        /// The shader smoothstep: 0 below e0, 1 above e1, smooth between. (Unity's Mathf.SmoothStep(from, to, t) is not this:
+        /// it interpolates from..to by t, which left the circle all but transparent until 2026-11-28.)
+        /// </summary>
+        static float Edge(float e0, float e1, float x)
+        {
+            var t = Mathf.Clamp01((x - e0) / (e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
         /// A magic circle for Guardian skill areas [DECIDED 2026-11-28]: a faint fill, double outer rings, a band of runes,
         /// a hexagram, and an inner ring with spokes, white on transparent (tinted by the telegraph's colour).
         /// </summary>
@@ -114,12 +124,12 @@ namespace TheArtifacts.PC.Combat
                 var a = Mathf.PI / 2f + i * Mathf.PI / 3f;
                 corners[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.86f;
             }
-            float Line(float r, float at, float width) => 1f - Mathf.SmoothStep(width * 0.6f, width, Mathf.Abs(r - at));
+            float Line(float r, float at, float width) => 1f - Edge(width * 0.6f, width, Mathf.Abs(r - at));
             float Segment(Vector2 p, Vector2 a, Vector2 b, float width)
             {
                 var ab = b - a;
                 var t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
-                return 1f - Mathf.SmoothStep(width * 0.6f, width, (p - (a + ab * t)).magnitude);
+                return 1f - Edge(width * 0.6f, width, (p - (a + ab * t)).magnitude);
             }
             for (var y = 0; y < n; y++)
             for (var x = 0; x < n; x++)
@@ -148,10 +158,10 @@ namespace TheArtifacts.PC.Combat
                     {
                         var ang = Mathf.Atan2(p.y, p.x) * 8f / (2f * Mathf.PI);
                         var d = Mathf.Abs(ang - Mathf.Round(ang)) * 2f * Mathf.PI / 8f * r;
-                        lines = Mathf.Max(lines, 1f - Mathf.SmoothStep(0.006f, 0.01f, d));
+                        lines = Mathf.Max(lines, 1f - Edge(0.006f, 0.01f, d));
                     }
                     alpha = Mathf.Max(alpha, lines);
-                    alpha *= 1f - Mathf.SmoothStep(0.985f, 1f, r);
+                    alpha *= 1f - Edge(0.985f, 1f, r);
                 }
                 px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(alpha) * 255f));
             }
