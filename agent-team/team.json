@@ -262,7 +262,7 @@
    "file": "handoffs/2026-11-28-qa-to-tech.md",
    "from": "qa",
    "kind": "",
-   "routed": false,
+   "routed": true,
    "to": "tech"
   },
   {
