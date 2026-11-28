@@ -256,7 +256,16 @@
   }
  ],
  "game": "The Artifacts",
- "notes": [],
+ "notes": [
+  {
+   "column": "G2",
+   "file": "handoffs/2026-11-28-tech-to-qa.md",
+   "from": "tech",
+   "kind": "",
+   "routed": false,
+   "to": "qa"
+  }
+ ],
  "others": [
   {
    "covered_by": "student",
