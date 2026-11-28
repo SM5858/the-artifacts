@@ -49,7 +49,7 @@ namespace TheArtifacts.PC.Game
         static readonly (string guardianId, float x, float y)[] Landmarks =
         {
             ("alma_mater", 513f, 566f),    // the Alma Mater statue on the steps of Low Library
-            ("columbia_lion", 400f, 628f), // placeholder: College Walk at the Broadway gate (move to the lion's real spot)
+            ("columbia_lion", 446f, 443f), // the lion statue: top-right corner of the lawn below and right of Havemeyer
             ("book_keeper", 465f, 722f),   // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
         };
 

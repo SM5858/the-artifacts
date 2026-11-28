@@ -36,6 +36,8 @@ namespace TheArtifacts.PC.Combat
         [Tooltip("Off [DECIDED 2026-11-28, until the mobile check-in exists]: every dungeon is open without a visit. " +
                  "On: a dungeon opens only after a (simulated) visit to its landmark. The weekly rest after a win applies either way.")]
         [SerializeField] bool visitRequired = false;
+        [Tooltip("Off [DECIDED 2026-11-28, for now]: a won dungeon stays open. On: it rests a week, then needs a new visit (GDD 6.6).")]
+        [SerializeField] bool weeklyRest = false;
 
         [Header("Fight")]
         [SerializeField] TestBuild build = TestBuild.Starter;
@@ -267,7 +269,7 @@ namespace TheArtifacts.PC.Combat
 
         /// <summary>
         /// Until the mobile check-in exists, every dungeon that waits for a visit is opened as if visited (source
-        /// "auto_unlock", logged like a check-in); a resting dungeon stays closed for its week.
+        /// "auto_unlock", logged like a check-in); with the weekly rest off, a won dungeon reopens at once too.
         /// </summary>
         void OpenEveryDungeon()
         {
@@ -276,7 +278,9 @@ namespace TheArtifacts.PC.Combat
             foreach (var g in PrototypeContent.Guardians)
             {
                 var state = Progress.State(GameSession.Profile, g.Id, System.DateTime.UtcNow);
-                if (state != DungeonState.Locked && state != DungeonState.Revisit) continue;
+                var waits = !visitRequired && (state == DungeonState.Locked || state == DungeonState.Revisit);
+                var rests = !weeklyRest && state == DungeonState.Resting;
+                if (!waits && !rests) continue;
                 Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
                 Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source=auto_unlock");
                 opened = true;
@@ -383,7 +387,7 @@ namespace TheArtifacts.PC.Combat
         void Update()
         {
             var kb = Keyboard.current;
-            if (_inMenu && !visitRequired) OpenEveryDungeon();
+            if (_inMenu && (!visitRequired || !weeklyRest)) OpenEveryDungeon();
             if (kb != null && _inMenu && _hub != null) UpdateHub(kb);
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
@@ -474,6 +478,8 @@ namespace TheArtifacts.PC.Combat
                 var now = System.DateTime.UtcNow;
                 var artifact = Progress.RecordWin(profile, guardianId, new System.Random(seed + Progress.Record(profile, guardianId).Wins), now);
                 _reward = $"{artifact.Name} ({artifact.Rarity})  -  {artifact.Description}";
+                // With the weekly rest off, the won dungeon reopens at once (saved below with the win).
+                if (accountLoop && !weeklyRest) Progress.CheckIn(profile, guardianId, "auto_unlock", now);
                 // The test profile stands in for a visit a week on, so the sandbox can keep fighting the same Guardian.
                 if (!accountLoop) Progress.CheckIn(profile, guardianId, "sandbox", now + Progress.RevisitAfter);
             }
