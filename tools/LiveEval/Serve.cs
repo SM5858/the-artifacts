@@ -33,7 +33,7 @@ namespace LiveEval
         public static async Task<int> RunAsync(Dictionary<string, string> options, Settings settings, GeminiThinking thinking)
         {
             if (!Program.TryInt(options, "port", 8787, out var port)) return 2;
-            var model = settings.CreateModel(thinking);
+            var model = await settings.CreateModelAsync(thinking);
 
             using var listener = new HttpListener();
             listener.Prefixes.Add($"http://127.0.0.1:{port}/");  // loopback only
@@ -49,8 +49,8 @@ namespace LiveEval
 
             Console.WriteLine($"Guardian stand-in listening on http://127.0.0.1:{port}/configure (Ctrl+C to stop)");
             Console.WriteLine(model == null
-                ? "No GOOGLE_API_KEY: every adaptive call returns the default Guardian (ServiceUnavailable)."
-                : $"Model {model.ModelId}, thinking {thinking}, key from {settings.KeySource}.");
+                ? $"No credential ({settings.CredentialProblem}) Every adaptive call returns the default Guardian (ServiceUnavailable)."
+                : $"Model {model.ModelId} via {settings.Provider}, thinking {thinking}, {settings.CredentialSource}.");
 
             using var stop = new CancellationTokenSource();
             Console.CancelKeyPress += (_, e) =>
@@ -111,14 +111,18 @@ namespace LiveEval
                     return;
                 }
 
-                string text;
-                using (var reader = new StreamReader(request.InputStream, Encoding.UTF8))
-                    text = await reader.ReadToEndAsync();
-                if (text.Length > MaxBodyBytes)
+                // Read at most MaxBodyBytes + 1, so a chunked body (no Content-Length) cannot make us buffer it all.
+                var buffer = new byte[MaxBodyBytes + 1];
+                var length = 0;
+                int read;
+                while (length < buffer.Length && (read = await request.InputStream.ReadAsync(buffer.AsMemory(length))) > 0)
+                    length += read;
+                if (length > MaxBodyBytes)
                 {
                     await Write(response, 413, Error("body too large"));
                     return;
                 }
+                var text = Encoding.UTF8.GetString(buffer, 0, length);
 
                 ConfigureBody body;
                 try
@@ -135,6 +139,18 @@ namespace LiveEval
                     return;
                 }
 
+                // The Unity client always sends a Guardian and a non-negative count; anything else is a malformed request.
+                if (string.IsNullOrWhiteSpace(body.GuardianId))
+                {
+                    await Write(response, 400, Error("guardianId is required"));
+                    return;
+                }
+                if (body.AttemptsOnThisGuardian < 0)
+                {
+                    await Write(response, 400, Error("attemptsOnThisGuardian must be 0 or more"));
+                    return;
+                }
+
                 var decision = await GuardianService.DecideOrUnavailableAsync(model, body.EquippedArtifactIds,
                     body.AttemptsOnThisGuardian, body.Adaptive, body.GuardianId);
                 Console.WriteLine($"{DateTime.UtcNow:o} {Trace.Line(decision, "local")}");
@@ -143,12 +159,13 @@ namespace LiveEval
             catch (ArgumentException e)
             {
                 // Unknown artifact or Guardian, or two artifacts in one slot: the client sent something content forbids.
-                Console.WriteLine($"{DateTime.UtcNow:o} guardian_request_rejected {e.Message}");
+                // JSON-encoded, so a client-supplied id with a newline cannot forge a second log line (BUG-QA-03).
+                Console.WriteLine($"{DateTime.UtcNow:o} guardian_request_rejected {JsonSerializer.Serialize(e.Message)}");
                 await Write(response, 400, Error(e.Message));
             }
             catch (Exception e)
             {
-                Console.Error.WriteLine($"{DateTime.UtcNow:o} guardian_error {e.GetType().Name}: {e.Message}");
+                Console.Error.WriteLine($"{DateTime.UtcNow:o} guardian_error {e.GetType().Name}: {JsonSerializer.Serialize(e.Message)}");
                 try { await Write(response, 500, Error("internal error")); } catch (Exception) { /* client gone */ }
             }
         }

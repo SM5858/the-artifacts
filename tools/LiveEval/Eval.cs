@@ -19,14 +19,7 @@ namespace LiveEval
     /// </summary>
     static class Eval
     {
-        // Rates are an ESTIMATE (midterm pricing.json, read 2026-10-26 from third-party directories, not confirmed on
-        // Google's pricing page). Confirm before quoting a cost anywhere it matters.
-        public const double InputUsdPerMillion = 0.30;
-        public const double OutputUsdPerMillion = 2.50;
-        const string RatesNote = "estimate: $0.30 / $2.50 per 1M input / output tokens (gemini-3.5-flash-lite, third-party directories 2026-10-26, not confirmed on Google's pricing page)";
-
-        /// <summary>Assumed input size before the first call measures it (Configuration Document 2.7 input cap).</summary>
-        const long AssumedInputTokens = 2000;
+        // Rates and the worst-case charge for calls without usage live in GuardianModule.CostEstimate (an ESTIMATE).
 
         sealed class BuildCase
         {
@@ -50,12 +43,15 @@ namespace LiveEval
             public int Trial { get; set; }
             public string Timestamp { get; set; }
             public string Model { get; set; }
+            public string Provider { get; set; }
             public string Thinking { get; set; }
             public bool Offline { get; set; }
             public string Build { get; set; }
             public string[] EquippedArtifactIds { get; set; }
             public long WallMs { get; set; }
             public double EstimatedCostUsd { get; set; }
+            /// <summary>True when the call reported no usage (timeout or error) and was charged the worst case.</summary>
+            public bool CostIsWorstCase { get; set; }
             public GuardianDecision Decision { get; set; }
         }
 
@@ -74,12 +70,28 @@ namespace LiveEval
                 return 2;
             }
 
-            var offline = options.ContainsKey("offline");
-            IGuardianModel model = offline ? new OfflineStubModel() : settings.CreateModel(thinking);
-            if (model == null)
+            var offline = options.TryGetValue("offline", out var offlineMode);
+            if (offline && offlineMode != "true" && offlineMode != "timeout")
             {
-                Console.Error.WriteLine("GOOGLE_API_KEY is not set (environment or .env at the repo root). Nothing was called.");
+                Console.Error.WriteLine("--offline takes no value, or 'timeout' for a stub that never answers.");
                 return 2;
+            }
+            IGuardianModel model;
+            string provider;
+            if (offline)
+            {
+                model = new OfflineStubModel(hang: offlineMode == "timeout");
+                provider = "offline";
+            }
+            else
+            {
+                model = await settings.CreateModelAsync(thinking);
+                if (model == null)
+                {
+                    Console.Error.WriteLine($"No credential: {settings.CredentialProblem} Nothing was called.");
+                    return 2;
+                }
+                provider = settings.Provider;
             }
 
             var outDir = options.TryGetValue("out", out var o) ? o : Path.Combine("docs", "live-eval");
@@ -90,12 +102,12 @@ namespace LiveEval
             var tracePath = Path.Combine(outDir, $"trials-{stamp}.jsonl");
             var summaryPath = Path.Combine(outDir, $"summary-{stamp}.md");
 
-            Console.WriteLine($"Model {model.ModelId}{(offline ? " (OFFLINE STUB, no API calls)" : $", key from {settings.KeySource}")}, thinking {thinking}");
+            Console.WriteLine($"Model {model.ModelId} via {provider}{(offline ? " (OFFLINE STUB, no API calls)" : $", {settings.CredentialSource}")}, thinking {thinking}");
             Console.WriteLine($"Up to {trials} trials, budget ${budget:0.####} (estimated). Writing {tracePath}");
 
             var records = new List<TrialRecord>();
             var spent = 0.0;
-            long lastInput = AssumedInputTokens;
+            long lastInput = CostEstimate.AssumedInputTokens;
             string stopNote = null;
             var cells = (from b in Builds from a in Attempts from g in Guardians select (b, a, g)).ToArray();
             var json = new JsonSerializerOptions { WriteIndented = false };
@@ -104,7 +116,7 @@ namespace LiveEval
             {
                 for (var i = 0; i < trials; i++)
                 {
-                    var next = Cost(lastInput, GeminiGuardianModel.MaxOutputTokens);
+                    var next = CostEstimate.WorstCaseCall(Math.Max(lastInput, CostEstimate.AssumedInputTokens));
                     if (spent + next > budget)
                     {
                         stopNote = $"Stopped after {i} of {trials} trials: the next call (up to ${next:0.000000} estimated) would pass the ${budget:0.####} budget.";
@@ -117,7 +129,8 @@ namespace LiveEval
                     var decision = await new GuardianService(model).DecideAsync(build.Artifacts, attempts, adaptive: true, guardian);
                     timer.Stop();
 
-                    var cost = offline ? 0 : Cost(decision.InputTokens, decision.OutputTokens);
+                    // A call without usage (timeout, error) is charged the worst case, so the budget holds (BUG-QA-01).
+                    var cost = CostEstimate.ForDecision(decision, Math.Max(lastInput, CostEstimate.AssumedInputTokens));
                     spent += cost;
                     if (decision.InputTokens > 0) lastInput = decision.InputTokens;
 
@@ -126,12 +139,14 @@ namespace LiveEval
                         Trial = i + 1,
                         Timestamp = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                         Model = model.ModelId,
+                        Provider = provider,
                         Thinking = thinking.ToString(),
                         Offline = offline,
                         Build = build.Name,
                         EquippedArtifactIds = build.Artifacts,
                         WallMs = timer.ElapsedMilliseconds,
                         EstimatedCostUsd = Math.Round(cost, 8),
+                        CostIsWorstCase = decision.Model != null && decision.InputTokens == 0,
                         Decision = decision,
                     };
                     records.Add(record);
@@ -145,16 +160,13 @@ namespace LiveEval
             }
 
             var baseline = await new GuardianService(null).DecideAsync(Array.Empty<string>(), 0, adaptive: false);
-            File.WriteAllText(summaryPath, Summary(records, model.ModelId, thinking, offline, trials, budget, spent, stopNote,
+            File.WriteAllText(summaryPath, Summary(records, model.ModelId, provider, thinking, offline, trials, budget, spent, stopNote,
                 baseline, started, Path.GetFileName(tracePath)), new UTF8Encoding(false));
             Console.WriteLine($"Estimated spend ${spent:0.000000}. Summary: {summaryPath}");
             return 0;
         }
 
-        static double Cost(long input, long output) =>
-            input * InputUsdPerMillion / 1_000_000.0 + output * OutputUsdPerMillion / 1_000_000.0;
-
-        static string Summary(List<TrialRecord> records, string modelId, GeminiThinking thinking, bool offline, int requested,
+        static string Summary(List<TrialRecord> records, string modelId, string provider, GeminiThinking thinking, bool offline, int requested,
             double budget, double spent, string stopNote, GuardianDecision baseline, DateTime started, string traceFile)
         {
             var sb = new StringBuilder();
@@ -163,10 +175,10 @@ namespace LiveEval
             sb.AppendLine();
             if (offline)
             {
-                sb.AppendLine("> **OFFLINE STUB RUN.** No model was called; this checks the harness only and says nothing about Gemini.");
+                sb.AppendLine("> **OFFLINE STUB RUN.** No model was called; this checks the harness only and says nothing about Gemini. Costs are what the stub's token counts would cost.");
                 sb.AppendLine();
             }
-            sb.AppendLine($"- Model: `{modelId}`, thinking `{thinking}`, max output {GeminiGuardianModel.MaxOutputTokens} tokens, no retries, 3 s deadline");
+            sb.AppendLine($"- Model: `{modelId}` via `{provider}`, thinking `{thinking}`, max output {GeminiGuardianModel.MaxOutputTokens} tokens, no retries, 3 s deadline");
             sb.AppendLine($"- Trials: {records.Count} run of {requested} requested; budget ${budget.ToString("0.####", inv)} (estimated)");
             if (stopNote != null) sb.AppendLine($"- {stopNote}");
             sb.AppendLine($"- Matrix: builds {string.Join(", ", Builds.Select(b => $"`{b.Name}`"))} x attempts {string.Join(", ", Attempts)} x Guardians {string.Join(", ", Guardians.Select(g => $"`{g}`"))}, cycled in order");
@@ -195,7 +207,10 @@ namespace LiveEval
                 sb.AppendLine($"- Input tokens: total {records.Sum(r => r.Decision.InputTokens)}, mean {records.Average(r => (double)r.Decision.InputTokens).ToString("0", inv)}");
                 sb.AppendLine($"- Output tokens (incl. thinking): total {records.Sum(r => r.Decision.OutputTokens)}, mean {records.Average(r => (double)r.Decision.OutputTokens).ToString("0.0", inv)}, max {records.Max(r => r.Decision.OutputTokens)}");
             }
-            sb.AppendLine($"- Estimated cost: ${spent.ToString("0.000000", inv)} total, ${(records.Count == 0 ? 0 : spent / records.Count).ToString("0.0000000", inv)} per call ({RatesNote})");
+            sb.AppendLine($"- Estimated cost: ${spent.ToString("0.000000", inv)} total, ${(records.Count == 0 ? 0 : spent / records.Count).ToString("0.0000000", inv)} per call ({CostEstimate.RatesNote})");
+            var worst = records.Count(r => r.CostIsWorstCase);
+            if (worst > 0)
+                sb.AppendLine($"- {worst} call(s) reported no usage (timeout or error) and were charged the worst case (prompt + {GeminiGuardianModel.MaxOutputTokens} output tokens)");
             sb.AppendLine();
 
             sb.AppendLine("## Setups chosen per build");

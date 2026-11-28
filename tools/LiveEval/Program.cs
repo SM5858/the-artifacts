@@ -17,12 +17,17 @@ namespace LiveEval
     static class Program
     {
         const string Usage = @"Usage:
-  dotnet run --project tools/LiveEval -- eval --trials N --budget-usd X [--out docs/live-eval] [--thinking budget0|minimal|omit] [--offline]
+  dotnet run --project tools/LiveEval -- eval --trials N --budget-usd X [--out docs/live-eval] [--thinking budget0|minimal|omit] [--offline [timeout]]
   dotnet run --project tools/LiveEval -- serve [--port 8787] [--thinking budget0|minimal|omit]
 
-Reads GOOGLE_API_KEY and COURSE_MODEL (default " + GeminiGuardianModel.DefaultModel + @") from the environment,
-or from KEY=VALUE lines in a .env file at the repository root. The key is never printed.
---offline (eval only) uses a stub model instead of Gemini, to check the harness without spending anything.";
+Credentials, from the environment or KEY=VALUE lines in a .env file at the repository root:
+  Vertex AI   GOOGLE_CLOUD_PROJECT (selects Vertex), GOOGLE_CLOUD_LOCATION (default global); token from
+              `gcloud auth print-access-token` (run `gcloud auth login` first)
+  Gemini API  GOOGLE_API_KEY (used when GOOGLE_CLOUD_PROJECT is not set)
+  Both        COURSE_MODEL (default " + GeminiGuardianModel.DefaultModel + @")
+Keys and tokens are never printed.
+--offline (eval only) uses a stub model instead of Gemini, to check the harness without spending anything;
+--offline timeout uses a stub that never answers, to check that timed-out calls still count toward the budget.";
 
         static async Task<int> Main(string[] args)
         {
@@ -100,69 +105,6 @@ or from KEY=VALUE lines in a .env file at the repository root. The key is never 
         }
     }
 
-    /// <summary>GOOGLE_API_KEY and COURSE_MODEL from the environment, filled in from the repo-root .env when missing.</summary>
-    sealed class Settings
-    {
-        public string GoogleApiKey { get; private set; }
-        public string Model { get; private set; }
-        public string KeySource { get; private set; }
-
-        public static string FindRepoRoot()
-        {
-            var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
-            for (var d = dir; d != null; d = d.Parent)
-                if (Directory.Exists(Path.Combine(d.FullName, ".git")) || File.Exists(Path.Combine(d.FullName, ".git")))
-                    return d.FullName;
-            return dir.FullName;
-        }
-
-        public static Settings Load(string root)
-        {
-            var file = ReadDotEnv(Path.Combine(root, ".env"));
-            string Get(string name, out string source)
-            {
-                var env = Environment.GetEnvironmentVariable(name);
-                if (!string.IsNullOrWhiteSpace(env)) { source = "environment"; return env.Trim(); }
-                if (file.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v)) { source = ".env"; return v.Trim(); }
-                source = null;
-                return null;
-            }
-
-            var key = Get("GOOGLE_API_KEY", out var keySource);
-            var model = Get("COURSE_MODEL", out _);
-            return new Settings
-            {
-                GoogleApiKey = key,
-                KeySource = keySource,
-                Model = string.IsNullOrWhiteSpace(model) ? GeminiGuardianModel.DefaultModel : model,
-            };
-        }
-
-        /// <summary>KEY=VALUE lines; blank lines and # comments skipped; optional surrounding quotes and "export " removed.</summary>
-        static Dictionary<string, string> ReadDotEnv(string path)
-        {
-            var values = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (!File.Exists(path)) return values;
-            foreach (var raw in File.ReadAllLines(path))
-            {
-                var line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
-                if (line.StartsWith("export ", StringComparison.Ordinal)) line = line.Substring(7).TrimStart();
-                var eq = line.IndexOf('=');
-                if (eq <= 0) continue;
-                var value = line.Substring(eq + 1).Trim();
-                if (value.Length >= 2 && (value[0] == '"' || value[0] == '\'') && value[value.Length - 1] == value[0])
-                    value = value.Substring(1, value.Length - 2);
-                values[line.Substring(0, eq).Trim()] = value;
-            }
-            return values;
-        }
-
-        /// <summary>The Gemini model, or null without a key.</summary>
-        public IGuardianModel CreateModel(GeminiThinking thinking) =>
-            string.IsNullOrWhiteSpace(GoogleApiKey) ? null : new GeminiGuardianModel(GoogleApiKey, Model, thinking);
-    }
-
     /// <summary>The trace line GuardianFunctions logs, in the same field order.</summary>
     static class Trace
     {
@@ -174,13 +116,22 @@ or from KEY=VALUE lines in a .env file at the repository root. The key is never 
             $"out={d.OutputTokens} stop={d.StopReason}";
     }
 
-    /// <summary>Stands in for Gemini with --offline: always proposes a fixed in-range setup. Never calls the network.</summary>
+    /// <summary>
+    /// Stands in for Gemini with --offline: proposes a fixed in-range setup, or with <c>--offline timeout</c> never
+    /// answers (until the service's 3 s deadline cancels it). Never calls the network.
+    /// </summary>
     sealed class OfflineStubModel : IGuardianModel
     {
-        public string ModelId => "offline-stub";
+        readonly bool _hang;
 
-        public Task<ModelAnswer> ProposeAsync(GuardianRequest request, CancellationToken cancellationToken)
+        public OfflineStubModel(bool hang = false) => _hang = hang;
+
+        public string ModelId => _hang ? "offline-stub-timeout" : "offline-stub";
+
+        public async Task<ModelAnswer> ProposeAsync(GuardianRequest request, CancellationToken cancellationToken)
         {
+            if (_hang) await Task.Delay(Timeout.Infinite, cancellationToken);
+
             var tiers = new List<string>(request.Space.StatTiers);
             tiers.Sort(StringComparer.Ordinal);
             var skills = new List<string>(request.Space.SkillPool);
@@ -188,13 +139,13 @@ or from KEY=VALUE lines in a .env file at the repository root. The key is never 
             var count = Math.Min(Math.Max(request.Space.MinSkills, 1), Math.Min(request.Space.MaxSkills, skills.Count));
             var strategies = new List<string>(request.Space.Strategies);
             strategies.Sort(StringComparer.Ordinal);
-            return Task.FromResult(new ModelAnswer
+            return new ModelAnswer
             {
                 Proposal = new GuardianSetup(tiers[tiers.Count / 2], skills.GetRange(0, count), strategies[0]),
                 InputTokens = request.SystemPrompt.Length / 4 + request.UserMessage.Length / 4,
                 OutputTokens = 30,
                 StopReason = "STUB",
-            });
+            };
         }
     }
 }
