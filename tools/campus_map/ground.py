@@ -19,6 +19,20 @@ ux=300+xx/k; uy=200+(h-1-yy)/k
 inside=(ux>375)&(ux<650)&(uy>278)&(uy<812)
 pave=np.where(inside[...,None],np.array([0.95,0.86,0.71],np.float32),np.array([0.94,0.94,0.9],np.float32))
 px[:,:,:3]=np.where(fill[...,None],pave,px[:,:,:3])
+# Labels off [DECIDED 2026-11-28 by the student]: College Walk and Sundial (on paving) get the paving's own colour,
+# the dark Sundial dot is mended by carrying the balustrade's lines across it, South Field West/East (on grass) become grass.
+def area(x0,y0,x1,y1): return (ux>x0)&(ux<x1)&(uy>y0)&(uy<y1)
+lum=(r+g+b)/3
+for x0,y0,x1,y1 in ((492,624.5,532,633),(501,651.5,525,659)):
+    a=area(x0,y0,x1,y1); ink=dil(a&(lum<0.6),2)&a
+    px[:,:,:3]=np.where(ink[...,None],np.median(px[a&~ink][:,:3],axis=0),px[:,:,:3])
+dot=area(508.5,644.5,516.5,652.8)
+ys,xs=np.nonzero(dot); left=xs.min()-3
+for yy0 in np.unique(ys):
+    row=xs[ys==yy0]; px[yy0,row.min():row.max()+1,:3]=px[yy0,left,:3]
+fieldtext=np.zeros((h,w),bool)
+for x0,y0,x1,y1 in ((472,681,493,705),(531,681,553,705)):
+    a=area(x0,y0,x1,y1); fieldtext|=dil(a&(lum<0.4),2)&a
 # Grass: value noise at three scales, light mowing stripes, fine grain.
 rng=np.random.default_rng(7)
 def box(a,s):
@@ -35,7 +49,7 @@ stripes=0.5+0.5*np.sign(np.sin(xx/k*2*np.pi/12.0))
 t=np.clip(0.65*n+0.2*grain+0.15*stripes,0,1)[...,None]
 dark=np.array([0.24,0.42,0.14],np.float32); light=np.array([0.42,0.62,0.24],np.float32)
 grass=dark+(light-dark)*t
-gm=dil(green,1)&~fill&~((r<0.3)&(g<0.3)&(b<0.3))
+gm=dil(green,1)&~fill&~((r<0.3)&(g<0.3)&(b<0.3))|fieldtext
 px[:,:,:3]=np.where(gm[...,None],grass,px[:,:,:3])
 # Low Plaza: the map's faint square-in-square pattern laid in red brick on pale stone, as on the plaza
 # [DECIDED 2026-11-28, after the student's photo of College Walk from Low Library].

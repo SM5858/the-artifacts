@@ -87,6 +87,12 @@ namespace TheArtifacts.PC.Game
         readonly Transform _root, _player;
         readonly PlayerMotion _motion;
         readonly List<Rect> _blocked = new List<Rect>();
+        /// <summary>Building footprints only (map units): where a battle's arena must not reach.</summary>
+        readonly List<Rect> _buildings = new List<Rect>();
+        /// <summary>Statues, pedestals, rings and light: hidden while a battle is fought here.</summary>
+        readonly List<GameObject> _landmarkProps = new List<GameObject>();
+        /// <summary>Fountains and the tree, with their map spots: hidden while an arena covers them.</summary>
+        readonly List<(GameObject go, Vector2 at)> _props = new List<(GameObject, Vector2)>();
         readonly List<Landmark> _landmarks = new List<Landmark>();
         Vector3 _cameraVelocity;
         bool _cameraPlaced;
@@ -140,6 +146,7 @@ namespace TheArtifacts.PC.Game
                 // Roofs in the wall stone [DECIDED 2026-11-28: the map's blue is only map colouring]; the name lies on top.
                 go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, stone };
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
+                _buildings.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
             }
             // Low Library's dome (the box version).
@@ -171,7 +178,8 @@ namespace TheArtifacts.PC.Game
                 mark.SplashTransform = Primitive(PrimitiveType.Quad, "Light splash " + id, at + Vector3.up * 0.08f, new Vector3(9f, 9f, 1f), mark.Splash);
                 mark.SplashTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 foreach (var t in new[] { mark.BeamTransform, mark.VeilTransform, mark.SplashTransform }) WhiteVertexColors(t);
-                Box("Pedestal " + id, at + Vector3.up * 0.4f, new Vector3(2.2f, 0.8f, 2.2f), stone);
+                var pedestal = Box("Pedestal " + id, at + Vector3.up * 0.4f, new Vector3(2.2f, 0.8f, 2.2f), stone);
+                foreach (var t in new[] { ring, mark.BeamTransform, mark.VeilTransform, mark.SplashTransform, pedestal }) _landmarkProps.Add(t.gameObject);
                 _blocked.Add(new Rect(x - 1.1f / MetresPerUnit, y - 1.1f / MetresPerUnit, 2.2f / MetresPerUnit, 2.2f / MetresPerUnit));
                 var model = statue?.Invoke(id);
                 if (model != null)
@@ -180,6 +188,7 @@ namespace TheArtifacts.PC.Game
                     model.transform.localPosition = at + Vector3.up * 0.8f;
                     model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);  // models face -Z (south) at yaw 0
                     FitHeight(model, 3.6f);
+                    _landmarkProps.Add(model);
                 }
                 _landmarks.Add(mark);
             }
@@ -189,6 +198,7 @@ namespace TheArtifacts.PC.Game
         /// <summary>Puts the player back on campus: by the landmark she came from, or on College Walk.</summary>
         public void Enter(string fromGuardian)
         {
+            EndBattle();
             var spot = Spawn;
             foreach (var (id, x, y, _) in Landmarks)
                 if (id == fromGuardian)
@@ -200,6 +210,136 @@ namespace TheArtifacts.PC.Game
             _player.rotation = Quaternion.LookRotation(Vector3.forward);
             _motion?.Reset();
             _cameraPlaced = false;
+        }
+
+        // ---------------- Battle: the fight happens where it started, in another dimension ----------------
+
+        bool _inBattle;
+        GameObject _rift;
+        Material _riftMaterial;
+        (bool on, Color color, FogMode mode, float start, float end) _fog;
+        const float ArenaMargin = 2f;
+        /// <summary>The farthest (map units) an arena moves from its landmark to find open ground.</summary>
+        const float BattleSearch = 40f;
+
+        /// <summary>
+        /// Brings the campus around the arena for a fight with this Guardian [DECIDED 2026-11-28 by the student: the fight
+        /// is fought where it began, as if in another dimension]. The arena (at the world origin) is set on the open ground
+        /// nearest the landmark; where the campus is too tight for it, the campus grows around it until it fits. Statues,
+        /// light and what the arena covers are hidden; a violet haze and a wall of rising light mark the other dimension.
+        /// </summary>
+        public void Battle(string guardianId, float arenaRadius)
+        {
+            var landmark = Spawn;
+            foreach (var (id, x, y, _) in Landmarks)
+                if (id == guardianId) landmark = new Vector2(x, y);
+            var need = (arenaRadius + ArenaMargin) / MetresPerUnit;
+            var best = landmark;
+            var bestScore = float.MinValue;
+            var bestClear = 0f;
+            for (var dx = -BattleSearch; dx <= BattleSearch; dx += 2f)
+                for (var dy = -BattleSearch; dy <= BattleSearch; dy += 2f)
+                {
+                    var off = new Vector2(dx, dy);
+                    if (off.magnitude > BattleSearch) continue;
+                    var p = landmark + off;
+                    var clear = Clearance(p);
+                    // Room enough matters most; then staying near the landmark.
+                    var score = Mathf.Min(clear, need) - 0.25f * off.magnitude;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        best = p;
+                        bestClear = clear;
+                    }
+                }
+            var grow = Mathf.Max(1f, need / Mathf.Max(bestClear, 1f));
+            _root.localScale = Vector3.one * grow;
+            _root.localPosition = -(Local(best.x, best.y) * grow) + Vector3.down * 0.03f;  // just under the arena floor
+
+            var covered = arenaRadius / (MetresPerUnit * grow);
+            foreach (var go in _landmarkProps) go.SetActive(false);
+            foreach (var (go, at) in _props) go.SetActive(Vector2.Distance(at, best) > covered + 6f);
+
+            if (!_inBattle)
+            {
+                _fog = (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
+                _inBattle = true;
+            }
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.42f, 0.34f, 0.58f);
+            RenderSettings.fogStartDistance = 30f;
+            RenderSettings.fogEndDistance = 260f;
+            Rift(arenaRadius).SetActive(true);
+        }
+
+        /// <summary>The rift's light rises; call each frame of the fight.</summary>
+        public void BattleTick()
+        {
+            if (_inBattle && _riftMaterial != null) _riftMaterial.SetTextureOffset("_BaseMap", new Vector2(0f, Time.time * 0.6f));
+        }
+
+        void EndBattle()
+        {
+            _root.localScale = Vector3.one;
+            _root.position = Origin;
+            foreach (var go in _landmarkProps) go.SetActive(true);
+            foreach (var (go, _) in _props) go.SetActive(true);
+            if (_rift != null) _rift.SetActive(false);
+            if (!_inBattle) return;
+            _inBattle = false;
+            (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = _fog;
+        }
+
+        /// <summary>Distance (map units) from a point to the nearest building, 0 inside one.</summary>
+        float Clearance(Vector2 p)
+        {
+            var least = float.MaxValue;
+            foreach (var b in _buildings)
+            {
+                var dx = Mathf.Max(b.xMin - p.x, 0f, p.x - b.xMax);
+                var dy = Mathf.Max(b.yMin - p.y, 0f, p.y - b.yMax);
+                least = Mathf.Min(least, Mathf.Sqrt(dx * dx + dy * dy));
+            }
+            return least;
+        }
+
+        /// <summary>An open tube of violet light at the arena's edge, bright at the floor and fading upward.</summary>
+        GameObject Rift(float radius)
+        {
+            if (_rift != null) return _rift;
+            const int n = 96;
+            const float height = 7f;
+            var verts = new Vector3[(n + 1) * 2];
+            var uvs = new Vector2[verts.Length];
+            var colors = new Color[verts.Length];
+            var tris = new int[n * 6];
+            for (var i = 0; i <= n; i++)
+            {
+                var a = i * Mathf.PI * 2f / n;
+                var p = new Vector3(Mathf.Sin(a) * radius, 0f, Mathf.Cos(a) * radius);
+                verts[i * 2] = p;
+                verts[i * 2 + 1] = p + Vector3.up * height;
+                uvs[i * 2] = new Vector2(i * 12f / n, 1f);       // streak heads at the floor, trails rising
+                uvs[i * 2 + 1] = new Vector2(i * 12f / n, 0f);
+                colors[i * 2] = Color.white;
+                colors[i * 2 + 1] = new Color(0f, 0f, 0f, 0f);
+                if (i == n) break;
+                var t = i * 6;
+                tris[t] = i * 2; tris[t + 1] = i * 2 + 1; tris[t + 2] = i * 2 + 2;
+                tris[t + 3] = i * 2 + 1; tris[t + 4] = i * 2 + 3; tris[t + 5] = i * 2 + 2;
+            }
+            var mesh = new Mesh { name = "Rift", vertices = verts, uv = uvs, colors = colors, triangles = tris };
+            mesh.RecalculateBounds();
+            _rift = new GameObject("Dimension Rift");
+            _rift.transform.SetParent(_root.parent, false);
+            _rift.AddComponent<MeshFilter>().sharedMesh = mesh;
+            _riftMaterial = PlayerEffects.Additive(Streaks());
+            _riftMaterial.SetFloat("_Cull", 0f);  // seen from inside and out
+            _riftMaterial.SetColor("_BaseColor", new Color(0.65f, 0.4f, 1f) * 0.8f);
+            _rift.AddComponent<MeshRenderer>().sharedMaterial = _riftMaterial;
+            return _rift;
         }
 
         /// <summary>Walks the player with the arrow keys (up is away from the camera) and finds the landmark she is at.</summary>
@@ -554,6 +694,7 @@ namespace TheArtifacts.PC.Game
             var sw = ToMap(new Vector3(bounds.min.x, 0f, bounds.min.z));
             var ne = ToMap(new Vector3(bounds.max.x, 0f, bounds.max.z));
             _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
+            _buildings.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             return true;
         }
 
@@ -644,6 +785,7 @@ namespace TheArtifacts.PC.Game
                 r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
             foreach (var c in tree.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
             FitHeight(tree, 9f);
+            _props.Add((tree, BigTree));
             var r0 = 0.6f / MetresPerUnit;
             _blocked.Add(new Rect(BigTree.x - r0, BigTree.y - r0, r0 * 2f, r0 * 2f));
         }
@@ -654,12 +796,18 @@ namespace TheArtifacts.PC.Game
             var water = new Material(lit);
             water.SetColor("_BaseColor", new Color(0.2f, 0.4f, 0.5f));
             water.SetFloat("_Smoothness", 0.95f);
-            Cylinder("Fountain basin", at + Vector3.up * 0.3f, new Vector3(5f, 0.3f, 5f), stone);
-            Cylinder("Fountain water", at + Vector3.up * 0.55f, new Vector3(4.4f, 0.05f, 4.4f), water);
-            Cylinder("Fountain pedestal", at + Vector3.up * 1.0f, new Vector3(0.5f, 0.7f, 0.5f), stone);
-            Cylinder("Fountain bowl", at + Vector3.up * 1.75f, new Vector3(1.8f, 0.12f, 1.8f), stone);
-            Cylinder("Fountain bowl water", at + Vector3.up * 1.85f, new Vector3(1.5f, 0.03f, 1.5f), water);
+            var fountain = new GameObject("Fountain").transform;
+            fountain.SetParent(_root, false);
+            foreach (var part in new[]
+            {
+                Cylinder("Fountain basin", at + Vector3.up * 0.3f, new Vector3(5f, 0.3f, 5f), stone),
+                Cylinder("Fountain water", at + Vector3.up * 0.55f, new Vector3(4.4f, 0.05f, 4.4f), water),
+                Cylinder("Fountain pedestal", at + Vector3.up * 1.0f, new Vector3(0.5f, 0.7f, 0.5f), stone),
+                Cylinder("Fountain bowl", at + Vector3.up * 1.75f, new Vector3(1.8f, 0.12f, 1.8f), stone),
+                Cylinder("Fountain bowl water", at + Vector3.up * 1.85f, new Vector3(1.5f, 0.03f, 1.5f), water),
+            }) part.SetParent(fountain, true);
             var map = ToMap(_root.TransformPoint(at));
+            _props.Add((fountain.gameObject, map));
             var r = 2.5f / MetresPerUnit;
             _blocked.Add(new Rect(map.x - r, map.y - r, r * 2f, r * 2f));
         }

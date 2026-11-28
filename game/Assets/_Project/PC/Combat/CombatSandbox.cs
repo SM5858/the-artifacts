@@ -253,6 +253,8 @@ namespace TheArtifacts.PC.Combat
                 _preferredBar = null;
                 ApplyGuardianLook();
             }
+            // Fight where the quest began: the campus around the arena, in another dimension.
+            _hub?.Battle(id, GuardianRules.ArenaRadius);
             Restart();
         }
 
@@ -653,6 +655,7 @@ namespace TheArtifacts.PC.Combat
                 _playerMotion.GuardianTop = _guardianTop;
             }
             if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
+            _hub?.BattleTick();
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
             if (!_inMenu)
