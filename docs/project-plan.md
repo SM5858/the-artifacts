@@ -27,8 +27,9 @@ This file is the tracker: tasks, the scope lock, the weekly PPP, and the Risk Re
 | | |
 |---|---|
 | **In** | The PC game: sign in, quest list with a **simulated visit** per landmark, equipment, and fights against the **three Columbia Guardians** (Alma Mater, Columbia Lion, Book Keeper) with scripted and **adaptive (live agent)** modes; six artifacts with traits; the weekly rest; per-attempt agent traces; the live evaluation harness; the external playtest comparison on the Columbia Lion. |
-| **Excluded** | The mobile check-in app and live GPS (the visit stays simulated, the G1 first cut); the world outside combat (hub, zones, field monsters, levels, the ring, general items; GDD 6.8 stays as the full-game direction); multiplayer, trading, paid unlocks; gated Guardians; additional dungeon environments; new artifacts or Guardians. |
+| **Excluded** | The mobile check-in app and live GPS (the visit stays simulated, the G1 first cut); the world outside combat beyond the small campus hub below (zones, field monsters, levels, the ring, general items; GDD 6.8 stays as the full-game direction); multiplayer, trading, paid unlocks; gated Guardians; additional dungeon environments; new artifacts or Guardians. |
 | **Change rule** | Anything not in "In" is added only by removing something of equal cost, with the student's decision recorded in this file. |
+| **Change 2026-11-28 [DECIDED by the student]** | Added: a small **campus hub** for the core-loop recording: the Columbia Morningside campus map (university map, 2015) on the ground, buildings as boxes on their footprints, each Guardian as a statue at its landmark; walk there, visit (simulated), challenge, win, return, equip. Kept small: no zones, characters, or field monsters; it reuses the existing sign-in, visit, equipment, and fight. The quest list stays as the fallback (Tab, or `campusHub` off). Equal-cost removal: *to be named by the student*. |
 
 ### Fallbacks
 

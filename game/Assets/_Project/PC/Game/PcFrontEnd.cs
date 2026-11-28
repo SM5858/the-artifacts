@@ -13,9 +13,12 @@ namespace TheArtifacts.PC.Game
     /// </summary>
     public sealed class PcFrontEnd
     {
-        enum Page { SignIn, Quests, Equipment }
+        /// <summary>None: no page is open, the campus hub is showing.</summary>
+        enum Page { None, SignIn, Quests, Equipment }
 
         readonly Action<string> _startFight;
+        /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
+        readonly bool _hub;
         Page _page;
         string _username = "", _password = "", _status;
         bool _online, _busy;
@@ -25,14 +28,32 @@ namespace TheArtifacts.PC.Game
         GUIStyle _label, _title, _wrap, _small;
 
         /// <param name="startFight">Called with a Guardian id when the player picks a quest.</param>
-        public PcFrontEnd(Action<string> startFight)
+        public PcFrontEnd(Action<string> startFight, bool hub = false)
         {
             _startFight = startFight;
+            _hub = hub;
             _online = Accounts.Online != null;
-            _page = GameSession.SignedIn ? Page.Quests : Page.SignIn;
+            _page = GameSession.SignedIn ? Home : Page.SignIn;
         }
 
+        Page Home => _hub ? Page.None : Page.Quests;
+
+        /// <summary>A page or the story card is open (with the hub, nothing is open while she walks the campus).</summary>
+        public bool Open => _page != Page.None || _card != null;
+        public bool SigningIn => _page == Page.SignIn;
+
         public void ShowQuests() => _page = GameSession.SignedIn ? Page.Quests : Page.SignIn;
+        public void ShowEquipment() => _page = GameSession.SignedIn ? Page.Equipment : Page.SignIn;
+
+        /// <summary>Back to the home screen (the hub or the quest list); the sign-in page stays until she signs in.</summary>
+        public void Close()
+        {
+            if (_card != null) _card = null;
+            else if (_page != Page.SignIn) _page = Home;
+        }
+
+        /// <summary>The simulated landmark visit (stands in for the mobile check-in): opens the dungeon and shows its story card.</summary>
+        public void Visit(string guardianId) => SimulateVisit(guardianId);
 
         public void Draw(float w, float h, GUIStyle label)
         {
@@ -41,8 +62,16 @@ namespace TheArtifacts.PC.Game
             _wrap ??= new GUIStyle(label) { wordWrap = true, alignment = TextAnchor.UpperLeft, fontStyle = FontStyle.Italic };
             _small ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
 
-            Fill(new Rect(0f, 0f, w, h), new Color(0.03f, 0.03f, 0.05f, 0.82f));
             var panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
+            if (_page == Page.None)
+            {
+                if (_card != null) StoryCard(w, h);
+                if (_status != null || GameSession.SaveError != null)
+                    GUI.Label(new Rect(panel.x, 80f, panel.width, 24f), GameSession.SaveError != null ? $"Not saved: {GameSession.SaveError}" : _status, _label);
+                return;
+            }
+            Fill(new Rect(0f, 0f, w, h), new Color(0.03f, 0.03f, 0.05f, 0.82f));
+            panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
             GUI.enabled = !_busy;
             switch (_page)
             {
@@ -91,7 +120,7 @@ namespace TheArtifacts.PC.Game
             {
                 await GameSession.SignInAsync(account, _username.Trim(), _password, create);
                 _password = "";
-                _page = Page.Quests;
+                _page = Home;
                 if (create) await GameSession.SaveAsync();
             }
             catch (AccountException e) { _status = e.Message; }
@@ -109,6 +138,7 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(panel.x, panel.y + 36f, 600f, 22f),
                 $"{GameSession.Account.Username} ({(GameSession.Account.IsOnline ? "online" : "offline")})   gear score {build.GearScore}   " +
                 $"{profile.UnlockedGuardians.Count}/{PrototypeContent.Guardians.Count} dungeons open", _small);
+            if (_hub && GUI.Button(new Rect(panel.xMax - 380f, panel.y + 4f, 120f, 30f), "Campus (Esc)")) _page = Page.None;
             if (GUI.Button(new Rect(panel.xMax - 250f, panel.y + 4f, 120f, 30f), "Equipment")) _page = Page.Equipment;
             if (GUI.Button(new Rect(panel.xMax - 120f, panel.y + 4f, 120f, 30f), "Sign out"))
             {
@@ -182,7 +212,7 @@ namespace TheArtifacts.PC.Game
             var profile = GameSession.Profile;
             var build = Progress.Build(profile);
             GUI.Label(new Rect(panel.x, panel.y, 500f, 36f), "Equipment", _title);
-            if (GUI.Button(new Rect(panel.xMax - 120f, panel.y + 4f, 120f, 30f), "Back")) _page = Page.Quests;
+            if (GUI.Button(new Rect(panel.xMax - 120f, panel.y + 4f, 120f, 30f), _hub ? "Campus (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x, panel.y + 40f, panel.width, 22f),
                 $"Gear score {build.GearScore}   HP {build.MaxHp:0}   MP {build.MaxMp:0}   Str {build.Strength:0}   Int {build.Intelligence:0}   " +
                 $"Def {build[StatKind.Def]:0}   Res {build[StatKind.Res]:0}   Crit {build.CritChance:P0}", _small);

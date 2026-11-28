@@ -30,6 +30,9 @@ namespace TheArtifacts.PC.Combat
         [Tooltip("On: the game loop (sign in, quest list, equipment; the account's build and unlocks). " +
                  "Off: test fights with the build and Guardian below.")]
         [SerializeField] bool accountLoop = true;
+        [Tooltip("On (with the game loop): home is a small walkable Columbia campus built from the campus map, with each " +
+                 "Guardian at its landmark. Off: home is the quest list.")]
+        [SerializeField] bool campusHub = true;
 
         [Header("Fight")]
         [SerializeField] TestBuild build = TestBuild.Starter;
@@ -81,6 +84,10 @@ namespace TheArtifacts.PC.Combat
         /// <summary>Test fights (account loop off) record into this throwaway profile, with every dungeon open.</summary>
         PlayerProfile _testProfile;
         PcFrontEnd _frontEnd;
+        /// <summary>The walkable campus (home screen with the game loop), or null when the quest list is home.</summary>
+        CampusHub _hub;
+        /// <summary>The equipped artifacts the player wears on campus, to re-dress her when they change.</summary>
+        string _hubWorn;
         /// <summary>The quest list or another menu is open; no fight is running.</summary>
         bool _inMenu;
         /// <summary>The current attempt's setup and where it came from; null while the server is being asked.</summary>
@@ -212,8 +219,19 @@ namespace TheArtifacts.PC.Combat
         {
             _testProfile = new PlayerProfile();
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
-            _frontEnd = new PcFrontEnd(StartQuest);
+            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop);
             BuildWorld();
+            if (campusHub && accountLoop)
+            {
+                try { _hub = new CampusHub(transform, _player, _playerMotion, Statue); }
+                catch (System.Exception e)
+                {
+                    // The quest list still works without the hub: never lose the game loop to a campus error.
+                    Debug.LogException(e);
+                    _hub = null;
+                    _frontEnd = new PcFrontEnd(StartQuest);
+                }
+            }
             if (accountLoop) _inMenu = true;
             else Restart();
         }
@@ -235,7 +253,60 @@ namespace TheArtifacts.PC.Combat
         {
             _attemptToken++;  // drop an answer still on its way for the attempt being left
             _inMenu = true;
-            _frontEnd.ShowQuests();
+            if (_hub != null)
+            {
+                _frontEnd.Close();
+                _hub.Enter(guardianId);
+                _hubWorn = null;  // dress her again for the campus
+            }
+            else _frontEnd.ShowQuests();
+        }
+
+        /// <summary>A Guardian's model as a statue for its campus landmark, in its stone or bronze; null without art.</summary>
+        GameObject Statue(string id)
+        {
+            var model = art != null ? art.ModelFor(id) : null;
+            if (model == null) return null;
+            var statue = Instantiate(model);
+            var material = art.ForGuardian(id);
+            foreach (var c in statue.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var r in statue.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name == "Owl") r.gameObject.SetActive(false);
+                if (material != null) r.sharedMaterials = r.sharedMaterials.Select(_ => material).ToArray();
+                if (r is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
+            }
+            return statue;
+        }
+
+        /// <summary>The campus: walk, visit a landmark (E), challenge its open dungeon (Enter), equipment (I), quest list (Tab).</summary>
+        void UpdateHub(Keyboard kb)
+        {
+            if (_frontEnd.Open)
+            {
+                if (kb.escapeKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.Close();
+                return;
+            }
+            if (!GameSession.SignedIn) return;
+            var worn = string.Join(",", GameSession.Profile.Equipped);
+            if (worn != _hubWorn)
+            {
+                _hubWorn = worn;
+                _playerMotion?.Reset();
+                try { WearArtifacts(Progress.Build(GameSession.Profile)); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+            _hub.Update(kb, Time.deltaTime);
+            if (kb.iKey.wasPressedThisFrame) _frontEnd.ShowEquipment();
+            else if (kb.tabKey.wasPressedThisFrame) _frontEnd.ShowQuests();
+            else if (_hub.Nearby != null)
+            {
+                var state = Progress.State(GameSession.Profile, _hub.Nearby, System.DateTime.UtcNow);
+                if (state == DungeonState.Open && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
+                    StartQuest(_hub.Nearby);
+                else if ((state == DungeonState.Locked || state == DungeonState.Revisit) && kb.eKey.wasPressedThisFrame)
+                    _frontEnd.Visit(_hub.Nearby);
+            }
         }
 
         async void Restart()
@@ -290,6 +361,7 @@ namespace TheArtifacts.PC.Combat
         void Update()
         {
             var kb = Keyboard.current;
+            if (kb != null && _inMenu && _hub != null) UpdateHub(kb);
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
             if (_sim.Outcome != CombatOutcome.Ongoing)
@@ -523,7 +595,13 @@ namespace TheArtifacts.PC.Combat
 
         void LateUpdate()
         {
-            if (_camera == null || _sim == null) return;
+            if (_camera != null && _inMenu && _hub != null)
+            {
+                _hub.LateUpdate(_camera, GameSession.Profile, Time.deltaTime);
+                return;
+            }
+            // While the Guardian is being configured she is still on campus: leave the camera there.
+            if (_camera == null || _sim == null || _fight == null) return;
             if (!_inMenu) _motion?.Update(_sim, Time.deltaTime);
             if (_playerMotion != null)
             {
@@ -545,6 +623,8 @@ namespace TheArtifacts.PC.Combat
             if (away.sqrMagnitude > 0.25f) _cameraBack = Vector3.Slerp(_cameraBack, away.normalized, 1f - Mathf.Exp(-6f * Time.deltaTime));
 
             var target = _player.position + _cameraBack * cameraDistance + Vector3.up * cameraHeight;
+            // Arriving from the campus, 3 km away: cut to the arena instead of flying there.
+            if ((_camera.transform.position - target).sqrMagnitude > 400f * 400f) _camera.transform.position = target;
             _camera.transform.position = Vector3.Lerp(_camera.transform.position, target, 1f - Mathf.Exp(-10f * Time.deltaTime));
             var lookAt = Vector3.Lerp(_player.position, _guardian.position, 0.5f) + Vector3.up;
             _camera.transform.rotation = Quaternion.LookRotation(lookAt - _camera.transform.position);
@@ -1084,6 +1164,7 @@ namespace TheArtifacts.PC.Combat
 
             if (_inMenu)
             {
+                if (_hub != null && !_frontEnd.SigningIn) _hub.DrawGui(_camera, _guiScale, w, h, _label, _center, GameSession.Profile);
                 _frontEnd.Draw(w, h, _label);
                 return;
             }
@@ -1233,9 +1314,9 @@ namespace TheArtifacts.PC.Combat
                 GUI.Label(new Rect(0f, h * 0.35f + 90f, w, 40f),
                     (_reward != null ? $"Reward: {_reward}\n" : "") +
                     (accountLoop && !Progress.IsUnlocked(Profile, guardianId)
-                        ? $"{_sim.Time:0.0}s    The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again.    Enter quest list"
+                        ? $"{_sim.Time:0.0}s    The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again.    {(_hub != null ? "Enter back to campus" : "Enter quest list")}"
                         : $"{_sim.Time:0.0}s    R retry    " +
-                          (accountLoop ? "Enter quest list" : $"B switch build (now {build})") + $"    M Guardian mode (now {guardianMode})") +
+                          (accountLoop ? (_hub != null ? "Enter back to campus" : "Enter quest list") : $"B switch build (now {build})") + $"    M Guardian mode (now {guardianMode})") +
                     (accountLoop && GameSession.SaveError != null ? $"\nNot saved: {GameSession.SaveError}" : ""), _center);
             }
         }

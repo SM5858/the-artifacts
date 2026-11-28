@@ -246,6 +246,37 @@ namespace TheArtifacts.PC.Combat
             Cape(velocity, dt);
         }
 
+        /// <summary>
+        /// Off the battlefield (the campus hub): runs at the given ground velocity (x east, y north, metres a second) and
+        /// faces where she goes, with no fight to read.
+        /// </summary>
+        public void Walk(Vector2 groundVelocity, float dt)
+        {
+            if (dt <= 0f) return;
+            _dt = dt;
+            _time += dt;
+            var velocity = new Vec2(groundVelocity.x, groundVelocity.y);
+            _velocity = velocity;
+            _lastPosition = null;  // the next fight measures its own velocity from scratch
+            var speed = velocity.Length;
+            _ultimate = _knockedDown = false;
+            _knock = _flinch = _fall = 0f;
+            _leap = -1f;
+            _moving = Damp(_moving, speed > 0.5f ? 1f : 0f, 8f, dt);
+            _runPhase += dt * Mathf.Min(speed, 12f) * Stride;
+            _guard = Damp(_guard, 0f, 14f, dt);
+            if (_action != Action.None && (_actionTime += dt) >= _actionLength)
+            {
+                _action = Action.None;
+                _fromWeight = 0f;
+            }
+            if (speed > 0.5f)
+                _frame.rotation = Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(velocity.X, 0f, velocity.Y)),
+                    1f - Mathf.Exp(-14f * dt));
+            Pose();
+            Cape(velocity, dt);
+        }
+
         void Cape(Vec2 velocity, float dt)
         {
             if (_cape.Count == 0 && _sleeves.Count == 0) return;

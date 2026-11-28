@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using TheArtifacts.Core.Account;
+using TheArtifacts.Core.Combat;
+using TheArtifacts.PC.Combat;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace TheArtifacts.PC.Game
+{
+    /// <summary>
+    /// The campus hub [DECIDED 2026-11-28 by the student, for the core-loop recording]: a small walkable Columbia
+    /// Morningside campus built at run time from the university's campus map (StreamingAssets/campus_map.png, cropped
+    /// to the main campus between 120th and 114th Streets). The map lies on the ground; each building is a box standing
+    /// on its footprint with the map on its roof, so the building names stay readable from above. Each Guardian stands as
+    /// a statue at its landmark, with a ring and a beam of light showing whether its dungeon is locked, open, or resting.
+    /// The quest list stays as the fallback (Tab).
+    /// </summary>
+    public sealed class CampusHub
+    {
+        /// <summary>World metres per map unit (the map PDF's points). About a quarter of real size, so a walk is short.</summary>
+        const float MetresPerUnit = 0.25f;
+        /// <summary>The map crop: map units of the image's left, top, right, bottom edges.</summary>
+        const float CropLeft = 300f, CropTop = 200f, CropRight = 720f, CropBottom = 860f;
+        /// <summary>College Walk by the sundial: the hub's centre and where a session starts.</summary>
+        static readonly Vector2 Spawn = new Vector2(512f, 640f);
+        /// <summary>Far from the arena at the origin, so neither shows in the other's camera.</summary>
+        public static readonly Vector3 Origin = new Vector3(3000f, 0f, 0f);
+        const float WalkSpeed = 8f, Reach = 5.5f, BodyRadius = 0.6f;
+
+        /// <summary>Footprints in map units (left, top, right, bottom) and heights in metres, traced from the map.</summary>
+        static readonly (string name, float x0, float y0, float x1, float y1, float height)[] Buildings =
+        {
+            ("Low Library", 478, 472, 548, 545, 6), ("Butler Library", 465, 750, 559, 808, 6),
+            ("Uris", 472, 372, 550, 435, 4), ("University Hall", 478, 330, 550, 372, 3),
+            ("Pupin", 397, 282, 472, 305, 6), ("Schapiro", 482, 282, 545, 322, 6), ("Mudd", 555, 280, 642, 310, 6),
+            ("Fairchild", 565, 315, 592, 372, 4), ("Northwest Corner", 378, 282, 395, 330, 6), ("Chandler", 382, 330, 400, 392, 4),
+            ("Havemeyer", 380, 395, 465, 425, 4), ("Schermerhorn", 575, 395, 645, 425, 4), ("Mathematics", 378, 435, 400, 495, 4),
+            ("Earl", 397, 490, 440, 520, 4), ("Lewisohn", 378, 525, 400, 585, 4), ("Dodge", 378, 588, 455, 612, 4),
+            ("Avery", 568, 440, 597, 480, 4), ("Fayerweather", 622, 435, 642, 490, 4), ("St. Paul's", 580, 493, 630, 519, 5),
+            ("Buell", 565, 530, 590, 555, 3), ("Philosophy", 621, 528, 642, 597, 4), ("Kent", 573, 590, 645, 612, 4),
+            ("Pulitzer", 380, 647, 455, 666, 4), ("Furnald", 380, 674, 401, 738, 4), ("Lerner Hall", 378, 738, 455, 791, 4),
+            ("Carman", 378, 791, 455, 808, 6), ("Hamilton", 573, 646, 645, 666, 4), ("Hartley", 621, 672, 642, 736, 4),
+            ("Wallach", 621, 736, 642, 775, 4), ("John Jay", 572, 775, 640, 808, 6),
+        };
+
+        /// <summary>Where each Guardian's statue stands, in map units (GDD 6.7 landmarks).</summary>
+        static readonly (string guardianId, float x, float y)[] Landmarks =
+        {
+            ("alma_mater", 513f, 566f),    // the Alma Mater statue on the steps of Low Library
+            ("columbia_lion", 400f, 628f), // placeholder: College Walk at the Broadway gate (move to the lion's real spot)
+            ("book_keeper", 465f, 722f),   // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
+        };
+
+        sealed class Landmark
+        {
+            public string GuardianId;
+            public Vector3 Position;
+            public Material Ring, Beam;
+            public Transform BeamTransform;
+        }
+
+        readonly Transform _root, _player;
+        readonly PlayerMotion _motion;
+        readonly List<Rect> _blocked = new List<Rect>();
+        readonly List<Landmark> _landmarks = new List<Landmark>();
+        Vector3 _cameraVelocity;
+        bool _cameraPlaced;
+
+        /// <summary>The Guardian whose landmark the player stands at, or null.</summary>
+        public string Nearby { get; private set; }
+
+        /// <param name="statue">Builds a Guardian's model as a statue (no colliders), or returns null for none.</param>
+        public CampusHub(Transform parent, Transform player, PlayerMotion motion, Func<string, GameObject> statue)
+        {
+            _player = player;
+            _motion = motion;
+            _root = new GameObject("Campus Hub").transform;
+            _root.SetParent(parent, false);
+            _root.position = Origin;
+
+            var lit = Shader.Find("Universal Render Pipeline/Lit");
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? lit;
+            var map = new Material(unlit);
+            var texture = LoadMap();
+            if (texture != null) map.SetTexture("_BaseMap", texture);
+            else map.SetColor("_BaseColor", new Color(0.55f, 0.7f, 0.55f));
+            var stone = new Material(lit);
+            stone.SetColor("_BaseColor", new Color(0.86f, 0.82f, 0.74f));
+            stone.SetFloat("_Smoothness", 0.1f);
+
+            // The streets around the crop, then the map itself.
+            var street = new Material(lit);
+            street.SetColor("_BaseColor", new Color(0.78f, 0.78f, 0.76f));
+            Box("Streets", new Vector3(0f, -0.06f, 0f), new Vector3(400f, 0.1f, 400f), street);
+            var ground = new GameObject("Campus Map");
+            ground.transform.SetParent(_root, false);
+            ground.AddComponent<MeshFilter>().sharedMesh = MapQuad(CropLeft, CropTop, CropRight, CropBottom, 0f);
+            ground.AddComponent<MeshRenderer>().sharedMaterial = map;
+
+            foreach (var b in Buildings)
+            {
+                var go = new GameObject(b.name);
+                go.transform.SetParent(_root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
+                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, map };
+                _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
+            }
+            // Low Library's dome.
+            var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            UnityEngine.Object.Destroy(dome.GetComponent<Collider>());
+            dome.name = "Low Library Dome";
+            dome.transform.SetParent(_root, false);
+            dome.transform.localPosition = Local(513f, 508.5f) + Vector3.up * 6f;
+            dome.transform.localScale = new Vector3(9f, 6f, 9f);
+            dome.GetComponent<Renderer>().sharedMaterial = stone;
+
+            foreach (var (id, x, y) in Landmarks)
+            {
+                var at = Local(x, y);
+                var mark = new Landmark { GuardianId = id, Position = _root.TransformPoint(at) };
+                mark.Ring = new Material(unlit);
+                mark.Beam = new Material(unlit);
+                var ring = Cylinder("Ring " + id, at + Vector3.up * 0.03f, new Vector3(6f, 0.02f, 6f), mark.Ring);
+                mark.BeamTransform = Cylinder("Beam " + id, at + Vector3.up * 15f, new Vector3(0.35f, 15f, 0.35f), mark.Beam);
+                Box("Pedestal " + id, at + Vector3.up * 0.4f, new Vector3(2.2f, 0.8f, 2.2f), stone);
+                _blocked.Add(new Rect(x - 1.1f / MetresPerUnit, y - 1.1f / MetresPerUnit, 2.2f / MetresPerUnit, 2.2f / MetresPerUnit));
+                var model = statue?.Invoke(id);
+                if (model != null)
+                {
+                    model.transform.SetParent(_root, false);
+                    model.transform.localPosition = at + Vector3.up * 0.8f;
+                    model.transform.localRotation = Quaternion.identity;  // models face -Z: toward the camera (south)
+                    FitHeight(model, 3.6f);
+                }
+                _landmarks.Add(mark);
+            }
+            Enter(null);
+        }
+
+        /// <summary>Puts the player back on campus: by the landmark she came from, or on College Walk.</summary>
+        public void Enter(string fromGuardian)
+        {
+            var spot = Spawn;
+            foreach (var (id, x, y) in Landmarks)
+                if (id == fromGuardian)
+                {
+                    var away = (Spawn - new Vector2(x, y)).normalized;
+                    spot = new Vector2(x, y) + away * (Reach * 0.7f / MetresPerUnit);
+                }
+            _player.position = _root.TransformPoint(Local(spot.x, spot.y)) + Vector3.up;
+            _player.rotation = Quaternion.LookRotation(Vector3.forward);
+            _motion?.Reset();
+            _cameraPlaced = false;
+        }
+
+        /// <summary>Walks the player with the arrow keys (up is north, away from the camera) and finds the landmark she is at.</summary>
+        public void Update(Keyboard kb, float dt)
+        {
+            var input = Vector2.zero;
+            if (kb != null)
+            {
+                input.x = (kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.leftArrowKey.isPressed ? 1f : 0f);
+                input.y = (kb.upArrowKey.isPressed ? 1f : 0f) - (kb.downArrowKey.isPressed ? 1f : 0f);
+            }
+            if (input.sqrMagnitude > 1f) input.Normalize();
+            var velocity = new Vector3(input.x, 0f, input.y) * WalkSpeed;
+
+            // Move in map units, then push out of buildings and keep to the campus.
+            var p = ToMap(_player.position) + new Vector2(velocity.x, -velocity.z) * (dt / MetresPerUnit);
+            var r = BodyRadius / MetresPerUnit;
+            foreach (var block in _blocked) p = PushOut(p, block, r);
+            p.x = Mathf.Clamp(p.x, 370f, 655f);
+            p.y = Mathf.Clamp(p.y, 276f, 814f);
+            var before = _player.position;
+            _player.position = _root.TransformPoint(Local(p.x, p.y)) + Vector3.up;
+            var moved = (_player.position - before) / Mathf.Max(dt, 1e-4f);
+
+            if (_motion != null) _motion.Walk(new Vector2(moved.x, moved.z), dt);
+            else if (moved.sqrMagnitude > 0.25f)
+                _player.rotation = Quaternion.Slerp(_player.rotation, Quaternion.LookRotation(new Vector3(moved.x, 0f, moved.z)), 1f - Mathf.Exp(-14f * dt));
+
+            Nearby = null;
+            var best = Reach;
+            foreach (var mark in _landmarks)
+            {
+                var d = Vector3.Distance(Flat(mark.Position), Flat(_player.position));
+                if (d < best)
+                {
+                    best = d;
+                    Nearby = mark.GuardianId;
+                }
+            }
+        }
+
+        /// <summary>Colours each landmark by its dungeon's state and follows the player with a high, north-facing camera.</summary>
+        public void LateUpdate(Camera camera, PlayerProfile profile, float dt)
+        {
+            var pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 3f);
+            foreach (var mark in _landmarks)
+            {
+                var state = profile != null ? Progress.State(profile, mark.GuardianId, DateTime.UtcNow) : DungeonState.Locked;
+                var color = StateColor(state);
+                mark.Ring.SetColor("_BaseColor", color * (mark.GuardianId == Nearby ? 1.2f : pulse));
+                mark.Beam.SetColor("_BaseColor", color);
+                var width = state == DungeonState.Open ? 0.5f + 0.1f * Mathf.Sin(Time.time * 4f) : 0.25f;
+                mark.BeamTransform.localScale = new Vector3(width, 15f, width);
+            }
+
+            var target = _player.position + new Vector3(0f, 19f, -13f);
+            if (!_cameraPlaced)
+            {
+                camera.transform.position = target;
+                _cameraPlaced = true;
+            }
+            camera.transform.position = Vector3.SmoothDamp(camera.transform.position, target, ref _cameraVelocity, 0.15f, Mathf.Infinity, dt);
+            camera.transform.rotation = Quaternion.LookRotation(_player.position + Vector3.forward * 2f - camera.transform.position);
+        }
+
+        /// <summary>Names over the landmarks and the hub's own HUD, in GUI coordinates at the given scale.</summary>
+        public void DrawGui(Camera camera, float scale, float w, float h, GUIStyle label, GUIStyle center, PlayerProfile profile)
+        {
+            foreach (var mark in _landmarks)
+            {
+                var g = PrototypeContent.GuardianById(mark.GuardianId);
+                var screen = camera.WorldToScreenPoint(mark.Position + Vector3.up * 6f);
+                if (screen.z <= 0f) continue;
+                var at = new Vector2(screen.x / scale, (Screen.height - screen.y) / scale);
+                var state = profile != null ? Progress.State(profile, mark.GuardianId, DateTime.UtcNow) : DungeonState.Locked;
+                var box = new Rect(at.x - 130f, at.y - 44f, 260f, 44f);
+                Fill(box, new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(new Rect(box.x, box.y + 2f, box.width, 22f), $"{g.Landmark}", center);
+                GUI.Label(new Rect(box.x, box.y + 21f, box.width, 20f), $"{g.Name}: {StateText(state)}", center);
+            }
+
+            if (profile != null)
+            {
+                var build = Progress.Build(profile);
+                var top = new Rect(16f, 16f, 470f, 54f);
+                Fill(top, new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(new Rect(28f, 18f, 450f, 24f), "Columbia University, Morningside campus", label);
+                GUI.Label(new Rect(28f, 42f, 450f, 24f),
+                    $"{GameSession.Account?.Username}   gear score {build.GearScore}   {profile.Artifacts.Count} artifacts", label);
+            }
+
+            var help = new Rect(w * 0.5f - 300f, h - 34f, 600f, 26f);
+            Fill(help, new Color(0f, 0f, 0f, 0.55f));
+            GUI.Label(help, "Arrow keys: walk     I: equipment     Tab: quest list", center);
+            GUI.Label(new Rect(w - 420f, h - 24f, 410f, 20f), "Map: Columbia University Morningside campus map (2015)", label);
+
+            if (Nearby == null || profile == null) return;
+            var guardian = PrototypeContent.GuardianById(Nearby);
+            var now = Progress.State(profile, Nearby, DateTime.UtcNow);
+            var prompt = now switch
+            {
+                DungeonState.Open => $"Enter: challenge {guardian.Name}",
+                DungeonState.Resting => RestingText(profile, Nearby),
+                DungeonState.Revisit => $"E: visit the {guardian.Landmark} again (simulated check-in)",
+                _ => $"E: visit the {guardian.Landmark} (simulated check-in) to open its dungeon",
+            };
+            var panel = new Rect(w * 0.5f - 300f, h - 120f, 600f, 52f);
+            Fill(panel, now == DungeonState.Open ? new Color(0.45f, 0.3f, 0.02f, 0.85f) : new Color(0.1f, 0.12f, 0.2f, 0.85f));
+            GUI.Label(panel, prompt, center);
+        }
+
+        static string RestingText(PlayerProfile profile, string guardianId)
+        {
+            var wait = Progress.ReopensAt(profile, guardianId).Value - DateTime.UtcNow;
+            return $"Beaten. The Guardian rests: back in {wait.Days} d {wait.Hours} h";
+        }
+
+        static string StateText(DungeonState state) => state switch
+        {
+            DungeonState.Open => "dungeon open",
+            DungeonState.Resting => "resting",
+            DungeonState.Revisit => "returned: visit again",
+            _ => "locked: visit to open",
+        };
+
+        static Color StateColor(DungeonState state) => state switch
+        {
+            DungeonState.Open => new Color(1f, 0.75f, 0.2f),
+            DungeonState.Resting => new Color(0.35f, 0.35f, 0.4f),
+            _ => new Color(0.35f, 0.6f, 1f),
+        };
+
+        // ---------------- Building the campus ----------------
+
+        static Texture2D LoadMap()
+        {
+            var path = Path.Combine(Application.streamingAssetsPath, "campus_map.png");
+            try
+            {
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                if (!texture.LoadImage(File.ReadAllBytes(path))) return null;
+                texture.wrapMode = TextureWrapMode.Clamp;
+                texture.anisoLevel = 8;
+                return texture;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"campus_map_missing path={path}: {e.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Hub-local position of a map point (x east, z north).</summary>
+        static Vector3 Local(float x, float y) => new Vector3((x - Spawn.x) * MetresPerUnit, 0f, (Spawn.y - y) * MetresPerUnit);
+
+        Vector2 ToMap(Vector3 world)
+        {
+            var local = _root.InverseTransformPoint(world);
+            return new Vector2(Spawn.x + local.x / MetresPerUnit, Spawn.y - local.z / MetresPerUnit);
+        }
+
+        static Vector2 Uv(float x, float y) =>
+            new Vector2((x - CropLeft) / (CropRight - CropLeft), 1f - (y - CropTop) / (CropBottom - CropTop));
+
+        static Mesh MapQuad(float x0, float y0, float x1, float y1, float height)
+        {
+            var mesh = new Mesh { name = "Map" };
+            mesh.vertices = new[]
+            {
+                Local(x0, y1) + Vector3.up * height, Local(x0, y0) + Vector3.up * height,
+                Local(x1, y0) + Vector3.up * height, Local(x1, y1) + Vector3.up * height,
+            };
+            mesh.uv = new[] { Uv(x0, y1), Uv(x0, y0), Uv(x1, y0), Uv(x1, y1) };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>A box on a footprint: stone walls (submesh 0) and the map on its roof (submesh 1), so its name shows from above.</summary>
+        static Mesh BuildingMesh(float x0, float y0, float x1, float y1, float height)
+        {
+            var up = Vector3.up * height;
+            Vector3 sw = Local(x0, y1), nw = Local(x0, y0), ne = Local(x1, y0), se = Local(x1, y1);
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var walls = new List<int>();
+            void Wall(Vector3 a, Vector3 b)
+            {
+                var i = vertices.Count;
+                vertices.AddRange(new[] { a, a + up, b + up, b });
+                uvs.AddRange(new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right });
+                walls.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+            }
+            Wall(sw, se); Wall(se, ne); Wall(ne, nw); Wall(nw, sw);
+            var r = vertices.Count;
+            vertices.AddRange(new[] { sw + up, nw + up, ne + up, se + up });
+            uvs.AddRange(new[] { Uv(x0, y1), Uv(x0, y0), Uv(x1, y0), Uv(x1, y1) });
+            var mesh = new Mesh { name = "Building" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(walls, 0);
+            mesh.SetTriangles(new[] { r, r + 1, r + 2, r, r + 2, r + 3 }, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        Transform Box(string name, Vector3 local, Vector3 size, Material material) =>
+            Primitive(PrimitiveType.Cube, name, local, size, material);
+
+        Transform Cylinder(string name, Vector3 local, Vector3 size, Material material) =>
+            Primitive(PrimitiveType.Cylinder, name, local, size, material);
+
+        Transform Primitive(PrimitiveType type, string name, Vector3 local, Vector3 size, Material material)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            UnityEngine.Object.Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(_root, false);
+            go.transform.localPosition = local;
+            go.transform.localScale = size;
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go.transform;
+        }
+
+        static void FitHeight(GameObject model, float height)
+        {
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length == 0) return;
+            var bounds = renderers[0].bounds;
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            if (bounds.size.y > 1e-3f) model.transform.localScale *= height / bounds.size.y;
+        }
+
+        static Vector2 PushOut(Vector2 p, Rect block, float radius)
+        {
+            var grown = Rect.MinMaxRect(block.xMin - radius, block.yMin - radius, block.xMax + radius, block.yMax + radius);
+            if (!grown.Contains(p)) return p;
+            float left = p.x - grown.xMin, right = grown.xMax - p.x, top = p.y - grown.yMin, bottom = grown.yMax - p.y;
+            var least = Mathf.Min(Mathf.Min(left, right), Mathf.Min(top, bottom));
+            if (least == left) p.x = grown.xMin;
+            else if (least == right) p.x = grown.xMax;
+            else if (least == top) p.y = grown.yMin;
+            else p.y = grown.yMax;
+            return p;
+        }
+
+        static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        static void Fill(Rect r, Color color)
+        {
+            var old = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+    }
+}
