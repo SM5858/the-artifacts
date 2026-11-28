@@ -78,8 +78,17 @@ namespace TheArtifacts.Core.Combat
             int _next;
             public override float Interval => 12f;
 
+            int _nextControl, _nextFollow;
+
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
+                // With crowd control in the set, each combo leads with it (a slow or a root) and follows with a damaging
+                // skill, so the second hit is hard to escape without Evade [DECIDED 2026-11-28].
+                var control = ctx.SkillIds.Where(id => PrototypeContent.Skill(id)?.IsCrowdControl == true).ToArray();
+                var follow = ctx.SkillIds.Where(id => PrototypeContent.Skill(id) is { } s && !s.IsCrowdControl && s.BaseDamage > 0f).ToArray();
+                if (control.Length > 0 && follow.Length > 0)
+                    return new[] { control[_nextControl++ % control.Length], follow[_nextFollow++ % follow.Length] };
+
                 var first = ctx.SkillIds[_next % ctx.SkillIds.Count];
                 var second = ctx.SkillIds[(_next + 1) % ctx.SkillIds.Count];
                 _next += 2;
@@ -96,8 +105,8 @@ namespace TheArtifacts.Core.Combat
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
                 var wanted = ctx.DistanceToPlayer > FarDistance
-                    ? new[] { "charge", "embers" }
-                    : new[] { "slam", "rings" };
+                    ? new[] { "charge", "embers", "bind" }
+                    : new[] { "slam", "rings", "frost" };
                 var available = wanted.Where(ctx.SkillIds.Contains).ToArray();
                 if (available.Length > 0)
                     return new[] { available[ctx.Rng.Next(available.Length)] };

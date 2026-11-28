@@ -54,11 +54,11 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 |---|---|---|---|---|
 | A | Auto-attack (toggle) **[DECIDED 2026-11-20]** | 2.0 s swing | 1.0 × Strength while in range. Off at the start of a fight; A turns it on or off. Moving does not stop it (Section 2). Dashes in from up to 8 m while standing (Section 2) | commit |
 | Q | Double Strike **[DECIDED 2026-11-25; replaced Heavy Strike]** | 6 s | Two quick cuts, 1.25 × Strength each (2.5 × in all, as Heavy Strike), the second 0.25 s after the first; each can crit and staggers. She holds her ground between them. Dashes in from up to 8 m (Section 2) | commit |
-| W | Guard | 12 s | 60% less damage taken for 2 s | defend |
+| W | Evade **[DECIDED 2026-11-28; replaced Guard]** | 7 s | A 7 m dash over 0.22 s in the move direction (away from the Guardian when standing); untouchable while it lasts; breaks a slow or root; off the GCD. The student found Guard was almost never used. Guard stays in the engine (traits refer to it) without a key. | escape |
 | E | Lunge **[leap DECIDED 2026-11-25; longer and higher 2026-11-28]** | 10 s | A leap up to 12 m toward the Guardian over 0.6 s (no longer an instant jump), cutting down as she lands: 1.0 × Strength if the Guardian is in melee range on landing. Movement is ignored in the air | switch tactics (re-engage after evading) |
 | R | Overpower (ultimate) **[PROPOSED 2026-11-19]** | 45 s | 8.0 × Strength, melee; dashes in from up to 8 m. She gathers herself (an aura) for 0.3 s, rooted, before the blow lands **[DECIDED 2026-11-25]**. Best saved for an opening, where it is likely to crit | commit (rewards reading tells) |
-| T | Lightning Bolt **[DECIDED 2026-11-19]** | 8 s | Magic: 100 + 1.5 × Intelligence (useful at any Intelligence), range 15 m, costs 30 MP. Strong against most Guardians, nearly useless against Alma Mater (high Res) | commit at range |
-| F | Fire Bolt **[DECIDED 2026-11-19; numbers PROPOSED]** | 6 s | Magic: 60 + 1.0 × Intelligence, range 25 m (reaches the bookshelves from most of the arena), costs 20 MP. Weaker than Lightning Bolt; its value is fire, which sets lore targets alight (4.5) | commit at range, or aim at a lore target |
+| T | Lightning Bolt **[reworked 2026-11-28]** | 6 s | Magic: 100 + 1.25 × Intelligence to everything in a 4.5 m circle at the aimed point (up to 15 m away), instantly; costs 20 MP. Easy to land, weaker than Fire Bolt. Sets off lightning lore targets in the circle. | wide, reliable |
+| F | Fire Bolt **[reworked 2026-11-28]** | 8 s | Magic: 180 + 2.5 × Intelligence. A fireball flies straight along the aimed line at 26 m/s up to 25 m and hits the first thing in its path, so a bad aim misses; costs 30 MP. Aimed at a bookshelf it flies to the shelf (GDD 6.7). | strong, skill shot |
 | Right-click (or Ctrl+click on a trackpad) | Move | — | Run to the clicked point (hold to steer); walk out of telegraphed areas | evade |
 
 **Artifact skill bar [DECIDED 2026-11-20]** (replaces the per-slot keys of 2026-11-17). A skill granted by an equipped artifact (GDD Section 6.6) sits in one of **six bar slots on keys 1, 2, 3, 4, C, V**. The player chooses which artifact skill goes in which slot (in the sandbox: click two slots to swap them); by default the skills fill the bar in equip order. With more than six artifact skills equipped, only the six on the bar can be used, so choosing them is part of the build. An empty slot does nothing. Equipment skills cost no MP and neither need nor trigger the GCD **[DECIDED 2026-11-19]**, so a defensive one can be used in reaction to a tell.
@@ -99,6 +99,10 @@ The Guardian auto-attacks the player for 20 base damage every 2.5 s when in rang
 
 **Player damage ×1.5 [DECIDED 2026-11-28, balance to revisit after playtests]:** every player damage source except Overpower (the burst-cap reference, GDD 6.6) is 1.5× its earlier value: auto 1.5 × Strength, Double Strike 1.9 × Strength per hit, Lunge 1.5 ×, Lightning Bolt 150 + 2.25 × Intelligence, Fire Bolt 90 + 1.5 × Intelligence. The student found the Guardians took too long to bring down in their own play. Bot results in 4.7 predate this.
 
+**Aiming spells (PC, 2026-11-28):** hold F or T to see the fireball's line or the lightning's circle under the mouse; release to cast there.
+
+**Guardian crowd control [DECIDED 2026-11-28]:** two skills put a status on the player when they hit. **Frost Wave** (`frost`): 120° cone, 9 m past the body, tell 1.1 s (min 0.7), 60 magic, slows movement 50% for 3 s, recovery 0.6 s. **Binding Glyph** (`bind`): 2.5 m circle on the player, tell 1.0 s (min 0.8), 40 magic, roots (no movement, Lunge, or dash-in) for 1.6 s, recovery 0.5 s. A longer status replaces a shorter; Evade breaks both. They telegraph in blue to violet. The **Combo** strategy leads each pair with a crowd-control skill when the set has one, then a damaging skill; Reactive adds Binding Glyph to its far picks and Frost Wave to its near picks. The agent sees each skill's `crowd_control` effect (prompt 0.2.0).
+
 **Melee reach (presentation, 2026-11-28):** melee strikes carry the player's body up to the Guardian's chest and in to its body as the blow lands, then back to where she stands; the sim position and ranges are unchanged.
 
 ### 4.2 Skill pool (Q11)
@@ -114,7 +118,7 @@ Tell is the T3 value; tiers scale it (4.1). Minimum tell = worst-case escape fro
 | `charge` | Charge | Line toward the player, 15 m × 3 m | 1.4 s | 0.7 s | 220 | physical | 2.0 s | Sidestep |
 | `rings` | Shock Rings | Ring 4–12 m from the Guardian (safe up close) | 1.8 s | 1.0 s | 180 | magic | 1.2 s | Move **in** to the Guardian |
 | `embers` | Embers | Three 3 m circles placed on the player, 0.6 s apart | 1.0 s each | 0.9 s | 120 each | magic | 0.8 s | Keep moving |
-| `fury` | Fury | Self-buff: auto-attacks +50% for 8 s | 1.0 s | 0.5 s | — | — | 0 s | Use Guard; back off |
+| `fury` | Fury | Self-buff: auto-attacks +50% for 8 s | 1.0 s | 0.5 s | — | — | 0 s | Back off |
 
 Guardian auto-attacks are physical.
 

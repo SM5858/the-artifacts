@@ -53,7 +53,7 @@ namespace GuardianModule
                     ["precision"] = (int)Math.Round(build[StatKind.Precision]),
                     ["speed"] = (int)Math.Round(build[StatKind.Speed]),
                 },
-                new[] { "double_strike", "guard", "lunge", "overpower", "lightning_bolt", "fire_bolt" },
+                new[] { "double_strike", "evade", "lunge", "overpower", "lightning_bolt", "fire_bolt" },
                 build.Artifacts.Select(a => a.Id),
                 eased);
 
@@ -80,7 +80,7 @@ namespace GuardianModule
                 allowed = new
                 {
                     stat_tiers = tiers.Select(t => new { id = t.Id, max_hp = t.MaxHp, tell_multiplier = t.TellMultiplier, def = t.Def, res = t.Res }),
-                    skills = skills.Select(s => new { id = s.Id, name = s.Name, tell_seconds = s.Tell, base_damage = s.BaseDamage, damage_type = s.DamageType.ToString().ToLowerInvariant(), recovery_seconds = s.Recovery, avoid = HowToAvoid(s) }),
+                    skills = skills.Select(s => new { id = s.Id, name = s.Name, tell_seconds = s.Tell, base_damage = s.BaseDamage, damage_type = s.DamageType.ToString().ToLowerInvariant(), recovery_seconds = s.Recovery, avoid = HowToAvoid(s), crowd_control = CrowdControl(s) }),
                     strategies = strategies.Select(id => new { id, behavior = StrategyBehavior(id) }),
                     min_skills = space.MinSkills,
                     max_skills = space.MaxSkills,
@@ -106,8 +106,18 @@ namespace GuardianModule
             "charge" => "sidestep the line",
             "rings" => "move in close to the Guardian",
             "embers" => "keep moving",
-            "fury" => "guard and back off while the Guardian's attacks are stronger",
+            "fury" => "back off while the Guardian's attacks are stronger",
+            "frost" => "step out of the wide cone; Evade breaks the slow",
+            "bind" => "keep moving off the glyph; Evade breaks the root",
             _ => "",
+        };
+
+        /// <summary>What a skill does to the player beyond damage, or null.</summary>
+        static string CrowdControl(GuardianSkillDef s) => s.PlayerStatus switch
+        {
+            PlayerStatus.Slow => $"slows the player by {s.SlowFraction:P0} for {s.StatusDuration:0.#} s; sets up the next skill",
+            PlayerStatus.Root => $"roots the player in place for {s.StatusDuration:0.#} s; sets up the next skill",
+            _ => null,
         };
 
         static string StrategyBehavior(string id) => id switch

@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, Overpower, LightningBolt, FireBolt }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, Overpower, LightningBolt, FireBolt, Evade }
 
     /// <summary>
     /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
@@ -25,18 +25,21 @@ namespace TheArtifacts.Core.Combat
         public readonly string Target;
         /// <summary>Turns auto-attack on or off (key A).</summary>
         public readonly bool ToggleAutoAttack;
+        /// <summary>Where a spell is aimed on the floor (the mouse); null aims at the lore target, else the Guardian.</summary>
+        public readonly Vec2? Aim;
 
         public PlayerInput(Vec2 move, Ability ability = Ability.None, SkillBarSlot artifactSkill = SkillBarSlot.None,
-            string target = null, bool toggleAutoAttack = false)
+            string target = null, bool toggleAutoAttack = false, Vec2? aim = null)
         {
             Move = move;
             Ability = ability;
             ArtifactSkill = artifactSkill;
             Target = target;
             ToggleAutoAttack = toggleAutoAttack;
+            Aim = aim;
         }
 
-        public PlayerInput WithToggleAutoAttack() => new PlayerInput(Move, Ability, ArtifactSkill, Target, true);
+        public PlayerInput WithToggleAutoAttack() => new PlayerInput(Move, Ability, ArtifactSkill, Target, true, Aim);
 
         public static readonly PlayerInput None = new PlayerInput(Vec2.Zero);
     }
@@ -83,6 +86,12 @@ namespace TheArtifacts.Core.Combat
         LoreTriggered,
         /// <summary>A spell of another element hit a lore target and did nothing; Id is "target:ability".</summary>
         LoreNoEffect,
+        /// <summary>A Guardian skill put crowd control on the player; Id is the status (Slow, Root), Amount its duration.</summary>
+        PlayerStatusApplied,
+        /// <summary>A Guardian hit passed through the player during Evade; Id is its source.</summary>
+        Evaded,
+        /// <summary>A spell hit nothing (a fireball flew past, a lightning strike landed on empty floor); Id is the spell.</summary>
+        SpellMissed,
         /// <summary>A player attack struck an exposed weak point; Id is the weak point, Amount the damage dealt.</summary>
         WeakPointHit,
         /// <summary>The player dashes in for a melee attack; Id is the ability ("auto" for an auto-attack swing).</summary>
@@ -108,6 +117,18 @@ namespace TheArtifacts.Core.Combat
         }
 
         public override string ToString() => $"{Time,7:0.00}s {Type} {Id} {Amount:0.#}";
+    }
+
+    /// <summary>A Fire Bolt in flight (Combat Spec 3.2): it moves in a straight line and hits the first thing in its path.</summary>
+    public sealed class SpellProjectile
+    {
+        public int Id { get; internal set; }
+        public Vec2 Position { get; internal set; }
+        public Vec2 Direction { get; internal set; }
+        internal float Travelled;
+        internal WeakPoint Aim;
+        /// <summary>A lore target it was aimed at: it flies to that target and passes the Guardian.</summary>
+        internal LoreTarget LoreAim;
     }
 
     /// <summary>A telegraphed area waiting to hit. The area is fixed when it is placed.</summary>
@@ -146,6 +167,16 @@ namespace TheArtifacts.Core.Combat
         public float PlayerMaxMp => Build.MaxMp;
         public float GcdRemaining { get; private set; }
         public float GuardRemaining { get; private set; }
+        /// <summary>Crowd control on the player (Guardian Frost Wave, Binding Glyph): seconds left of each.</summary>
+        public float SlowRemaining { get; private set; }
+        public float RootRemaining { get; private set; }
+        public bool IsRooted => RootRemaining > 0f;
+        public bool IsEvading => _evadeLeft > 0f;
+        /// <summary>Fire Bolts in flight.</summary>
+        public IReadOnlyList<SpellProjectile> Projectiles => _projectiles;
+        /// <summary>The last Lightning Bolt strike's centre and time (the PC client draws it).</summary>
+        public Vec2 LastLightningPoint { get; private set; }
+        public float LastLightningTime { get; private set; } = float.NegativeInfinity;
         /// <summary>Auto-attack swings while this is on and the Guardian is in melee range. Off at the start.</summary>
         public bool AutoAttacking { get; private set; }
         /// <summary>Artifact ids in skill bar slots 1–6 (null for an empty slot).</summary>
@@ -179,8 +210,13 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.Overpower, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f },
         };
+        float _slowFraction, _evadeLeft;
+        Vec2 _evadeDir, _moveInput, _aimInput;
+        bool _hasAim;
+        int _nextProjectileId;
+        readonly List<SpellProjectile> _projectiles = new List<SpellProjectile>();
         float _playerAutoTimer;
         readonly Dictionary<string, float> _equipmentCooldowns = new Dictionary<string, float>();
         readonly string[] _skillBar;
@@ -284,9 +320,14 @@ namespace TheArtifacts.Core.Combat
             Time += dt;
             TickPlayerTimers(dt);
             _aimedWeakPoint = input.Target != null ? FindWeakPoint(input.Target) : null;
+            _moveInput = input.Move;
+            _hasAim = input.Aim.HasValue;
+            _aimInput = input.Aim ?? Vec2.Zero;
             if (_dash.HasValue) Dash(dt);
+            else if (IsEvading) EvadeStep(dt);
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
+            UpdateProjectiles(dt);
             if (CheckEnd()) return;
             if (input.ToggleAutoAttack)
             {
@@ -310,6 +351,8 @@ namespace TheArtifacts.Core.Combat
                 _cooldowns[key] = Math.Max(0f, _cooldowns[key] - dt);
             GcdRemaining = Math.Max(0f, GcdRemaining - dt);
             GuardRemaining = Math.Max(0f, GuardRemaining - dt);
+            SlowRemaining = Math.Max(0f, SlowRemaining - dt);
+            RootRemaining = Math.Max(0f, RootRemaining - dt);
             _playerAutoTimer = Math.Max(0f, _playerAutoTimer - dt);
             PlayerMp = Math.Min(Build.MaxMp, PlayerMp + PlayerRules.MpRegenPerSecond * dt);
             foreach (var key in _equipmentCooldowns.Keys.ToArray())
@@ -387,9 +430,42 @@ namespace TheArtifacts.Core.Combat
 
         void MovePlayer(Vec2 move, float dt)
         {
-            if (move.LengthSquared < 1e-8f) return;
+            if (move.LengthSquared < 1e-8f || IsRooted) return;
             var dir = move.LengthSquared > 1f ? move.Normalized() : move;
-            PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + dir * (Build.RunSpeed * dt)));
+            var slow = SlowRemaining > 0f ? 1f - _slowFraction : 1f;
+            PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + dir * (Build.RunSpeed * slow * dt)));
+        }
+
+        /// <summary>Evade: a straight dash, ignoring movement input, that slides around the Guardian's body.</summary>
+        void EvadeStep(float dt)
+        {
+            var step = Math.Min(dt, _evadeLeft);
+            _evadeLeft -= step;
+            PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + _evadeDir * (PlayerRules.EvadeDistance / PlayerRules.EvadeTime * step)));
+        }
+
+        void StartEvade()
+        {
+            var dir = _moveInput.LengthSquared > 1e-8f ? _moveInput : PlayerPosition - GuardianPosition;
+            _evadeDir = dir.LengthSquared > 1e-8f ? dir.Normalized() : -GuardianFacing;
+            _evadeLeft = PlayerRules.EvadeTime;
+            SlowRemaining = RootRemaining = 0f;  // it breaks free of crowd control
+            _cooldowns[Ability.Evade] = Cooldown(Ability.Evade, PlayerRules.EvadeCooldown);
+            Emit(CombatEventType.AbilityUsed, Ability.Evade.ToString(), 0f);
+            FireTraits(TraitTrigger.AbilityUsed, Ability.Evade, 0f, Phase == GuardianPhase.Recovery);
+        }
+
+        /// <summary>Puts a slow or a root from a Guardian skill on the player (a longer one replaces a shorter).</summary>
+        void ApplyPlayerStatus(GuardianSkillDef skill)
+        {
+            if (!skill.IsCrowdControl) return;
+            if (skill.PlayerStatus == PlayerStatus.Slow)
+            {
+                SlowRemaining = Math.Max(SlowRemaining, skill.StatusDuration);
+                _slowFraction = skill.SlowFraction;
+            }
+            else RootRemaining = Math.Max(RootRemaining, skill.StatusDuration);
+            Emit(CombatEventType.PlayerStatusApplied, skill.PlayerStatus.ToString(), skill.StatusDuration);
         }
 
         /// <summary>The player slides around the Guardian's body instead of walking into it.</summary>
@@ -415,8 +491,10 @@ namespace TheArtifacts.Core.Combat
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
             if (CooldownRemaining(ability) > 0f) return "cooldown";
+            if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
             if (GcdRemaining > 0f) return "gcd";
             if (IsDashMelee(ability) && DistanceToGuardian > PlayerRules.DashInRange) return "range";
+            if (IsRooted && (ability == Ability.Lunge || (IsDashMelee(ability) && !InMeleeRange))) return "rooted";
             if (IsSpell(ability))
             {
                 var (manaCost, range) = SpellCost(ability);
@@ -427,7 +505,8 @@ namespace TheArtifacts.Core.Combat
                     if (lore == null || IsLoreSpent(target)) return "target";
                     if (Vec2.Distance(PlayerPosition, lore.Position) > range) return "range";
                 }
-                else if (DistanceToGuardian > range) return "range";
+                // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
+                else if (ability == Ability.LightningBolt && DistanceToGuardian > range + PlayerRules.LightningBoltRadius) return "range";
             }
             return null;
         }
@@ -439,6 +518,12 @@ namespace TheArtifacts.Core.Combat
             if (reason != null)
             {
                 Emit(CombatEventType.AbilityRejected, $"{ability}:{reason}", 0f);
+                return;
+            }
+
+            if (ability == Ability.Evade)
+            {
+                StartEvade();
                 return;
             }
 
@@ -581,17 +666,13 @@ namespace TheArtifacts.Core.Combat
 
                 case Ability.LightningBolt:
                     PlayerMp -= PlayerRules.LightningBoltManaCost;
-                    if (target != null) HitLore(FindLoreTarget(target), Element.Lightning, ability);
-                    else DamageGuardian(PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * Build.Intelligence, "lightning_bolt", DamageType.Magic, canCrit: true,
-                        stagger: PlayerRules.SpellStagger);
+                    StrikeLightning(target != null ? FindLoreTarget(target) : null);
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.LightningBoltCooldown);
                     break;
 
                 case Ability.FireBolt:
                     PlayerMp -= PlayerRules.FireBoltManaCost;
-                    if (target != null) HitLore(FindLoreTarget(target), Element.Fire, ability);
-                    else DamageGuardian(PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * Build.Intelligence, "fire_bolt", DamageType.Magic, canCrit: true,
-                        stagger: PlayerRules.SpellStagger);
+                    LaunchFireBolt(target != null ? FindLoreTarget(target) : null);
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.FireBoltCooldown);
                     break;
             }
@@ -599,6 +680,102 @@ namespace TheArtifacts.Core.Combat
             GcdRemaining = PlayerRules.GlobalCooldown;
             Emit(CombatEventType.AbilityUsed, ability.ToString(), 0f);
             FireTraits(TraitTrigger.AbilityUsed, ability, 0f, inRecovery);
+        }
+
+        /// <summary>Where a spell is aimed: the input's floor point, else the lore target, else the Guardian.</summary>
+        Vec2 SpellAim(LoreTarget lore) => lore != null ? lore.Position : _hasAim ? _aimInput : GuardianPosition;
+
+        /// <summary>Lightning Bolt: a wide circle at the aimed point (pulled in to range), hitting all it covers at once.</summary>
+        void StrikeLightning(LoreTarget lore)
+        {
+            var centre = SpellAim(lore);
+            var offset = centre - PlayerPosition;
+            if (offset.Length > PlayerRules.LightningBoltRange) centre = PlayerPosition + offset.Normalized() * PlayerRules.LightningBoltRange;
+            LastLightningPoint = centre;
+            LastLightningTime = Time;
+
+            var hitSomething = false;
+            foreach (var t in Guardian.LoreTargets)
+            {
+                if (IsLoreSpent(t.Id) || Vec2.Distance(t.Position, centre) > PlayerRules.LightningBoltRadius) continue;
+                // A matching target is set off; a mismatched one reports no effect only when it was the one aimed at.
+                if (t.Element == Element.Lightning || t == lore)
+                {
+                    HitLore(t, Element.Lightning, Ability.LightningBolt);
+                    hitSomething = true;
+                }
+            }
+            if (Vec2.Distance(centre, GuardianPosition) <= PlayerRules.LightningBoltRadius + Guardian.BodyRadius)
+            {
+                DamageGuardian(PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * Build.Intelligence,
+                    "lightning_bolt", DamageType.Magic, canCrit: true, stagger: PlayerRules.SpellStagger);
+                hitSomething = true;
+            }
+            if (!hitSomething) Emit(CombatEventType.SpellMissed, "lightning_bolt", 0f);
+        }
+
+        void LaunchFireBolt(LoreTarget lore)
+        {
+            var dir = SpellAim(lore) - PlayerPosition;
+            if (dir.LengthSquared < 1e-6f) dir = GuardianPosition - PlayerPosition;
+            if (dir.LengthSquared < 1e-6f) dir = -GuardianFacing;
+            _projectiles.Add(new SpellProjectile
+            {
+                Id = ++_nextProjectileId, Position = PlayerPosition, Direction = dir.Normalized(), Aim = _aimedWeakPoint, LoreAim = lore,
+            });
+        }
+
+        /// <summary>Moves each fireball along its line; it hits the first thing it passes (the aimed lore target, or the Guardian).</summary>
+        void UpdateProjectiles(float dt)
+        {
+            for (var i = _projectiles.Count - 1; i >= 0; i--)
+            {
+                var p = _projectiles[i];
+                var step = Math.Min(PlayerRules.FireBoltSpeed * dt, PlayerRules.FireBoltRange - p.Travelled);
+                var from = p.Position;
+                var to = from + p.Direction * step;
+                p.Travelled += step;
+
+                bool done;
+                if (p.LoreAim != null)
+                {
+                    done = Approach(from, to, p.LoreAim.Position) <= PlayerRules.LoreHitRadius;
+                    if (done)
+                    {
+                        to = p.LoreAim.Position;
+                        if (!IsLoreSpent(p.LoreAim.Id)) HitLore(p.LoreAim, Element.Fire, Ability.FireBolt);
+                    }
+                }
+                else
+                {
+                    done = Approach(from, to, GuardianPosition) <= Guardian.BodyRadius + PlayerRules.FireBoltRadius;
+                    if (done)
+                    {
+                        to = GuardianPosition - p.Direction * Guardian.BodyRadius;
+                        var aimed = _aimedWeakPoint;
+                        _aimedWeakPoint = p.Aim;
+                        DamageGuardian(PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * Build.Intelligence,
+                            "fire_bolt", DamageType.Magic, canCrit: true, stagger: PlayerRules.SpellStagger);
+                        _aimedWeakPoint = aimed;
+                    }
+                }
+                p.Position = to;
+                if (!done && p.Travelled >= PlayerRules.FireBoltRange - 1e-4f)
+                {
+                    Emit(CombatEventType.SpellMissed, "fire_bolt", 0f);
+                    done = true;
+                }
+                if (done) _projectiles.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Closest distance from <paramref name="point"/> to the segment from a to b.</summary>
+        static float Approach(Vec2 a, Vec2 b, Vec2 point)
+        {
+            var ab = b - a;
+            var len2 = ab.LengthSquared;
+            var t = len2 < 1e-12f ? 0f : Math.Max(0f, Math.Min(1f, ((point.X - a.X) * ab.X + (point.Y - a.Y) * ab.Y) / len2));
+            return Vec2.Distance(a + ab * t, point);
         }
 
         /// <summary>A spell of the lore target's element spends it and puts its status on the Guardian (GDD 6.7).</summary>
@@ -627,7 +804,7 @@ namespace TheArtifacts.Core.Combat
             if (!AutoAttacking || _playerAutoTimer > 0f || IsCommitted) return;
             if (!InMeleeRange)
             {
-                if (standing && Phase != GuardianPhase.Tell && DistanceToGuardian <= PlayerRules.DashInRange) StartDash(Ability.None);
+                if (standing && !IsRooted && !IsEvading && Phase != GuardianPhase.Tell && DistanceToGuardian <= PlayerRules.DashInRange) StartDash(Ability.None);
                 return;
             }
             DamageGuardian(PlayerRules.AutoCoefficient * Build.Strength, "auto", DamageType.Physical, canCrit: true,
@@ -677,6 +854,11 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Damage taken = base × (1 − Def or Res rating) × type traits, reduced by Guard (Combat Spec 2). Tiers do not scale damage.</summary>
         void DamagePlayer(float baseDamage, string source, DamageType type)
         {
+            if (IsEvading)
+            {
+                Emit(CombatEventType.Evaded, source, 0f);
+                return;
+            }
             var reduction = type == DamageType.Physical ? Build.PhysicalReduction : Build.MagicReduction;
             var amount = baseDamage * (1f - reduction) * _takenVsType;
             foreach (var buff in _damageTakenBuffs) amount *= buff.Multiplier;
@@ -941,10 +1123,16 @@ namespace TheArtifacts.Core.Combat
                 return;
             }
 
-            if (t.Area.Contains(PlayerPosition))
+            if (t.Area.Contains(PlayerPosition) && IsEvading)
+            {
+                Emit(CombatEventType.Evaded, skill.Id, 0f);
+                Emit(CombatEventType.SkillMissed, skill.Id, 0f);
+            }
+            else if (t.Area.Contains(PlayerPosition))
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
                 DamagePlayer(skill.BaseDamage, skill.Id, skill.DamageType);
+                if (PlayerHp > 0f) ApplyPlayerStatus(skill);
             }
             else
             {

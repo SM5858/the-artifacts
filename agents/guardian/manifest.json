@@ -1,6 +1,6 @@
 {
   "name": "guardian",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Adaptive Guardian: before each attempt, proposes one Guardian setup (stat tier, skills, strategy) tuned to the challenger, chosen only from engine-defined options.",
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",

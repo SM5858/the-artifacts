@@ -73,6 +73,9 @@ namespace TheArtifacts.PC.Combat
         static readonly Color RibbonColor = new Color(0.62f, 0.76f, 0.8f);
         static readonly Color TelegraphStart = new Color(0.55f, 0.25f, 0.05f);
         static readonly Color TelegraphHit = new Color(1f, 0.1f, 0.05f);
+        // Crowd-control skills (Frost Wave, Binding Glyph) telegraph in cold blue to violet, so a slow or root reads apart.
+        static readonly Color ControlStart = new Color(0.15f, 0.3f, 0.6f);
+        static readonly Color ControlHit = new Color(0.55f, 0.2f, 1f);
 
         CombatSim _sim;
         /// <summary>Test fights (account loop off) record into this throwaway profile, with every dungeon open.</summary>
@@ -133,6 +136,11 @@ namespace TheArtifacts.PC.Combat
         GuardianMotion _motion;
         PlayerMotion _playerMotion;
         PlayerEffects _playerEffects;
+        SpellEffects _spellEffects;
+        /// <summary>The spell whose aim is held (F or T down); it is cast on release at the mouse.</summary>
+        Ability _aiming;
+        Vec2? _pendingAim;
+        string _pendingSpellTarget;
         Material _playerModelMaterial;
         Transform _playerModel;
         readonly List<GameObject> _wornArtifacts = new List<GameObject>();
@@ -212,6 +220,8 @@ namespace TheArtifacts.PC.Combat
             _motion?.Reset();
             _playerMotion?.Reset();
             _playerEffects?.Reset();
+            _spellEffects?.Reset();
+            _aiming = Ability.None;
             // Worn artifacts are cosmetic: a failure there must never stop the fight or its HUD from starting.
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
@@ -263,12 +273,11 @@ namespace TheArtifacts.PC.Combat
             if (_pendingAbility == Ability.None)
             {
                 if (kb.qKey.wasPressedThisFrame) _pendingAbility = Ability.DoubleStrike;
-                else if (kb.wKey.wasPressedThisFrame) _pendingAbility = Ability.Guard;
+                else if (kb.wKey.wasPressedThisFrame) _pendingAbility = Ability.Evade;
                 else if (kb.eKey.wasPressedThisFrame) _pendingAbility = Ability.Lunge;
                 else if (kb.rKey.wasPressedThisFrame) _pendingAbility = Ability.Overpower;
-                else if (kb.tKey.wasPressedThisFrame) _pendingAbility = Ability.LightningBolt;
-                else if (kb.fKey.wasPressedThisFrame) _pendingAbility = Ability.FireBolt;
             }
+            ReadSpellAim(kb);
             if (kb.aKey.wasPressedThisFrame) _pendingAutoToggle = !_pendingAutoToggle;
             if (kb.escapeKey.wasPressedThisFrame) _spellTarget = null;
             if (_pendingArtifactSkill == SkillBarSlot.None) _pendingArtifactSkill = ReadSkillBarKey(kb);
@@ -278,7 +287,9 @@ namespace TheArtifacts.PC.Combat
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill, _spellTarget, _pendingAutoToggle));
+                var spell = _pendingAbility == Ability.FireBolt || _pendingAbility == Ability.LightningBolt;
+                _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
+                    spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle, spell ? _pendingAim : null));
                 if (_spellTarget != null && _sim.IsLoreSpent(_spellTarget)) _spellTarget = null;
                 if (_sim.IsDashing) _moveTarget = null;  // a dash-in attack replaces the walk
                 _pendingAbility = Ability.None;
@@ -347,6 +358,48 @@ namespace TheArtifacts.PC.Combat
                 var hit = ray.GetPoint(enter);
                 _moveTarget = new Vec2(hit.x, hit.z);
             }
+        }
+
+        /// <summary>
+        /// Fire Bolt (F) and Lightning Bolt (T) are aimed with the mouse: hold the key to see the fireball's line or the
+        /// lightning's circle, release to cast at the point under the cursor. A cursor on a bookshelf aims at that shelf; on
+        /// the Guardian while its weak point is out, at the weak point.
+        /// </summary>
+        void ReadSpellAim(Keyboard kb)
+        {
+            if (_aiming == Ability.None)
+            {
+                if (kb.fKey.wasPressedThisFrame) _aiming = Ability.FireBolt;
+                else if (kb.tKey.wasPressedThisFrame) _aiming = Ability.LightningBolt;
+                return;
+            }
+            var key = _aiming == Ability.FireBolt ? kb.fKey : kb.tKey;
+            if (key.isPressed || _pendingAbility != Ability.None) return;
+
+            _pendingAbility = _aiming;
+            _aiming = Ability.None;
+            _pendingAim = MouseFloor();
+            _pendingSpellTarget = null;
+            if (_pendingAim is not Vec2 point) return;
+            var shelf = _sim.Guardian.LoreTargets
+                .Where(t => !_sim.IsLoreSpent(t.Id) && Vec2.Distance(t.Position, point) <= 2f)
+                .OrderBy(t => Vec2.Distance(t.Position, point))
+                .FirstOrDefault();
+            var weakPoint = _sim.Guardian.WeakPoints.FirstOrDefault(wp => _sim.IsWeakPointExposed(wp.Id));
+            if (shelf != null) _pendingSpellTarget = shelf.Id;
+            else if (weakPoint != null && Vec2.Distance(_sim.GuardianPosition, point) <= _sim.Guardian.BodyRadius + 1f)
+                _pendingSpellTarget = weakPoint.Id;
+        }
+
+        /// <summary>The floor point under the mouse, or null.</summary>
+        Vec2? MouseFloor()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null || _camera == null) return null;
+            var ray = _camera.ScreenPointToRay(mouse.position.ReadValue());
+            if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out var enter)) return null;
+            var hit = ray.GetPoint(enter);
+            return new Vec2(hit.x, hit.z);
         }
 
         /// <summary>Left-click on a lore target (a bookshelf) to aim spells at it; left-click elsewhere aims at the Guardian.</summary>
@@ -425,6 +478,12 @@ namespace TheArtifacts.PC.Combat
             if (_playerMotion != null) _playerMotion.ReachHeight = _guardianChest;
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
+            if (!_inMenu)
+            {
+                _spellEffects ??= new SpellEffects(transform, _camera);
+                var mouse = MouseFloor();
+                _spellEffects.Update(_sim, _aiming, mouse.HasValue ? new Vector2(mouse.Value.X, mouse.Value.Y) : (Vector2?)null);
+            }
 
             var away = _player.position - _guardian.position;
             away.y = 0f;
@@ -848,7 +907,9 @@ namespace TheArtifacts.PC.Combat
 
                 var placed = t.HitTime - t.Tell;
                 var progress = Mathf.Clamp01((_sim.Time - placed) / t.Tell);
-                view.mat.SetColor("_BaseColor", Color.Lerp(TelegraphStart, TelegraphHit, progress * progress));
+                view.mat.SetColor("_BaseColor", t.Skill.IsCrowdControl
+                    ? Color.Lerp(ControlStart, ControlHit, progress * progress)
+                    : Color.Lerp(TelegraphStart, TelegraphHit, progress * progress));
             }
         }
 
@@ -878,6 +939,9 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.TellStarted => $"Guardian readies {Name(e.Id)}",
                     CombatEventType.SkillHit => $"{Name(e.Id)} hits you",
                     CombatEventType.SkillMissed => $"You avoid {Name(e.Id)}",
+                    CombatEventType.Evaded => $"  evaded {Name(e.Id)}!",
+                    CombatEventType.PlayerStatusApplied => e.Id == "Root" ? $"ROOTED for {e.Amount:0.#}s  (W Evade breaks it)" : $"SLOWED for {e.Amount:0.#}s  (W Evade breaks it)",
+                    CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : "Lightning hit nothing",
                     CombatEventType.BuffStarted => "Guardian is furious",
                     CombatEventType.AbilityRejected => $"Can't: {e.Id.Replace(":", " - ")}",
                     CombatEventType.GuardianDamaged when e.Id != "auto" => $"{e.Id.Replace('_', ' ')} {e.Amount:0}",
@@ -962,7 +1026,7 @@ namespace TheArtifacts.PC.Combat
             // Player HP and hotbar
             var hp = new Rect(w * 0.5f - 250f, h - 132f, 500f, 20f);
             Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, new Color(0.2f, 0.75f, 0.3f));
-            GUI.Label(hp, $"{_sim.PlayerHp:0} / {_sim.PlayerMaxHp:0}" + (_sim.GuardRemaining > 0f ? "   GUARD" : "") +
+            GUI.Label(hp, $"{_sim.PlayerHp:0} / {_sim.PlayerMaxHp:0}" + (_sim.IsRooted ? "   ROOTED" : _sim.SlowRemaining > 0f ? "   SLOWED" : "") + (_sim.IsEvading ? "   EVADE" : "") +
                 (_sim.AutoAttacking ? "   AUTO-ATTACK ON" : "   auto-attack off (A)"), _center);
             var mp = new Rect(w * 0.5f - 250f, h - 108f, 500f, 16f);
             Bar(mp, _sim.PlayerMp / _sim.PlayerMaxMp, new Color(0.25f, 0.4f, 0.95f));
@@ -970,7 +1034,7 @@ namespace TheArtifacts.PC.Combat
 
             var abilities = new[]
             {
-                (Ability.DoubleStrike, "Q Double"), (Ability.Guard, "W Guard"), (Ability.Lunge, "E Lunge"), (Ability.Overpower, "R Overpower"),
+                (Ability.DoubleStrike, "Q Double"), (Ability.Evade, "W Evade"), (Ability.Lunge, "E Lunge"), (Ability.Overpower, "R Overpower"),
                 (Ability.LightningBolt, "T Lightning"), (Ability.FireBolt, "F Fire"),
             };
             for (var i = 0; i < abilities.Length; i++)
@@ -981,7 +1045,7 @@ namespace TheArtifacts.PC.Combat
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
                 var blocked = _sim.BlockReason(ability, spell ? _spellTarget : null);
                 Bar(slot, 1f, blocked == null ? new Color(0.2f, 0.25f, 0.35f) : new Color(0.12f, 0.12f, 0.14f));
-                GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}" : blocked is "range" or "mana" or "target" ? $"{label}\n{blocked}" : label, _center);
+                GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}" : blocked is "range" or "mana" or "target" or "rooted" ? $"{label}\n{blocked}" : label, _center);
             }
             if (_sim.GcdRemaining > 0f)
                 Bar(new Rect(w * 0.5f - 250f, h - 28f, 500f * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 4f), 1f, Color.white);
@@ -992,8 +1056,8 @@ namespace TheArtifacts.PC.Combat
             GUI.Label(new Rect(16f, 16f, 800f, 130f),
                 $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
                 $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
-                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Guard  E Lunge  R Overpower  T Lightning Bolt  F Fire Bolt  A auto-attack on/off\n" +
-                "Left-click a bookshelf or something on the Guardian to aim at it (Esc: back to the Guardian)" +
+                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Evade  E Lunge  R Overpower  A auto-attack on/off\n" +
+                "Hold F (Fire Bolt: straight line, strong) or T (Lightning: wide circle) to aim with the mouse, release to cast" +
                 (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
                 "Artifact skills: 1 2 3 4 C V (click two slots on the right to swap them)", _label);
             GUI.Label(new Rect(16f, h - 190f, 360f, 170f), string.Join("\n", _log), _label);

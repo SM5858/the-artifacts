@@ -184,13 +184,13 @@ namespace TheArtifacts.Core.Tests.Combat
             Use(sim, Ability.LightningBolt);
 
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt"), Is.EqualTo(expected).Within(1e-3));
-            Assert.That(sim.PlayerMp, Is.EqualTo(70f).Within(0.1f));
+            Assert.That(sim.PlayerMp, Is.EqualTo(100f - PlayerRules.LightningBoltManaCost).Within(0.1f));
         }
 
         [Test]
         public void LightningBolt_NeedsMana()
         {
-            var poor = new BaseStats { Hp = 1000f, Mp = 20f, Strength = 40f, Intelligence = 40f };
+            var poor = new BaseStats { Hp = 1000f, Mp = 10f, Strength = 40f, Intelligence = 40f };
             var sim = Sim(new PlayerBuild(poor, null), "T3", "steady", "cleave", "slam", "charge");
 
             Use(sim, Ability.LightningBolt);
@@ -221,10 +221,13 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var sim = BookKeeper();
             Use(sim, Ability.FireBolt);
+            Assert.That(sim.PlayerMp, Is.EqualTo(100f - PlayerRules.FireBoltManaCost).Within(0.1f));
+            Assert.That(sim.Projectiles.Count, Is.EqualTo(1), "a fireball in flight, not an instant hit");
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "fire_bolt"), Is.Zero);
+            RunUntil(sim, s => s.Projectiles.Count == 0, 1.5f);
 
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "fire_bolt"),
                 Is.EqualTo((PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * 40f) * (1f - PlayerRules.Rating(PrototypeContent.Tier("T3").Res))).Within(1e-3));
-            Assert.That(sim.PlayerMp, Is.EqualTo(80f).Within(0.1f));
         }
 
         [Test]
@@ -238,6 +241,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var autos = DamageTo(sim, CombatEventType.GuardianDamaged, "auto");
 
             sim.Step(Dt, Cast(Ability.FireBolt, "bookshelf_center"));
+            RunUntil(sim, s => s.Projectiles.Count == 0, 1.5f);
 
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.TellInterrupted));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.LoreTriggered && e.Id == "bookshelf_center"));
@@ -282,6 +286,112 @@ namespace TheArtifacts.Core.Tests.Combat
             sim.Step(Dt, Cast(Ability.FireBolt, target));
 
             Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo($"FireBolt:{reason}"));
+        }
+
+        [Test]
+        public void FireBolt_AimedAway_Misses()
+        {
+            var sim = BookKeeper();
+            var away = sim.PlayerPosition + new Vec2(10f, 0f);  // to her side, nowhere near the Guardian
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.FireBolt, aim: away));
+            RunUntil(sim, s => s.Projectiles.Count == 0, 2f);
+
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "fire_bolt"), Is.Zero);
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SpellMissed && e.Id == "fire_bolt"));
+        }
+
+        [Test]
+        public void LightningBolt_HitsAnywhereInItsWideCircle_ButMissesOutside()
+        {
+            var sim = BookKeeper();
+            var g = sim.GuardianPosition;
+            // 4 m to the Guardian's side: inside the 4.5 m circle.
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.LightningBolt, aim: g + new Vec2(PlayerRules.LightningBoltRadius - 0.5f + sim.Guardian.BodyRadius, 0f)));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt"), Is.GreaterThan(0f));
+
+            RunFor(sim, PlayerRules.LightningBoltCooldown + 0.1f);
+            var before = DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt");
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.LightningBolt, aim: sim.GuardianPosition + new Vec2(PlayerRules.LightningBoltRadius + sim.Guardian.BodyRadius + 1f, 0f)));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt"), Is.EqualTo(before));
+            Assert.That(sim.Events.Last().Type == CombatEventType.SpellMissed || sim.Events.Any(e => e.Type == CombatEventType.SpellMissed));
+        }
+
+        [Test]
+        public void FireBolt_HitsHarderThanLightningBolt()
+        {
+            Assert.That(PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * 40f,
+                Is.GreaterThan(1.5f * (PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * 40f)));
+        }
+
+        // ---------- Evade and Guardian crowd control (2026-11-28) ----------
+
+        [Test]
+        public void Evade_DashesInTheMoveDirection_OffTheGcd()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            var start = sim.PlayerPosition;
+            sim.Step(Dt, new PlayerInput(new Vec2(1f, 0f), Ability.Evade));
+            Assert.That(sim.IsEvading);
+            RunFor(sim, PlayerRules.EvadeTime + Dt);
+            Assert.That(sim.PlayerPosition.X - start.X, Is.EqualTo(PlayerRules.EvadeDistance).Within(0.3f));
+            Assert.That(sim.CooldownRemaining(Ability.Evade), Is.GreaterThan(0f));
+            Assert.That(sim.GcdRemaining, Is.Zero);
+        }
+
+        [Test]
+        public void Evade_PassesThroughAHit()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Tell, 15f);
+            var hitAt = sim.ActiveTelegraphs[0].HitTime;
+            RunUntil(sim, s => s.Time >= hitAt - PlayerRules.EvadeTime * 0.5f, 3f);
+            var hp = sim.PlayerHp;
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.Evade));
+            RunFor(sim, PlayerRules.EvadeTime);
+
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.Evaded && e.Id == "slam"));
+            Assert.That(sim.PlayerHp, Is.EqualTo(hp));
+        }
+
+        [Test]
+        public void BindingGlyph_RootsThePlayer_AndEvadeBreaksIt()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "bind", "slam", "cleave");
+            Engage(sim);
+            RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerStatusApplied), 15f);
+            Assert.That(sim.IsRooted);
+            var p = sim.PlayerPosition;
+            RunFor(sim, 0.3f, s => new PlayerInput(new Vec2(1f, 0f)));
+            Assert.That(Vec2.Distance(sim.PlayerPosition, p), Is.LessThan(1e-3f), "rooted: she cannot move");
+
+            sim.Step(Dt, new PlayerInput(new Vec2(1f, 0f), Ability.Evade));
+            Assert.That(sim.IsRooted, Is.False);
+            RunFor(sim, PlayerRules.EvadeTime);
+            Assert.That(Vec2.Distance(sim.PlayerPosition, p), Is.GreaterThan(PlayerRules.EvadeDistance - 1f));
+        }
+
+        [Test]
+        public void FrostWave_SlowsThePlayer()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "frost", "slam", "cleave");
+            Engage(sim);
+            RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerStatusApplied && e.Id == "Slow"), 15f);
+            Assert.That(sim.SlowRemaining, Is.GreaterThan(0f));
+            var p = sim.PlayerPosition;
+            RunFor(sim, 0.5f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
+            Assert.That(Vec2.Distance(sim.PlayerPosition, p), Is.EqualTo(sim.Build.RunSpeed * 0.5f * 0.5f).Within(0.3f));
+        }
+
+        [Test]
+        public void Combo_LeadsWithCrowdControl_ThenADamagingSkill()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "combo", "slam", "bind", "cleave");
+            RunFor(sim, 30f);
+            var tells = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).Select(e => e.Id).ToArray();
+            Assert.That(tells.Length, Is.GreaterThanOrEqualTo(2));
+            Assert.That(tells[0], Is.EqualTo("bind"));
+            Assert.That(tells[1], Is.AnyOf("slam", "cleave"));
         }
 
         // ---------- Weak points: Alma Mater's owl (GDD 6.7) ----------

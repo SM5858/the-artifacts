@@ -114,7 +114,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
                 var nextHit = threats.Where(t => t.Area.Contains(pos)).Min(t => t.HitTime) - sim.Time;
                 var cannotEscape = bestTime > nextHit;
-                var ability = cannotEscape && sim.BlockReason(Ability.Guard) == null ? Ability.Guard : Ability.None;
+                var ability = (cannotEscape || sim.IsRooted) && sim.BlockReason(Ability.Evade) == null ? Ability.Evade : Ability.None;
                 // Otherwise a ready artifact skill (the Robe's damage cut in the geared build).
                 var equipment = cannotEscape && ability == Ability.None
                     ? Enumerable.Range(1, PlayerRules.SkillBarSize).Select(i => (SkillBarSlot)i)

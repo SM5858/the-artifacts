@@ -122,6 +122,7 @@ namespace TheArtifacts.PC.Combat
                         case "DoubleStrike": Play(Action.Double); break;
                         case "Lunge": Play(Action.Lunge); break;
                         case "Overpower": Play(Action.Overpower); break;
+                        case "Evade": Play(Action.Dash); break;
                         case "Guard": case "auto_attack_on": case "auto_attack_off": break;
                         default: Play(Action.Cast, 0.6f); break; // the bolts and artifact skills
                     }

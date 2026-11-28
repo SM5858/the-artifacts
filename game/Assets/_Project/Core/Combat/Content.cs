@@ -51,6 +51,15 @@ namespace TheArtifacts.Core.Combat
         public const float DoubleStrikeCoefficient = 1.9f;
         public const float DoubleStrikeInterval = 0.25f;
 
+        /// <summary>
+        /// Evade (W) [DECIDED 2026-11-28; replaced Guard on the bar]: a quick dash of <see cref="EvadeDistance"/> in the
+        /// direction she is moving (away from the Guardian when standing), untouchable while it lasts, and it breaks a slow
+        /// or a root. Off the GCD. Guard stays in the engine for traits but has no key.
+        /// </summary>
+        public const float EvadeCooldown = 7f;
+        public const float EvadeDistance = 7f;
+        public const float EvadeTime = 0.22f;
+
         public const float GuardCooldown = 12f;
         public const float GuardDuration = 2f;
         public const float GuardReduction = 0.6f;
@@ -70,22 +79,33 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Opening: while the Guardian recovers from a skill, player attacks gain this much crit chance.</summary>
         public const float OpeningCritBonus = 0.5f;
 
-        public const float LightningBoltCooldown = 8f;
-        /// <summary>Lightning Bolt damage = base + coefficient × Intelligence, so it is useful at any Intelligence.</summary>
-        public const float LightningBoltBaseDamage = 150f;
-        public const float LightningBoltCoefficient = 2.25f;
-        public const float LightningBoltManaCost = 30f;
+        /// <summary>
+        /// Lightning Bolt (T) [reworked 2026-11-28]: strikes a wide circle (<see cref="LightningBoltRadius"/>) at the aimed
+        /// point within <see cref="LightningBoltRange"/>, instantly. Easy to land, weaker than Fire Bolt.
+        /// Damage = base + coefficient × Intelligence.
+        /// </summary>
+        public const float LightningBoltCooldown = 6f;
+        public const float LightningBoltBaseDamage = 100f;
+        public const float LightningBoltCoefficient = 1.25f;
+        public const float LightningBoltManaCost = 20f;
         public const float LightningBoltRange = 15f;
+        public const float LightningBoltRadius = 4.5f;
 
         /// <summary>
-        /// Fire Bolt, key 6: a weaker, cheaper spell whose value is fire. It can target the Guardian or a lore
-        /// target such as the Book Keeper's bookshelves (GDD 6.7).
+        /// Fire Bolt (F) [reworked 2026-11-28]: a fireball flying straight along the aimed line at <see cref="FireBoltSpeed"/>
+        /// up to <see cref="FireBoltRange"/>; it hits the first thing in its path, so a bad aim misses. Strong. Aimed at a lore
+        /// target (the Book Keeper's bookshelves, GDD 6.7) it flies to that target.
         /// </summary>
-        public const float FireBoltCooldown = 6f;
-        public const float FireBoltBaseDamage = 90f;
-        public const float FireBoltCoefficient = 1.5f;
-        public const float FireBoltManaCost = 20f;
+        public const float FireBoltCooldown = 8f;
+        public const float FireBoltBaseDamage = 180f;
+        public const float FireBoltCoefficient = 2.5f;
+        public const float FireBoltManaCost = 30f;
         public const float FireBoltRange = 25f;
+        public const float FireBoltSpeed = 26f;
+        /// <summary>The fireball's radius for hitting the Guardian's body.</summary>
+        public const float FireBoltRadius = 0.5f;
+        /// <summary>How close a spell must come to a lore target to hit it.</summary>
+        public const float LoreHitRadius = 1.2f;
 
         /// <summary>Diminishing returns: 0 at 0, 50% at <see cref="StatK"/>, never 100%.</summary>
         public static float Rating(float value) => value <= 0f ? 0f : value / (value + StatK);
@@ -187,6 +207,9 @@ namespace TheArtifacts.Core.Combat
 
     public enum AreaShape { None, Cone, Circle, Line, Ring, CirclesOnPlayer }
 
+    /// <summary>Crowd control a Guardian skill puts on the player when it hits [DECIDED 2026-11-28].</summary>
+    public enum PlayerStatus { None, Slow, Root }
+
     /// <summary>One Guardian skill: tell → hit → recovery (Combat Spec 4.2).</summary>
     public sealed class GuardianSkillDef
     {
@@ -208,6 +231,11 @@ namespace TheArtifacts.Core.Combat
         public float PulseInterval;     // embers: seconds between placements
         public float BuffDuration;      // fury
         public float BuffAutoMultiplier = 1f;
+        /// <summary>Crowd control on a hit: a slow (moves at 1 − <see cref="SlowFraction"/>) or a root (cannot move or leap).</summary>
+        public PlayerStatus PlayerStatus;
+        public float StatusDuration;
+        public float SlowFraction;
+        public bool IsCrowdControl => PlayerStatus != PlayerStatus.None;
     }
 
     public sealed class TierDef
@@ -357,6 +385,9 @@ namespace TheArtifacts.Core.Combat
             new GuardianSkillDef { Id = "rings", Name = "Shock Rings", Shape = AreaShape.Ring, InnerRadius = 4f, Range = 12f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.2f, DamageType = DamageType.Magic },
             new GuardianSkillDef { Id = "embers", Name = "Embers", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 120f, Recovery = 0.8f, DamageType = DamageType.Magic, Pulses = 3, PulseInterval = 0.6f },
             new GuardianSkillDef { Id = "fury", Name = "Fury", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 8f, BuffAutoMultiplier = 1.5f },
+            // Crowd control [DECIDED 2026-11-28]: little damage, but they set up the next skill (Combo leads with them).
+            new GuardianSkillDef { Id = "frost", Name = "Frost Wave", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f },
+            new GuardianSkillDef { Id = "bind", Name = "Binding Glyph", Shape = AreaShape.CirclesOnPlayer, Range = 2.5f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 40f, Recovery = 0.5f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Root, StatusDuration = 1.6f },
         };
 
         public static readonly IReadOnlyList<string> StrategyIds = new[] { "steady", "aggressive", "combo", "reactive" };
