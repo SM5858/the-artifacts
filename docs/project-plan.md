@@ -58,9 +58,9 @@ Owner role is the agent or person who does the work; the student decides on ever
 | 2 | Gemini model behind the Guardian service; local agent server; Unity client for it | Tech Lead agent | Fake-model tests pass; a call without a key falls back cleanly | Nov 28 | 1 | `server/GuardianModule.Tests`; handoff `agent-team/handoffs/2026-11-28-tech-to-qa.md` |
 | 3 | Review task 2: knowledge boundary, fallback paths, local server | QA agent | QA's handoff names each check run and any failure with steps | Nov 28 | 2 | `agent-team/handoffs/2026-11-28-qa-to-tech.md` |
 | 4 | Live evaluation round 1 within a budget | Tech Lead agent runs; student holds the key | ≥ 30 trials, ≤ $1; validity, fallbacks, latency, tokens, cost recorded | Nov 28 | 2 | [live-evaluation.md](live-evaluation.md) |
-| 5 | External playtest 1 and the Playtest Log | Student (observer), QA (log review) | Consent, observations before explanation, build and configuration, change or open question | Nov 28 | 2 | [playtest-log.md](playtest-log.md) |
+| 5 | External playtest 1 and the Playtest Log | Student (observer), QA (log review) | Consent, observations before explanation, build and configuration, change or open question | Nov 28 | 2 | [playtest-log.md](playtest-log.md) (session p1 logged 2026-11-28) |
 | 6 | G2/G3 recording and post | Student | 3–5 min recording covering every item in the brief; post with all links | Nov 28 | 1–5 | Course thread |
-| 7 | Fix the top issue from playtest 1 | Tech Lead agent | Change merged with a test or a retest note | Dec 1 | 5 | PR |
+| 7 | Fix the top issue from playtest 1 | Tech Lead agent | Change merged with a test or a retest note | Dec 1 | 5 | Done early: commit `3c0fe8e` (feedback HUD, knockback); retest in p2 |
 | 8 | Play-mode pass of the weekly rest, quest states, and win flow | QA agent with the student | Each state seen in Play mode; bugs reported with steps | Dec 1 | 1 | QA handoff |
 | 9 | Add a Design Lead agent with an origin note; run Design → Tech → QA | Student | Origin note with two dated friction links; two handoffs with decisions | Dec 3 | 3 | `agent-team/handoffs/` |
 | 10 | External playtests 2–3, counterbalanced modes | Student | Logged as in task 5; attempts to first win and ratings per mode | Dec 4 | 7 | [playtest-log.md](playtest-log.md) |

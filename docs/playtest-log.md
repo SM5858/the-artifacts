@@ -37,4 +37,21 @@ Secondary, watched but not asked: does the player read the telegraphs and move o
 
 ## Sessions
 
-*(None yet. The first external session is planned for Saturday, November 28, 2026, in the afternoon.)*
+### Session p1 (first external playtest)
+
+| Field | Entry |
+|---|---|
+| Session id | `p1-room` |
+| Date and place | Saturday, November 28, 2026, afternoon; the student's residence |
+| Player | external: the student's roommate (not in the course); prior experience with action RPGs: *to fill in* |
+| Consent to play and logging | *to fill in (yes / no), from the consent script above* |
+| Consent to appear in the recording | *to fill in* |
+| Build | `main` at about `b04ce99` (Ultimate Slash, Evade, crowd control, Fire/Lightning rework), scene CombatSandbox, Unity Editor Play mode |
+| Configuration | Guardian agent prompt 0.3.0, model `gemini-3.5-flash-lite` (local server); mode and Guardian: *to fill in* |
+| Attempts | *to fill in: attempts, outcome of each, HP left* |
+| What they did (observed, before any explanation) | Pressed Q repeatedly; did not know skills have cooldowns and asked "why won't the skill come out?" Tried Ultimate Slash and said it kept not working; did not know how to use it (it works only while the Guardian glows green). After it was explained, still did not use it at once because they were busy dodging. Rarely used T (Lightning) or F (Fire Bolt). Found the fight hard. |
+| Ratings | fair __ / winnable __ / earned __ (*to fill in, if asked*) |
+| What they said in the debrief | "Why won't the skill come out?" (during play); *more to fill in* |
+| Interpretation (marked as mine) | *Interpretation:* the HUD did not show cooldowns or the reason a key did nothing, and nothing pointed out the green opening, so the rules behind Q, R, T, F were invisible to a new player. Difficulty: the student, now practiced, wins easily, while the new player struggled; the student decided the fight should be a little harder, with clearer hit feedback. |
+| Change it led to | Commit `3c0fe8e`: a rejected key shows why (cooldown with seconds left, Ultimate only while green, out of range, MP) and flashes its slot; cooldowns drain on the slots; ready T/F/R slots glow; a pulsing "Press R" call while the Guardian is open; tips in the first 12 s of each fight; Guardian hits knock the player back (with a camera shake) and take control for 0.5 s, which also makes hits costlier. **Open question:** does the knockback make the fight too hard for a new player? Retest in session p2. |
+
