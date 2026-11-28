@@ -14,6 +14,10 @@
     <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The Unity client's parser for the local stand-in server, checked against the server's JSON. Engine-free. -->
+    <Compile Include="../../game/Assets/_Project/Shared/LocalServer/GuardianDecisionJson.cs" Link="Client/GuardianDecisionJson.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../GuardianModule/GuardianModule/GuardianModule.csproj" />
   </ItemGroup>
 </Project>

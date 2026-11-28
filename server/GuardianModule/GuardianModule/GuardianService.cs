@@ -97,6 +97,26 @@ namespace GuardianModule
             return decision;
         }
 
+        /// <summary>
+        /// Like <see cref="DecideAsync"/>, but an adaptive call with no model (no API key) returns the default
+        /// Guardian marked ServiceUnavailable, so the client flags the session (Configuration Document 2.8).
+        /// Shared by the Cloud Code function and the local stand-in server (tools/LiveEval serve).
+        /// </summary>
+        public static async Task<GuardianDecision> DecideOrUnavailableAsync(IGuardianModel model, string[] equippedArtifactIds,
+            int attemptsOnThisGuardian, bool adaptive, string guardianId = null)
+        {
+            if (model != null || !adaptive)
+                return await new GuardianService(model).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId)
+                    .ConfigureAwait(false);
+
+            var d = await new GuardianService(null).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive: false, guardianId)
+                .ConfigureAwait(false);
+            d.Adaptive = true;
+            d.UsedFallback = true;
+            d.FallbackReason = nameof(TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable);
+            return d;
+        }
+
         static void Fill(GuardianDecision d, SetupDecision result)
         {
             d.StatTier = result.Setup.StatTier;
