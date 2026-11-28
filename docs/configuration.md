@@ -1,11 +1,20 @@
 # The Artifacts — Configuration Document
 
-**Status: Initial (G1).** Next revision: Update at G2/G3. Final at G4.
+**Status: Update (G2/G3, 2026-11-28).** Next revision: Final at G4.
 **Owner:** the student, in the Tech Lead role. **Gate Approver:** instructor.
 
 This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration exists on the `unity-setup` branch (Section 2.3) but has not run against the live model yet; the production agents are still planned. Paths marked *(planned)* are where each executable artifact will live. Open questions are marked **[OPEN]** and collected in Section 6.
 
 **Authority.** I remain Executive Producer and Creative Director. Agents recommend; I decide what to propose; the instructor decides gates.
+
+## Changes since G1 (2026-11-16 to 2026-11-28)
+
+- **Game agent position: in the game.** One call before each attempt; none during real-time combat.
+- **Implemented:** the Guardian service (request builder with the allowed snapshot only, one call, 3 s deadline, validation, scripted fallback, trace) in `server/GuardianModule`, shared engine-free Core rules, and the client call with a 3.5 s timeout and local default (`Core/Guardian/GuardianClient.cs`). 45 Guardian module tests with fake models run in CI.
+- **Model changed 2026-11-28 (C3):** from Claude Haiku 5.5 on UGS Cloud Code (never deployed) to **Gemini `gemini-3.5-flash-lite`** (the course model the student used in the midterm), called through **Vertex AI** with the student's gcloud credentials for local runs, or the Gemini API key in Cloud Code. Claude stays in the module as an alternative. Built by the Tech Lead agent and reviewed by the QA agent (`agent-team/handoffs/2026-11-28-*`).
+- **Where it runs at G2:** `tools/LiveEval serve`, a localhost-only stand-in for the Cloud Code function, with the Unity client's `Shared/LocalServer` backend (Editor and development builds only). Hosting for Gold is decision F2 in the [Project Plan](project-plan.md).
+- **Live evaluation round 1 (C4, C5, C8):** 39 calls, 39 valid, 0 fallbacks, p95 latency 1.3 s (deadline 3 s), $0.019 of a $1.00 limit. Results and the open finding (skills and strategy never vary): [Live Evaluation](live-evaluation.md).
+- **Production agents:** the course's agent-team tool replaced the planned role files: Tech Lead and QA tailored in `agent-team/roles/`, other roles in `agent-team/other-roles.md`, coverage map `agent-team/coverage-map.md` (Section 3 is superseded by it).
 
 ## 1. Two kinds of agent
 
@@ -138,8 +147,8 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 | C1 | Required fields of the common manifest for the extension artifact (check syllabus) | Before the Guardian interface task |
 | C2 | Should the snapshot include the previous attempt's outcome? (The attempt count was removed from the snapshot on 2026-11-20; only whether easing is unlocked remains.) | Before adaptive Guardian task |
 | C3 | ~~Runtime model and settings for the Guardian~~ **Resolved 2026-11-16:** Claude Haiku 5.5, thinking off, server-side; **changed 2026-11-28** to Gemini (`COURSE_MODEL`) with Claude as the alternative (Section 2.7) | Before adaptive policy task |
-| C4 | Per-session and total evaluation spending limits | Before live evaluation |
-| C5 | Number of live trials per build strength | Before live evaluation |
+| C4 | ~~Per-session and total evaluation spending limits~~ **Resolved 2026-11-28:** $1.00 total for G2 evaluation, $0.10 per run, enforced by the harness (worst case charged for calls without usage) | Before live evaluation |
+| C5 | ~~Number of live trials per build strength~~ **Resolved 2026-11-28 for round 1:** 9 per build (3 Guardians × attempts 0, 2, 5), four builds; round 2 at Beta | Before live evaluation |
 | C6 | ~~Test command and CI workflow path (depends on stack, GDD Q1)~~ **Resolved 2026-11-16** (Section 2.9) | With the first prototype task |
 | C7 | Which model each production role uses, and whether roles share one | When the subagent files are written |
 | C8 | Whether 3 s at fight start is acceptable at measured latency, and the allowed tuning range per challenger strength (GDD Q11) — tuning range resolved in the [Combat Spec](combat-spec.md), Section 4.6; latency still to measure | Before adaptive Guardian task |
