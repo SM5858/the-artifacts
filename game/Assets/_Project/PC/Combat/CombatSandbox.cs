@@ -33,6 +33,9 @@ namespace TheArtifacts.PC.Combat
         [Tooltip("On (with the game loop): home is a small walkable Columbia campus built from the campus map, with each " +
                  "Guardian at its landmark. Off: home is the quest list.")]
         [SerializeField] bool campusHub = true;
+        [Tooltip("Off [DECIDED 2026-11-28, until the mobile check-in exists]: every dungeon is open without a visit. " +
+                 "On: a dungeon opens only after a (simulated) visit to its landmark. The weekly rest after a win applies either way.")]
+        [SerializeField] bool visitRequired = false;
 
         [Header("Fight")]
         [SerializeField] TestBuild build = TestBuild.Starter;
@@ -262,6 +265,25 @@ namespace TheArtifacts.PC.Combat
             else _frontEnd.ShowQuests();
         }
 
+        /// <summary>
+        /// Until the mobile check-in exists, every dungeon that waits for a visit is opened as if visited (source
+        /// "auto_unlock", logged like a check-in); a resting dungeon stays closed for its week.
+        /// </summary>
+        void OpenEveryDungeon()
+        {
+            if (!GameSession.SignedIn) return;
+            var opened = false;
+            foreach (var g in PrototypeContent.Guardians)
+            {
+                var state = Progress.State(GameSession.Profile, g.Id, System.DateTime.UtcNow);
+                if (state != DungeonState.Locked && state != DungeonState.Revisit) continue;
+                Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
+                Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source=auto_unlock");
+                opened = true;
+            }
+            if (opened) _ = GameSession.SaveAsync();
+        }
+
         /// <summary>A Guardian's model as a statue for its campus landmark, in its stone or bronze; null without art.</summary>
         GameObject Statue(string id)
         {
@@ -361,6 +383,7 @@ namespace TheArtifacts.PC.Combat
         void Update()
         {
             var kb = Keyboard.current;
+            if (_inMenu && !visitRequired) OpenEveryDungeon();
             if (kb != null && _inMenu && _hub != null) UpdateHub(kb);
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
