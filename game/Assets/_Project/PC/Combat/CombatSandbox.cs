@@ -120,7 +120,9 @@ namespace TheArtifacts.PC.Combat
         float _hurtUntil, _guardianHitUntil;
         int _doubleHits;
         /// <summary>Height above the floor of the Guardian's chest, metres (melee strikes rise to it).</summary>
-        float _guardianChest = 2.4f;
+        float _guardianChest = 2.4f, _guardianTop = 4f;
+        int _ultimateHits;
+        float _ultimateDamage;
         Material _guardianMaterial, _telegraphTemplate;
         /// <summary>The model's materials, one per slot kind; all of them glow with the tell.</summary>
         readonly List<Material> _guardianSlots = new List<Material>();
@@ -275,7 +277,7 @@ namespace TheArtifacts.PC.Combat
                 if (kb.qKey.wasPressedThisFrame) _pendingAbility = Ability.DoubleStrike;
                 else if (kb.wKey.wasPressedThisFrame) _pendingAbility = Ability.Evade;
                 else if (kb.eKey.wasPressedThisFrame) _pendingAbility = Ability.Lunge;
-                else if (kb.rKey.wasPressedThisFrame) _pendingAbility = Ability.Overpower;
+                else if (kb.rKey.wasPressedThisFrame) _pendingAbility = Ability.UltimateSlash;  // only while it glows green
                 else if (kb.tKey.wasPressedThisFrame) _pendingAbility = Ability.LightningBolt;  // bursts around her: no aim
             }
             ReadSpellAim(kb);
@@ -474,7 +476,12 @@ namespace TheArtifacts.PC.Combat
         {
             if (_camera == null || _sim == null) return;
             if (!_inMenu) _motion?.Update(_sim, Time.deltaTime);
-            if (_playerMotion != null) _playerMotion.ReachHeight = _guardianChest;
+            if (_playerMotion != null)
+            {
+                _playerMotion.ReachHeight = _guardianChest;
+                _playerMotion.GuardianTop = _guardianTop;
+            }
+            if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
             if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
             if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
             if (!_inMenu)
@@ -564,6 +571,7 @@ namespace TheArtifacts.PC.Combat
             _owlSphere.gameObject.SetActive(false);
             _weakPoint = _owlSphere;
             _guardianChest = 2.4f;  // the 4 m capsule
+            _guardianTop = 4f;
             if (_guardianModel == null) return;
 
             // The capsule is scaled ×2 around its centre; undo that so the model stands at its own size on the floor.
@@ -594,6 +602,7 @@ namespace TheArtifacts.PC.Combat
             foreach (var r in _guardianModel.GetComponentsInChildren<Renderer>(true))
                 if (r.name != "Owl") top = Mathf.Max(top, r.bounds.max.y);
             if (top > 0f) _guardianChest = Mathf.Clamp(top * 0.65f, 1.2f, 4.5f);
+            if (top > 0f) _guardianTop = top;
         }
 
         /// <summary>
@@ -651,6 +660,28 @@ namespace TheArtifacts.PC.Combat
             }
             _playerMotion.Gripping = gripping;
             AttachBladeTip();
+        }
+
+        /// <summary>
+        /// One Ultimate Slash blow: a gold flash where she blinked in, a gold slash mark across the Guardian at a fresh angle,
+        /// and on the twelfth blow a great burst.
+        /// </summary>
+        void UltimateBlow(float amount)
+        {
+            _ultimateHits++;
+            _ultimateDamage += amount;
+            if (_sim == null) return;
+            var guardian = TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f);
+            var player = TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f);
+            var toward = player - guardian;
+            toward.y = 0f;
+            var radius = _sim.Guardian.BodyRadius;
+            var height = Mathf.Lerp(_guardianChest * 0.6f, _guardianTop * 0.9f, Random.value);
+            var centre = guardian + toward.normalized * radius * 0.7f + Vector3.up * height;
+            _spellEffects?.Blink(player + Vector3.up * 1f);
+            _playerEffects?.SlashMark(centre, toward, Random.Range(0f, 360f), 1.3f + radius * 0.7f, new Color(1f, 0.82f, 0.35f), 0.35f);
+            if (_ultimateHits == PlayerRules.UltimateSlashHits)
+                _spellEffects?.UltimateFinish(guardian + Vector3.up * _guardianChest, guardian);
         }
 
         /// <summary>
@@ -859,7 +890,7 @@ namespace TheArtifacts.PC.Combat
                 {
                     GuardianPhase.Tell => GuardianTell * 1.5f,
                     GuardianPhase.Recovery => GuardianRecovery,
-                    _ => _sim.IsFuryActive ? GuardianFury : Color.black,
+                    _ => _sim.IsOpening ? GuardianRecovery : _sim.IsFuryActive ? GuardianFury : Color.black,
                 };
                 _guardianMaterial.SetColor("_EmissionColor", glow);
                 foreach (var m in _guardianSlots) m.SetColor("_EmissionColor", glow);
@@ -870,7 +901,7 @@ namespace TheArtifacts.PC.Combat
                 {
                     GuardianPhase.Tell => GuardianTell,
                     GuardianPhase.Recovery => GuardianRecovery,
-                    _ => _sim.IsFuryActive ? GuardianFury : GuardianIdle,
+                    _ => _sim.IsOpening ? GuardianRecovery : _sim.IsFuryActive ? GuardianFury : GuardianIdle,
                 };
                 _guardianMaterial.SetColor("_BaseColor", color);
             }
@@ -929,6 +960,12 @@ namespace TheArtifacts.PC.Combat
                     _motion?.Flinch();
                     _guardianHitUntil = Time.time + 0.1f;
                     if (e.Id == "double_strike") DoubleStrikeMark();
+                    if (e.Id == "ultimate_slash") UltimateBlow(e.Amount);
+                }
+                if (e.Type == CombatEventType.AbilityUsed && e.Id == "UltimateSlash")
+                {
+                    _ultimateHits = 0;
+                    _ultimateDamage = 0f;
                 }
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "DoubleStrike") _doubleHits = 0;
                 _playerMotion?.OnEvent(e);
@@ -943,6 +980,11 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : "Lightning hit nothing",
                     CombatEventType.BuffStarted => "Guardian is furious",
                     CombatEventType.AbilityRejected => $"Can't: {e.Id.Replace(":", " - ")}",
+                    CombatEventType.AbilityUsed when e.Id == "UltimateSlash" => "ULTIMATE SLASH!",
+                    CombatEventType.GuardianDamaged when e.Id == "ultimate_slash" =>
+                        _ultimateHits == PlayerRules.UltimateSlashHits ? $"  x{_ultimateHits}  {_ultimateDamage:0} in all" : null,
+                    CombatEventType.CriticalHit when e.Id == "ultimate_slash" => null,
+                    CombatEventType.GuardianStaggered when e.Id == "ultimate_slash" => null,
                     CombatEventType.GuardianDamaged when e.Id != "auto" => $"{e.Id.Replace('_', ' ')} {e.Amount:0}",
                     CombatEventType.CriticalHit => "  critical!",
                     CombatEventType.GuardianStaggered when e.Amount >= PlayerRules.DoubleStrikeStagger => "  Guardian staggers!",
@@ -1012,7 +1054,7 @@ namespace TheArtifacts.PC.Combat
             }
             else if (_sim.IsStaggered)
             {
-                Bar(cast, Mathf.Clamp01(_sim.StaggerRemaining / PlayerRules.OverpowerStagger), new Color(0.9f, 0.75f, 0.3f));
+                Bar(cast, Mathf.Clamp01(_sim.StaggerRemaining / PlayerRules.LungeStagger), new Color(0.9f, 0.75f, 0.3f));
                 GUI.Label(cast, "STAGGERED  -  it cannot strike back", _center);
             }
             else if (_sim.Phase == GuardianPhase.Incapacitated)
@@ -1033,7 +1075,7 @@ namespace TheArtifacts.PC.Combat
 
             var abilities = new[]
             {
-                (Ability.DoubleStrike, "Q Double"), (Ability.Evade, "W Evade"), (Ability.Lunge, "E Lunge"), (Ability.Overpower, "R Overpower"),
+                (Ability.DoubleStrike, "Q Double"), (Ability.Evade, "W Evade"), (Ability.Lunge, "E Lunge"), (Ability.UltimateSlash, "R Ultimate"),
                 (Ability.LightningBolt, "T Lightning"), (Ability.FireBolt, "F Fire"),
             };
             for (var i = 0; i < abilities.Length; i++)
@@ -1044,7 +1086,11 @@ namespace TheArtifacts.PC.Combat
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
                 var blocked = _sim.BlockReason(ability, spell ? _spellTarget : null);
                 Bar(slot, 1f, blocked == null ? new Color(0.2f, 0.25f, 0.35f) : new Color(0.12f, 0.12f, 0.14f));
-                GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}" : blocked is "range" or "mana" or "target" or "rooted" ? $"{label}\n{blocked}" : label, _center);
+                // Ultimate Slash lights up gold when the Guardian is open (green) and it is ready.
+                if (ability == Ability.UltimateSlash && blocked == null) Bar(slot, 1f, new Color(0.75f, 0.55f, 0.1f));
+                GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}"
+                    : blocked == "opening" ? $"{label}\nwhen green"
+                    : blocked is "range" or "mana" or "target" or "rooted" ? $"{label}\n{blocked}" : label, _center);
             }
             if (_sim.GcdRemaining > 0f)
                 Bar(new Rect(w * 0.5f - 250f, h - 28f, 500f * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 4f), 1f, Color.white);
@@ -1055,7 +1101,7 @@ namespace TheArtifacts.PC.Combat
             GUI.Label(new Rect(16f, 16f, 800f, 130f),
                 $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
                 $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
-                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Evade  E Lunge  R Overpower  A auto-attack on/off\n" +
+                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Evade  E Lunge  R Ultimate Slash (when the Guardian glows green)  A auto-attack on/off\n" +
                 "Hold F to aim Fire Bolt (strong, straight line) with the mouse, release to cast   T Lightning bursts around you (7 m)" +
                 (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
                 "Artifact skills: 1 2 3 4 C V (click two slots on the right to swap them)", _label);

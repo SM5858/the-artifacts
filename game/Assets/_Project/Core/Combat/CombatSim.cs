@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, Overpower, LightningBolt, FireBolt, Evade }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade }
 
     /// <summary>
     /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
@@ -172,6 +172,10 @@ namespace TheArtifacts.Core.Combat
         public float RootRemaining { get; private set; }
         public bool IsRooted => RootRemaining > 0f;
         public bool IsEvading => _evadeLeft > 0f;
+        /// <summary>Ultimate Slash is under way (blows still to land): she blinks around the Guardian, untouchable.</summary>
+        public bool IsUltimateActive => _strikes.Any(s => s.Ability == Ability.UltimateSlash);
+        /// <summary>Guardian hits pass through her (Evade, Ultimate Slash).</summary>
+        public bool IsUntouchable => IsEvading || IsUltimateActive;
         /// <summary>Fire Bolts in flight.</summary>
         public IReadOnlyList<SpellProjectile> Projectiles => _projectiles;
         /// <summary>The last Lightning Bolt strike's centre and time (the PC client draws it).</summary>
@@ -209,13 +213,13 @@ namespace TheArtifacts.Core.Combat
         // ---- Private state ----
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
-            { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.Overpower, 0f }, { Ability.LightningBolt, 0f },
+            { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
             { Ability.FireBolt, 0f }, { Ability.Evade, 0f },
         };
         float _slowFraction, _evadeLeft;
         Vec2 _evadeDir, _moveInput, _aimInput;
         bool _hasAim;
-        int _nextProjectileId;
+        int _nextProjectileId, _blinkCount;
         readonly List<SpellProjectile> _projectiles = new List<SpellProjectile>();
         float _playerAutoTimer;
         readonly Dictionary<string, float> _equipmentCooldowns = new Dictionary<string, float>();
@@ -229,7 +233,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The melee attack the player is dashing in to make (<see cref="Ability.None"/> for an auto-attack swing).</summary>
         Ability? _dash;
         float _dashTime, _leapTravelled;
-        /// <summary>Blows still to land: Double Strike's second hit, Overpower after its wind-up; each keeps its aim.</summary>
+        /// <summary>Blows still to land: Double Strike's second hit, Ultimate Slash's blinks; each keeps its aim.</summary>
         readonly List<(float Time, Ability Ability, WeakPoint Aim)> _strikes = new List<(float, Ability, WeakPoint)>();
 
         readonly GuardianStrategy _strategy;
@@ -289,7 +293,7 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>Crit chance right now: the Precision rating, plus the opening bonus during an opening.</summary>
         public float CritChance =>
-            Math.Min(1f, Build.CritChance + (IsOpening ? PlayerRules.OpeningCritBonus : 0f));
+            Math.Min(1f, Build.CritChance + (IsOpening || IsUltimateActive ? PlayerRules.OpeningCritBonus : 0f));
 
         /// <summary>This Guardian's lore target with the given id, or null.</summary>
         public LoreTarget FindLoreTarget(string id) => Guardian.LoreTargets.FirstOrDefault(t => t.Id == id);
@@ -495,6 +499,11 @@ namespace TheArtifacts.Core.Combat
             if (GcdRemaining > 0f) return "gcd";
             if (IsDashMelee(ability) && DistanceToGuardian > PlayerRules.DashInRange) return "range";
             if (IsRooted && (ability == Ability.Lunge || (IsDashMelee(ability) && !InMeleeRange))) return "rooted";
+            if (ability == Ability.UltimateSlash)
+            {
+                if (DistanceToGuardian > PlayerRules.UltimateSlashRange) return "range";
+                if (!IsOpening) return "opening";
+            }
             if (IsSpell(ability))
             {
                 var (manaCost, range) = SpellCost(ability);
@@ -538,7 +547,7 @@ namespace TheArtifacts.Core.Combat
             Perform(ability, target);
         }
 
-        static bool IsDashMelee(Ability ability) => ability == Ability.DoubleStrike || ability == Ability.Overpower;
+        static bool IsDashMelee(Ability ability) => ability == Ability.DoubleStrike;
 
         void StartDash(Ability ability)
         {
@@ -610,6 +619,11 @@ namespace TheArtifacts.Core.Combat
         /// <summary>A melee blow: it hits if the Guardian is in reach, keeping the aim it was made with; otherwise it whiffs.</summary>
         void Land(Ability ability, WeakPoint aim)
         {
+            if (ability == Ability.UltimateSlash)
+            {
+                BlinkStrike(aim);
+                return;
+            }
             if (!InMeleeRange)
             {
                 Emit(CombatEventType.AbilityRejected, $"{ability}:range", 0f);
@@ -626,10 +640,6 @@ namespace TheArtifacts.Core.Combat
                 case Ability.Lunge:
                     DamageGuardian(PlayerRules.LungeCoefficient * Build.Strength, "lunge", DamageType.Physical, canCrit: true,
                         stagger: PlayerRules.LungeStagger);
-                    break;
-                case Ability.Overpower:
-                    DamageGuardian(PlayerRules.OverpowerCoefficient * Build.Strength, "overpower", DamageType.Physical, canCrit: true,
-                        stagger: PlayerRules.OverpowerStagger);
                     break;
             }
             _aimedWeakPoint = aimed;
@@ -658,10 +668,12 @@ namespace TheArtifacts.Core.Combat
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.LungeCooldown);
                     break;
 
-                case Ability.Overpower:
-                    // Gathers itself, then the blow lands.
-                    _strikes.Add((Time + PlayerRules.OverpowerWindup, ability, _aimedWeakPoint));
-                    _cooldowns[ability] = Cooldown(ability, PlayerRules.OverpowerCooldown);
+                case Ability.UltimateSlash:
+                    // Twelve blinking strikes, the first at once.
+                    _blinkCount = 0;
+                    for (var i = 0; i < PlayerRules.UltimateSlashHits; i++)
+                        _strikes.Add((Time + i * PlayerRules.UltimateSlashInterval, ability, _aimedWeakPoint));
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.UltimateSlashCooldown);
                     break;
 
                 case Ability.LightningBolt:
@@ -776,6 +788,22 @@ namespace TheArtifacts.Core.Combat
             return Vec2.Distance(a + ab * t, point);
         }
 
+        /// <summary>One Ultimate Slash blow: she blinks to a new side of the Guardian (each about 150° round from the last) and strikes.</summary>
+        void BlinkStrike(WeakPoint aim)
+        {
+            var toPlayer = PlayerPosition - GuardianPosition;
+            var baseAngle = toPlayer.LengthSquared > 1e-8f ? (float)Math.Atan2(toPlayer.Y, toPlayer.X) : 0f;
+            var angle = baseAngle + 150f * (float)Math.PI / 180f * (_blinkCount == 0 ? 0f : 1f);
+            _blinkCount++;
+            var r = Guardian.BodyRadius + PlayerRules.UltimateSlashBlinkGap;
+            PlayerPosition = ClampToArena(GuardianPosition + new Vec2((float)Math.Cos(angle), (float)Math.Sin(angle)) * r);
+            var aimed = _aimedWeakPoint;
+            _aimedWeakPoint = aim;
+            DamageGuardian(PlayerRules.UltimateSlashCoefficient * Build.Strength, "ultimate_slash", DamageType.Physical, canCrit: true,
+                stagger: PlayerRules.UltimateSlashStagger);
+            _aimedWeakPoint = aimed;
+        }
+
         /// <summary>A spell of the lore target's element spends it and puts its status on the Guardian (GDD 6.7).</summary>
         void HitLore(LoreTarget lore, Element element, Ability ability)
         {
@@ -852,7 +880,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Damage taken = base × (1 − Def or Res rating) × type traits, reduced by Guard (Combat Spec 2). Tiers do not scale damage.</summary>
         void DamagePlayer(float baseDamage, string source, DamageType type)
         {
-            if (IsEvading)
+            if (IsUntouchable)
             {
                 Emit(CombatEventType.Evaded, source, 0f);
                 return;
@@ -1121,7 +1149,7 @@ namespace TheArtifacts.Core.Combat
                 return;
             }
 
-            if (t.Area.Contains(PlayerPosition) && IsEvading)
+            if (t.Area.Contains(PlayerPosition) && IsUntouchable)
             {
                 Emit(CombatEventType.Evaded, skill.Id, 0f);
                 Emit(CombatEventType.SkillMissed, skill.Id, 0f);

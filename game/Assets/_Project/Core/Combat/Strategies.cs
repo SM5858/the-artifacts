@@ -49,7 +49,7 @@ namespace TheArtifacts.Core.Combat
         sealed class Steady : GuardianStrategy
         {
             int _next;
-            public override float Interval => 8f;
+            public override float Interval => 6f;
 
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
@@ -62,7 +62,7 @@ namespace TheArtifacts.Core.Combat
         sealed class Aggressive : GuardianStrategy
         {
             const int FavoredWeight = 3;
-            public override float Interval => 5.5f;
+            public override float Interval => 4.5f;
 
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
@@ -76,7 +76,7 @@ namespace TheArtifacts.Core.Combat
         sealed class Combo : GuardianStrategy
         {
             int _next;
-            public override float Interval => 12f;
+            public override float Interval => 9f;
 
             int _nextControl, _nextFollow;
 
@@ -100,7 +100,7 @@ namespace TheArtifacts.Core.Combat
         {
             const float FarDistance = 8f;
             int _fallback;
-            public override float Interval => 7f;
+            public override float Interval => 5.5f;
 
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {

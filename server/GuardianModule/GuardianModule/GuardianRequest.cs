@@ -53,7 +53,7 @@ namespace GuardianModule
                     ["precision"] = (int)Math.Round(build[StatKind.Precision]),
                     ["speed"] = (int)Math.Round(build[StatKind.Speed]),
                 },
-                new[] { "double_strike", "evade", "lunge", "overpower", "lightning_bolt", "fire_bolt" },
+                new[] { "double_strike", "evade", "lunge", "ultimate_slash", "lightning_bolt", "fire_bolt" },
                 build.Artifacts.Select(a => a.Id),
                 eased);
 
@@ -122,10 +122,10 @@ namespace GuardianModule
 
         static string StrategyBehavior(string id) => id switch
         {
-            "steady" => "one skill every 8 s in a fixed rotation (most predictable)",
-            "aggressive" => "one skill every 5.5 s, favoring Cleave and Charge",
-            "combo" => "every 12 s, two skills back to back",
-            "reactive" => "every 7 s, picks by distance to the player",
+            "steady" => "one skill every 6 s in a fixed rotation (most predictable)",
+            "aggressive" => "one skill every 4.5 s, favoring Cleave and Charge",
+            "combo" => "every 9 s, two skills back to back, crowd control first when the set has it",
+            "reactive" => "every 5.5 s, picks by distance to the player",
             _ => "",
         };
 

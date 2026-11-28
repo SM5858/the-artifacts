@@ -25,7 +25,7 @@ namespace TheArtifacts.Core.Combat
         public const float AutoCoefficient = 1.5f;
 
         /// <summary>
-        /// Dash-in: a melee attack (Double Strike, Overpower, or an auto-attack swing) used out of melee range but within
+        /// Dash-in: a melee attack (Double Strike or an auto-attack swing) used out of melee range but within
         /// this distance of the Guardian's body dashes the player in at <see cref="DashSpeed"/> and strikes on arrival.
         /// </summary>
         public const float DashInRange = 8f;
@@ -42,7 +42,6 @@ namespace TheArtifacts.Core.Combat
         public const float AutoStagger = 0.4f;
         public const float DoubleStrikeStagger = 0.4f;  // each of its two hits
         public const float LungeStagger = 0.7f;
-        public const float OverpowerStagger = 1.0f;
         public const float SpellStagger = 0.4f;
 
         /// <summary>Double Strike (Q): two quick hits, the second <see cref="DoubleStrikeInterval"/> after the first.</summary>
@@ -68,13 +67,23 @@ namespace TheArtifacts.Core.Combat
         public const float LungeDistance = 12f;
         public const float LungeCoefficient = 1.5f;
         /// <summary>Lunge is a leap: up to <see cref="LungeDistance"/> toward the Guardian over this long, striking on landing.</summary>
-        public const float LungeLeapTime = 0.6f;
+        public const float LungeLeapTime = 0.75f;
 
-        /// <summary>Overpower, the ultimate on key 4: a big melee hit on a long cooldown.</summary>
-        public const float OverpowerCooldown = 45f;
-        public const float OverpowerCoefficient = 8.0f;
-        /// <summary>Overpower gathers itself (an aura) this long before the blow lands; she holds her ground meanwhile.</summary>
-        public const float OverpowerWindup = 0.3f;
+        /// <summary>
+        /// Ultimate Slash (R) [DECIDED 2026-11-28; replaced Overpower]: only while the Guardian is open (it glows green:
+        /// recovering from a skill, or the Book Keeper's fear), within <see cref="UltimateSlashRange"/> of its body. She blinks
+        /// around it and strikes <see cref="UltimateSlashHits"/> times, <see cref="UltimateSlashInterval"/> apart, untouchable
+        /// meanwhile; every hit counts as in an opening and staggers. A special-situation skill, so it hits hardest:
+        /// 12 × 1.0 × Strength in all (Overpower was 8 ×).
+        /// </summary>
+        public const float UltimateSlashCooldown = 30f;
+        public const int UltimateSlashHits = 12;
+        public const float UltimateSlashCoefficient = 1.0f;   // per hit
+        public const float UltimateSlashInterval = 0.09f;
+        public const float UltimateSlashRange = 8f;
+        public const float UltimateSlashStagger = 0.3f;
+        /// <summary>How far from the Guardian's body each blink puts her.</summary>
+        public const float UltimateSlashBlinkGap = 1.6f;
 
         /// <summary>Opening: while the Guardian recovers from a skill, player attacks gain this much crit chance.</summary>
         public const float OpeningCritBonus = 0.5f;
@@ -133,8 +142,11 @@ namespace TheArtifacts.Core.Combat
         public const float MpPerPoint = 10f;
         public const float PointsPerSpeed = 2f;
 
-        /// <summary>The strongest hit (a critical Overpower) may take at most this share of T1 HP.</summary>
-        public const float MaxBurstShareOfLowestTier = 0.5f;
+        /// <summary>
+        /// The strongest burst (Ultimate Slash, every hit critical) may take at most this share of T1 HP. 0.5 for Overpower's
+        /// single hit; 0.75 since 2026-11-28, when the student asked for a stronger, situational ultimate.
+        /// </summary>
+        public const float MaxBurstShareOfLowestTier = 0.75f;
 
         /// <summary>Points per slot; a Masterpiece's points rise with crafting skill and materials up to the max.</summary>
         public static int Points(GeneralGrade grade) => grade switch
@@ -148,9 +160,9 @@ namespace TheArtifacts.Core.Combat
         public const int MasterpieceMinPoints = 20;
         public const int MasterpieceMaxPoints = 23;
 
-        /// <summary>The strongest single hit for this Strength: a critical Overpower (Combat Spec 2, 3.2).</summary>
+        /// <summary>The strongest burst for this Strength: Ultimate Slash with every hit critical (Combat Spec 2, 3.2).</summary>
         public static float StrongestHit(float strength) =>
-            PlayerRules.OverpowerCoefficient * PlayerRules.CritMultiplier * strength;
+            PlayerRules.UltimateSlashHits * PlayerRules.UltimateSlashCoefficient * PlayerRules.CritMultiplier * strength;
 
         /// <summary>
         /// Least flat-stat points an artifact of each grade carries [DECIDED 2026-11-28], every grade above the best

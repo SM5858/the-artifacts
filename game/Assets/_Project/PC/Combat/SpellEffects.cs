@@ -185,6 +185,30 @@ namespace TheArtifacts.PC.Combat
             _bursts.Add((quad, m, light, Time.time, life, from, to, color));
         }
 
+        /// <summary>Ultimate Slash: a gold-white flash where she blinks in, with a few sparks.</summary>
+        public void Blink(Vector3 at)
+        {
+            Burst(at, 0.4f, 2.6f, 0.2f, new Color(1f, 0.85f, 0.4f), 0f);
+            for (var i = 0; i < 6; i++)
+                Spark(at, Random.onUnitSphere * Random.Range(3f, 7f), Random.Range(0.2f, 0.4f), new Color(1f, 0.9f, 0.55f), 0.2f);
+        }
+
+        /// <summary>Ultimate Slash's last blow: a great gold burst on the Guardian, a shockwave, and a shower of sparks.</summary>
+        public void UltimateFinish(Vector3 at, Vector3 floor)
+        {
+            var gold = new Color(1f, 0.8f, 0.3f);
+            Burst(at, 1f, 6f, 0.25f, Color.white, 0f);
+            Burst(at, 2f, 10f, 0.7f, gold, 18f);
+            Ring(new Vector3(floor.x, 0.12f, floor.z), 1f, 9f, 0.6f, gold);
+            Ring(new Vector3(floor.x, 0.12f, floor.z), 0.5f, 6f, 0.45f, Color.white);
+            for (var i = 0; i < 40; i++)
+            {
+                var dir = Random.onUnitSphere;
+                dir.y = Mathf.Abs(dir.y) + 0.2f;
+                Spark(at, dir.normalized * Random.Range(6f, 15f), Random.Range(0.5f, 1f), i % 2 == 0 ? gold : Color.white, 0.3f);
+            }
+        }
+
         /// <summary>
         /// A fireball's explosion: a white flash, a rolling orange fireball that swells and fades, a shockwave ring racing
         /// out over the floor, and embers flung outward that fall. <paramref name="size"/> 1 for a hit, smaller for a miss.

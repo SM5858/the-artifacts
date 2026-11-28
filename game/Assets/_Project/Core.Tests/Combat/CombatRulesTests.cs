@@ -154,6 +154,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("DoubleStrike:cooldown"));
 
             RunFor(sim, 5f);
+            sim.ApplyGuardianStatus(GuardianStatus.Stun, 3f);  // no opening, so no crit, whatever the Guardian was doing
             Finish(sim, Ability.DoubleStrike);
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike"), Is.EqualTo(AtT3(4f * PlayerRules.DoubleStrikeCoefficient * 40f)).Within(1e-3));
         }
@@ -401,7 +402,9 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void Owl_PeeksOutOnItsSchedule()
         {
-            var sim = AlmaMater();
+            // A player who cannot fall, so the fight runs long enough to watch the schedule.
+            var tank = new PlayerBuild(new BaseStats { Hp = 1e7f, Mp = 100f, Strength = 40f, Intelligence = 40f }, null);
+            var sim = new CombatSim(tank, PrototypeContent.DefaultSetup, seed: 1, PrototypeContent.GuardianById("alma_mater"));
             var owl = sim.FindWeakPoint("owl");
             bool At(float t) { RunUntil(sim, s => s.Time >= t, 60f); return sim.IsWeakPointExposed("owl"); }
 
@@ -504,9 +507,9 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
 
             Use(sim, Ability.DoubleStrike);
-            Use(sim, Ability.Overpower);
+            Use(sim, Ability.Lunge);
 
-            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("Overpower:gcd"));
+            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("Lunge:gcd"));
         }
 
         [Test]
@@ -569,20 +572,38 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void Overpower_WindsUpBeforeTheBlow_AndRootsHer()
+        public void UltimateSlash_OnlyWhileTheGuardianIsOpen()
         {
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             Engage(sim);
-            var at = sim.PlayerPosition;
+            Assert.That(sim.BlockReason(Ability.UltimateSlash), Is.EqualTo("opening"));
+            Use(sim, Ability.UltimateSlash);
+            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("UltimateSlash:opening"));
 
-            Use(sim, Ability.Overpower);
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "overpower"), Is.Zero);
-            RunUntil(sim, s => !s.IsCommitted, 1f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            Assert.That(sim.BlockReason(Ability.UltimateSlash), Is.Null);
+        }
 
-            Assert.That(Vec2.Distance(sim.PlayerPosition, at), Is.LessThan(1e-4f));
-            var blow = sim.Events.First(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "overpower");
-            var used = sim.Events.Last(e => e.Type == CombatEventType.AbilityUsed && e.Id == "Overpower");
-            Assert.That(blow.Time - used.Time, Is.EqualTo(PlayerRules.OverpowerWindup).Within(Dt));
+        [Test]
+        public void UltimateSlash_BlinksAroundTheGuardian_TwelveTimes_Untouchable()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+            var hp = sim.PlayerHp;
+            var positions = new System.Collections.Generic.List<Vec2>();
+
+            Use(sim, Ability.UltimateSlash);
+            Assert.That(sim.CooldownRemaining(Ability.UltimateSlash), Is.EqualTo(PlayerRules.UltimateSlashCooldown).Within(Dt));
+            RunUntil(sim, s => { positions.Add(s.PlayerPosition); return !s.IsUltimateActive; }, 3f);
+
+            var hits = sim.Events.Where(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "ultimate_slash").ToArray();
+            Assert.That(hits.Length, Is.EqualTo(PlayerRules.UltimateSlashHits));
+            var plain = AtT3(PlayerRules.UltimateSlashCoefficient * 40f);
+            foreach (var h in hits)
+                Assert.That(h.Amount, Is.EqualTo(plain).Within(1e-3).Or.EqualTo(plain * PlayerRules.CritMultiplier).Within(1e-3));
+            Assert.That(positions.Distinct().Count(), Is.GreaterThan(6), "she blinks from side to side");
+            Assert.That(sim.PlayerHp, Is.EqualTo(hp));
         }
 
         // ---------- Dash-in and stagger (Combat Spec 2) ----------
@@ -644,10 +665,10 @@ namespace TheArtifacts.Core.Tests.Combat
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             Assert.That(sim.DistanceToGuardian, Is.GreaterThan(PlayerRules.DashInRange));
 
-            Use(sim, Ability.Overpower);
+            Use(sim, Ability.DoubleStrike);
 
             Assert.That(sim.IsDashing, Is.False);
-            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("Overpower:range"));
+            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("DoubleStrike:range"));
         }
 
         [Test]
@@ -692,19 +713,20 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             Engage(sim);
-            // Strike just before its first skill is due (the steady strategy's first skill comes at 8 s).
-            RunUntil(sim, s => s.Time >= 7.5f, 8f);
+            // Strike just before its first skill is due (the steady strategy's first skill comes after one interval).
+            var due = GuardianStrategy.Create("steady").Interval;
+            RunUntil(sim, s => s.Time >= due - 0.35f, due);
             Assert.That(sim.Phase, Is.EqualTo(GuardianPhase.Idle));
-            Finish(sim, Ability.Overpower);
+            Finish(sim, Ability.DoubleStrike);
             Assert.That(sim.IsStaggered, Is.True);
-            Assert.That(sim.Time, Is.LessThan(8f));
+            Assert.That(sim.Time, Is.LessThan(due));
 
             RunUntil(sim, s => s.Phase == GuardianPhase.Tell, 3f);
 
             var staggered = sim.Events.Last(e => e.Type == CombatEventType.GuardianStaggered);
             var tell = sim.Events.First(e => e.Type == CombatEventType.TellStarted);
-            Assert.That(tell.Time, Is.GreaterThanOrEqualTo(staggered.Time + PlayerRules.OverpowerStagger - 1e-3f));
-            Assert.That(tell.Time, Is.LessThan(staggered.Time + PlayerRules.OverpowerStagger + 0.1f));
+            Assert.That(tell.Time, Is.GreaterThanOrEqualTo(staggered.Time + PlayerRules.DoubleStrikeStagger - 1e-3f));
+            Assert.That(tell.Time, Is.LessThan(staggered.Time + PlayerRules.DoubleStrikeStagger + 0.1f));
         }
 
         // ---------- Body radius (Combat Spec 4.8) ----------
@@ -764,16 +786,9 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void Overpower_IsAnEightTimesStrengthHit_OnALongCooldown()
+        public void UltimateSlash_OutHitsOverpower()
         {
-            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
-            Engage(sim);
-
-            Use(sim, Ability.Overpower);   // outside an opening, so no crit for a starter
-            Assert.That(sim.CooldownRemaining(Ability.Overpower), Is.EqualTo(PlayerRules.OverpowerCooldown).Within(Dt));
-            RunUntil(sim, s => !s.IsCommitted, 1f);
-
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "overpower"), Is.EqualTo(AtT3(320f)).Within(1e-3));
+            Assert.That(PlayerRules.UltimateSlashHits * PlayerRules.UltimateSlashCoefficient, Is.GreaterThan(8f), "Overpower was 8 × Strength");
         }
 
         [Test]
@@ -786,8 +801,9 @@ namespace TheArtifacts.Core.Tests.Combat
                 var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed);
                 Engage(sim);
                 RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
-                Finish(sim, Ability.Overpower);
-                if (sim.Events.Any(e => e.Type == CombatEventType.CriticalHit && e.Id == "overpower")) crits++;
+                Use(sim, Ability.DoubleStrike);  // its first hit lands at once, in the opening
+                var first = sim.Events.First(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike");
+                if (sim.Events.Any(e => e.Type == CombatEventType.CriticalHit && e.Id == "double_strike" && e.Time == first.Time)) crits++;
             }
             Assert.That(crits / (double)fights, Is.EqualTo(PlayerRules.OpeningCritBonus).Within(0.1));
         }
@@ -964,7 +980,7 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void EchoBlade_OverpowerInAnOpeningResetsLunge()
+        public void EchoBlade_UltimateSlashInAnOpeningResetsLunge()
         {
             var sim = Sim(TestArtifacts.With(TestArtifacts.EchoBlade), "T3", "steady", "cleave", "slam", "charge");
             Use(sim, Ability.Lunge);
@@ -972,7 +988,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
 
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
-            Use(sim, Ability.Overpower);
+            Use(sim, Ability.UltimateSlash);
 
             Assert.That(sim.CooldownRemaining(Ability.Lunge), Is.Zero);
         }
@@ -1068,14 +1084,15 @@ namespace TheArtifacts.Core.Tests.Combat
         // ---------- Strategies ----------
 
         [Test]
-        public void Steady_UsesFixedRotationEveryEightSeconds()
+        public void Steady_UsesFixedRotationOnItsInterval()
         {
+            var every = GuardianStrategy.Create("steady").Interval;  // 6 s since 2026-11-28 (8 s before)
             var sim = Sim(PrototypeContent.GearedBuild, "T1", "steady", "cleave", "slam", "charge");
-            RunFor(sim, 33f);
+            RunFor(sim, 4f * every + 1f);
 
             var tells = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).ToArray();
             Assert.That(tells.Select(e => e.Id).Take(4), Is.EqualTo(new[] { "cleave", "slam", "charge", "cleave" }));
-            Assert.That(tells.Select(e => e.Time).Take(4), Is.EqualTo(new[] { 8f, 16f, 24f, 32f }).Within(Dt * 1.5f));
+            Assert.That(tells.Select(e => e.Time).Take(4), Is.EqualTo(new[] { every, 2f * every, 3f * every, 4f * every }).Within(Dt * 1.5f));
         }
 
         [Test]

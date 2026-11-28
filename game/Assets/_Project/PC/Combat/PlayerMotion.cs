@@ -36,6 +36,13 @@ namespace TheArtifacts.PC.Combat
         /// own height, then bring her back to where she stands (the sim position does not move).
         /// </summary>
         public float ReachHeight = 1.25f;
+        /// <summary>
+        /// Height of the top of the Guardian's head, metres. Lunge leaps higher than it and comes down on the head
+        /// [DECIDED 2026-11-28].
+        /// </summary>
+        public float GuardianTop = 2f;
+        bool _ultimate;
+        int _ultimateCut;
         /// <summary>Her own chest height, metres: no rise for a Guardian this size or smaller.</summary>
         const float OwnChest = 1.25f;
         Action _action;
@@ -114,6 +121,7 @@ namespace TheArtifacts.PC.Combat
             switch (e.Type)
             {
                 case CombatEventType.GuardianDamaged when e.Id == "auto": Play(Action.Slash); break;
+                case CombatEventType.GuardianDamaged when e.Id == "ultimate_slash": Play((_ultimateCut++ & 1) == 0 ? Action.Slash : Action.Double); break;
                 case CombatEventType.PlayerDamaged when e.Amount > 0f: _flinch = 1f; break;
                 case CombatEventType.DashStarted: Play(Action.Dash); break;
                 case CombatEventType.AbilityUsed:
@@ -121,6 +129,7 @@ namespace TheArtifacts.PC.Combat
                     {
                         case "DoubleStrike": Play(Action.Double); break;
                         case "Lunge": Play(Action.Lunge); break;
+                        case "UltimateSlash": break;  // each blink's blow plays its own cut
                         case "Overpower": Play(Action.Overpower); break;
                         case "Evade": Play(Action.Dash); break;
                         case "Guard": case "auto_attack_on": case "auto_attack_off": break;
@@ -205,7 +214,9 @@ namespace TheArtifacts.PC.Combat
             var velocity = _velocity;
             var speed = velocity.Length;
             var alive = sim.Outcome != CombatOutcome.Loss;
-            _moving = Damp(_moving, alive && speed > 0.5f ? 1f : 0f, 8f, dt);
+            // Ultimate Slash teleports her between blows: that is not running.
+            _ultimate = sim.IsUltimateActive;
+            _moving = Damp(_moving, alive && speed > 0.5f && !_ultimate ? 1f : 0f, _ultimate ? 30f : 8f, dt);
             _runPhase += dt * Mathf.Min(speed, 12f) * Stride;
             _guard = Damp(_guard, sim.GuardRemaining > 0f ? 1f : 0f, 14f, dt);
             _flinch = Mathf.Max(0f, _flinch - dt / 0.25f);
@@ -220,10 +231,11 @@ namespace TheArtifacts.PC.Combat
 
             // Face where she is going while she moves (even mid-swing or mid-cast); standing, face the Guardian.
             var toGuardian = sim.GuardianPosition - sim.PlayerPosition;
-            var face = speed > 0.5f ? velocity : toGuardian;
+            var face = speed > 0.5f && !_ultimate ? velocity : toGuardian;
             if (alive && face.LengthSquared > 1e-6f)
-                _frame.rotation = Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y)),
-                    1f - Mathf.Exp(-14f * dt));
+                _frame.rotation = _ultimate
+                    ? Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y))  // each blink lands facing it
+                    : Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y)), 1f - Mathf.Exp(-14f * dt));
 
             Pose();
             Cape(velocity, dt);
@@ -293,8 +305,6 @@ namespace TheArtifacts.PC.Combat
                 case Action.Slash: return Ramp(0f, 0.25f) * (1f - Ramp(0.55f, 1f));
                 case Action.Double: return Ramp(0f, 0.1f) * (1f - Ramp(0.62f, 1f));
                 case Action.Overpower: return Ramp(0.1f, 0.4f) * (1f - Ramp(0.65f, 1f));
-                // The leap's own arc carries her up; the reach takes over as she comes down onto the Guardian's chest.
-                case Action.Lunge: return Ramp(0.3f, 0.55f) * (1f - Ramp(0.72f, 1f));
                 default: return 0f;
             }
         }
@@ -336,17 +346,40 @@ namespace TheArtifacts.PC.Combat
             // The body: a light bob as she runs, the clip's steps and crouches, a leap's arc, a fall backwards.
             var bob = m * 0.05f * Mathf.Abs(Mathf.Cos(a));
             var crouch = 0.06f * g;
-            var leap = _leap >= 0f ? LeapHeight * 4f * _leap * (1f - _leap) : 0f;
-            var root = new Vector3(p.Root.x * plant, p.Root.y + leap, p.Root.z * plant);
+            var scale = Mathf.Max(1e-3f, _frame.lossyScale.y);
+            var root = new Vector3(p.Root.x * plant, p.Root.y, p.Root.z * plant);
 
-            // The reach: up to the Guardian's chest and in to its body while the blow lands, then back (see ReachHeight).
-            var reach = plant * Reach(u);
-            if (reach > 0f)
+            if (_action == Action.Lunge)
             {
-                var scale = Mathf.Max(1e-3f, _frame.lossyScale.y);
-                var up = Mathf.Max(0f, ReachHeight - OwnChest);
-                var forward = Mathf.Clamp(_gap - 0.45f, 0f, 3.5f);
-                root += new Vector3(0f, up, forward) * (reach / scale);
+                // Lunge: up over the Guardian's head (feet above it at the top of the arc), then down onto the head, where
+                // she holds the cut a moment before dropping back to the floor.
+                var headRise = Mathf.Max(0f, GuardianTop - OwnChest - 0.1f);
+                var landed = PlayerRules.LungeLeapTime / _actionLength;
+                float lift, toward;
+                if (_leap >= 0f)
+                {
+                    var arc = Mathf.Max(LeapHeight, GuardianTop + 0.5f - 0.5f * headRise);
+                    lift = headRise * Smooth(_leap) + arc * 4f * _leap * (1f - _leap);
+                    toward = Smooth(_leap);
+                }
+                else
+                {
+                    var down = Smooth(Mathf.Clamp01((u - landed - 0.1f) / 0.25f));
+                    lift = headRise * (1f - down);
+                    toward = 1f - down;
+                }
+                root += new Vector3(0f, lift, Mathf.Clamp(_gap - 0.3f, 0f, 3.5f) * toward) / scale;
+            }
+            else
+            {
+                // The reach: up to the Guardian's chest and in to its body while the blow lands, then back (see ReachHeight).
+                var reach = plant * Reach(u);
+                if (reach > 0f)
+                {
+                    var up = Mathf.Max(0f, ReachHeight - OwnChest);
+                    var forward = Mathf.Clamp(_gap - 0.45f, 0f, 3.5f);
+                    root += new Vector3(0f, up, forward) * (reach / scale);
+                }
             }
             _root.localPosition = _rootPosition + new Vector3(0f, bob - crouch - 0.05f * f, 0f) + root;
             _root.localRotation = Quaternion.AngleAxis(-80f * f - 6f * fl, Vector3.right) * _rootRotation;
@@ -573,35 +606,35 @@ namespace TheArtifacts.PC.Combat
             },
 
             // Lunge: a crouch, a leap (CombatSim.LeapProgress lifts her; the legs tuck), the blade raised high behind her
-            // head, and a downward cut as she lands in a deep, wide crouch (the hit lands with her, 0.6 s in, CombatSim LungeLeapTime).
+            // head, and a downward cut as she lands in a deep, wide crouch (the hit lands with her, 0.75 s in, CombatSim LungeLeapTime).
             [Action.Lunge] = new[]
             {
                 new Key { T = 0f },
-                new Key { T = 0.05f, Root = V(0f, -0.12f, 0f), SpinePitch = 10f, ChestPitch = 12f,
+                new Key { T = 0.06f, Root = V(0f, -0.12f, 0f), SpinePitch = 10f, ChestPitch = 12f,
                     LegL = new Vector2(-25f, 55f), LegR = new Vector2(-25f, 55f),
                     ArmR = 1f, UpperR = V(0.3f, -0.6f, -0.7f), ForeR = V(0.3f, -0.7f, -0.6f), BladeR = V(0f, 1f, 0f),
                     ArmL = 1f, UpperL = V(-0.3f, -0.6f, -0.7f), ForeL = V(-0.3f, -0.7f, -0.6f) },
-                new Key { T = 0.24f, SpinePitch = -6f, ChestPitch = -14f,
+                new Key { T = 0.3f, SpinePitch = -6f, ChestPitch = -14f,
                     LegL = new Vector2(-50f, 85f), LegR = new Vector2(-35f, 95f),
                     ArmR = 1f, UpperR = V(0.25f, 0.95f, 0.05f), ForeR = V(0.15f, 0.7f, -0.7f), BladeR = V(0f, 0.6f, 0.8f),
                     ArmL = 1f, UpperL = V(-0.7f, 0.4f, 0.4f), ForeL = V(-0.7f, 0.5f, 0.5f) },
-                new Key { T = 0.44f, SpinePitch = -8f, ChestPitch = -18f,
+                new Key { T = 0.55f, SpinePitch = -8f, ChestPitch = -18f,
                     LegL = new Vector2(-55f, 95f), LegR = new Vector2(-40f, 100f),
                     ArmR = 1f, UpperR = V(0.2f, 1f, -0.1f), ForeR = V(0.1f, 0.55f, -0.85f), BladeR = V(0f, 0.85f, 0.5f),
                     ArmL = 1f, UpperL = V(-0.75f, 0.35f, 0.4f), ForeL = V(-0.7f, 0.5f, 0.5f) },
-                new Key { T = 0.53f, SpinePitch = 6f, ChestPitch = 16f,
+                new Key { T = 0.66f, SpinePitch = 6f, ChestPitch = 16f,
                     LegL = new Vector2(-50f, 80f), LegR = new Vector2(-20f, 80f),
                     ArmR = 1f, UpperR = V(0.15f, 0.55f, 0.8f), ForeR = V(0.08f, 0.15f, 1f), BladeR = V(0f, 1f, 0.2f),
                     ArmL = 1f, UpperL = V(-0.7f, 0f, -0.5f), ForeL = V(-0.7f, -0.2f, -0.5f), Trail = 1f },
-                new Key { T = 0.61f, Root = V(0f, -0.3f, 0.1f), SpinePitch = 18f, ChestPitch = 32f,
+                new Key { T = 0.76f, Root = V(0f, -0.3f, 0.1f), SpinePitch = 18f, ChestPitch = 32f,
                     LegL = new Vector2(-55f, 100f), LegR = new Vector2(30f, 95f),
                     ArmR = 1f, UpperR = V(0.15f, -0.55f, 0.8f), ForeR = V(0.08f, -0.8f, 0.6f), BladeR = V(0f, 0.5f, 0.9f),
                     ArmL = 1f, UpperL = V(-0.6f, -0.3f, -0.7f), ForeL = V(-0.5f, -0.5f, -0.7f), Trail = 1f },
-                new Key { T = 0.8f, Root = V(0f, -0.28f, 0.1f), SpinePitch = 16f, ChestPitch = 28f,
+                new Key { T = 1.0f, Root = V(0f, -0.28f, 0.1f), SpinePitch = 16f, ChestPitch = 28f,
                     LegL = new Vector2(-55f, 100f), LegR = new Vector2(30f, 95f),
                     ArmR = 1f, UpperR = V(0.15f, -0.6f, 0.75f), ForeR = V(0.08f, -0.85f, 0.5f), BladeR = V(0f, 0.5f, 0.9f),
                     ArmL = 1f, UpperL = V(-0.6f, -0.3f, -0.7f), ForeL = V(-0.5f, -0.5f, -0.7f) },
-                new Key { T = 1.1f },
+                new Key { T = 1.4f },
             },
 
             // Overpower: she gathers herself (the aura rises) with the blade cocked high over her right shoulder and the left

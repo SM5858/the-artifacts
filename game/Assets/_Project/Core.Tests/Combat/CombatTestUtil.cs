@@ -126,8 +126,8 @@ namespace TheArtifacts.Core.Tests.Combat
             Ability act = Ability.None;
             if (sim.InMeleeRange)
             {
-                // Save Overpower for an opening, where its crit chance is highest.
-                if (sim.IsOpening && sim.BlockReason(Ability.Overpower) == null) act = Ability.Overpower;
+                // Ultimate Slash only works in an opening.
+                if (sim.IsOpening && sim.BlockReason(Ability.UltimateSlash) == null) act = Ability.UltimateSlash;
                 else if (sim.BlockReason(Ability.DoubleStrike) == null) act = Ability.DoubleStrike;
             }
             else if (sim.DistanceToGuardian > 6f && !threats.Any() && sim.BlockReason(Ability.Lunge) == null)

@@ -145,10 +145,13 @@ namespace TheArtifacts.PC.Combat
             _light.intensity = 0f;
         }
 
+        /// <summary>Set while Ultimate Slash runs: a wide gold trail streams behind the blade through every blink.</summary>
+        public bool Ultimate;
+
         public void Update(PlayerMotion motion)
         {
-            var overpower = motion.Current == PlayerMotion.Action.Overpower;
-            var cutting = motion.Trail > 0.05f;
+            var overpower = motion.Current == PlayerMotion.Action.Overpower || Ultimate;
+            var cutting = motion.Trail > 0.05f || Ultimate;
             if (cutting && !_cutting)
             {
                 // Overpower's cut leaves a wide, bright mark that lingers; the others a quick, thin streak.
