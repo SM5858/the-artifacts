@@ -60,8 +60,8 @@ namespace TheArtifacts.PC.Game
         {
             public string GuardianId;
             public Vector3 Position;
-            public Material Ring, Beam;
-            public Transform BeamTransform;
+            public Material Ring, Beam, Veil, Splash;
+            public Transform BeamTransform, VeilTransform, SplashTransform;
         }
 
         readonly Transform _root, _player;
@@ -126,9 +126,17 @@ namespace TheArtifacts.PC.Game
                 var at = Local(x, y);
                 var mark = new Landmark { GuardianId = id, Position = _root.TransformPoint(at) };
                 mark.Ring = new Material(unlit);
-                mark.Beam = new Material(unlit);
+                // A column of light pouring down onto the open dungeon [DECIDED 2026-11-28]: streaks fall through a bright
+                // core and a wide, faint veil, and splash where they land.
+                mark.Beam = PlayerEffects.Additive(Streaks());
+                mark.Veil = PlayerEffects.Additive(Streaks());
+                mark.Splash = PlayerEffects.Additive(PlayerEffects.SoftDot(64));
                 var ring = Cylinder("Ring " + id, at + Vector3.up * 0.03f, new Vector3(6f, 0.02f, 6f), mark.Ring);
-                mark.BeamTransform = Cylinder("Beam " + id, at + Vector3.up * 15f, new Vector3(0.35f, 15f, 0.35f), mark.Beam);
+                mark.BeamTransform = Cylinder("Beam " + id, at + Vector3.up * 20f, new Vector3(1.4f, 20f, 1.4f), mark.Beam);
+                mark.VeilTransform = Cylinder("Light veil " + id, at + Vector3.up * 20f, new Vector3(3.6f, 20f, 3.6f), mark.Veil);
+                mark.SplashTransform = Primitive(PrimitiveType.Quad, "Light splash " + id, at + Vector3.up * 0.08f, new Vector3(9f, 9f, 1f), mark.Splash);
+                mark.SplashTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                foreach (var t in new[] { mark.BeamTransform, mark.VeilTransform, mark.SplashTransform }) WhiteVertexColors(t);
                 Box("Pedestal " + id, at + Vector3.up * 0.4f, new Vector3(2.2f, 0.8f, 2.2f), stone);
                 _blocked.Add(new Rect(x - 1.1f / MetresPerUnit, y - 1.1f / MetresPerUnit, 2.2f / MetresPerUnit, 2.2f / MetresPerUnit));
                 var model = statue?.Invoke(id);
@@ -216,9 +224,17 @@ namespace TheArtifacts.PC.Game
                 var state = profile != null ? Progress.State(profile, mark.GuardianId, DateTime.UtcNow) : DungeonState.Locked;
                 var color = StateColor(state);
                 mark.Ring.SetColor("_BaseColor", color * (mark.GuardianId == Nearby ? 1.2f : pulse));
-                mark.Beam.SetColor("_BaseColor", color);
-                var width = state == DungeonState.Open ? 0.5f + 0.1f * Mathf.Sin(Time.time * 4f) : 0.25f;
-                mark.BeamTransform.localScale = new Vector3(width, 15f, width);
+                var open = state == DungeonState.Open;
+                var light = open ? new Color(1f, 0.85f, 0.45f) : color * 0.5f;
+                mark.Beam.SetColor("_BaseColor", light * (open ? 0.9f : 0.4f));
+                mark.Veil.SetColor("_BaseColor", light * (open ? 0.35f : 0.12f));
+                mark.Splash.SetColor("_BaseColor", light * (open ? 0.8f + 0.2f * Mathf.Sin(Time.time * 5f) : 0.2f));
+                // The streaks pour downward; the veil a little slower, so the two layers shimmer against each other.
+                mark.Beam.SetTextureOffset("_BaseMap", new Vector2(0f, Time.time * 1.6f));
+                mark.Veil.SetTextureOffset("_BaseMap", new Vector2(0.37f, Time.time * 0.9f));
+                var swell = open ? 1f + 0.06f * Mathf.Sin(Time.time * 3f) : 0.5f;
+                mark.BeamTransform.localScale = new Vector3(1.4f * swell, 20f, 1.4f * swell);
+                mark.SplashTransform.localScale = new Vector3(9f * swell, 9f * swell, 1f);
             }
 
             var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + Vector3.forward * 2f;
@@ -231,6 +247,46 @@ namespace TheArtifacts.PC.Game
             camera.transform.position = Vector3.SmoothDamp(camera.transform.position, target, ref _cameraVelocity, 0.15f, Mathf.Infinity, dt);
             camera.transform.rotation = Quaternion.Slerp(camera.transform.rotation,
                 Quaternion.LookRotation(lookAt - camera.transform.position), 1f - Mathf.Exp(-20f * dt));
+        }
+
+        string _notice;
+        float _noticeUntil;
+
+        /// <summary>A banner across the top of the campus for a while (the artifact just earned).</summary>
+        public void Notify(string text)
+        {
+            _notice = text;
+            _noticeUntil = Time.time + 8f;
+        }
+
+        public void ClearNotice() => _notice = null;
+
+        static Texture2D _streaks;
+
+        /// <summary>Vertical streaks of light, each brightest at its leading (lower) end and fading behind: falling light.</summary>
+        static Texture2D Streaks()
+        {
+            if (_streaks != null) return _streaks;
+            const int w = 64, h = 256;
+            var px = new Color32[w * h];
+            var rng = new System.Random(5);
+            for (var x = 0; x < w; x++)
+            {
+                var strength = 0.25f + 0.75f * (float)rng.NextDouble();
+                var length = 40 + rng.Next(120);
+                var start = rng.Next(h);
+                for (var y = 0; y < h; y++)
+                {
+                    var along = ((y - start) % h + h) % h;  // 0 at the head, growing upward behind it
+                    var trail = along < length ? Mathf.Pow(1f - along / (float)length, 1.5f) : 0f;
+                    var v = Mathf.Clamp01(0.18f + strength * trail);
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(v * 255f));
+                }
+            }
+            _streaks = new Texture2D(w, h, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
+            _streaks.SetPixels32(px);
+            _streaks.Apply();
+            return _streaks;
         }
 
         /// <summary>Names over the landmarks and the hub's own HUD, in GUI coordinates at the given scale.</summary>
@@ -257,6 +313,18 @@ namespace TheArtifacts.PC.Game
                 GUI.Label(new Rect(28f, 18f, 450f, 24f), "Columbia University, Morningside campus", label);
                 GUI.Label(new Rect(28f, 42f, 450f, 24f),
                     $"{GameSession.Account?.Username}   gear score {build.GearScore}   {profile.Artifacts.Count} artifacts", label);
+            }
+
+            if (_notice != null && Time.time < _noticeUntil)
+            {
+                var fade = Mathf.Clamp01((_noticeUntil - Time.time) / 1f);
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, fade);
+                var banner = new Rect(w * 0.5f - 330f, 86f, 660f, 54f);
+                Fill(banner, new Color(0.45f, 0.32f, 0.05f, 0.92f));
+                Fill(new Rect(banner.x, banner.yMax - 3f, banner.width, 3f), new Color(1f, 0.8f, 0.3f));
+                GUI.Label(banner, _notice, center);
+                GUI.color = old;
             }
 
             var help = new Rect(w * 0.5f - 300f, h - 34f, 600f, 26f);
@@ -426,6 +494,17 @@ namespace TheArtifacts.PC.Game
             var length = along ? size.z : size.x;
             var room = (along ? depth : width) * 0.85f;
             if (length > room && length > 1e-3f) go.transform.localScale = Vector3.one * (room / length);
+        }
+
+        /// <summary>The particle shader multiplies by vertex colour; built-in primitives have none, so give this one white.</summary>
+        static void WhiteVertexColors(Transform t)
+        {
+            var filter = t.GetComponent<MeshFilter>();
+            var mesh = UnityEngine.Object.Instantiate(filter.sharedMesh);
+            var colors = new Color[mesh.vertexCount];
+            for (var i = 0; i < colors.Length; i++) colors[i] = Color.white;
+            mesh.colors = colors;
+            filter.sharedMesh = mesh;
         }
 
         static void FitHeight(GameObject model, float height)

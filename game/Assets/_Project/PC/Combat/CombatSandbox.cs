@@ -93,6 +93,8 @@ namespace TheArtifacts.PC.Combat
         CampusHub _hub;
         /// <summary>The equipped artifacts the player wears on campus, to re-dress her when they change.</summary>
         string _hubWorn;
+        /// <summary>Shown on the campus after a win: the artifact earned, and where to find it.</summary>
+        string _rewardNotice;
         /// <summary>The quest list or another menu is open; no fight is running.</summary>
         bool _inMenu;
         /// <summary>The current attempt's setup and where it came from; null while the server is being asked.</summary>
@@ -260,6 +262,8 @@ namespace TheArtifacts.PC.Combat
             _inMenu = true;
             if (_hub != null)
             {
+                if (_rewardNotice != null) _hub.Notify(_rewardNotice);
+                _rewardNotice = null;
                 _frontEnd.Close();
                 _hub.Enter(guardianId);
                 _hubWorn = null;  // dress her again for the campus
@@ -328,7 +332,11 @@ namespace TheArtifacts.PC.Combat
             }
             if (!GameSession.SignedIn) return;
             _hub.Update(kb, Time.deltaTime);
-            if (kb.iKey.wasPressedThisFrame) _frontEnd.ShowEquipment();
+            if (kb.iKey.wasPressedThisFrame)
+            {
+                _frontEnd.ShowEquipment();
+                _hub.ClearNotice();
+            }
             else if (kb.tabKey.wasPressedThisFrame) _frontEnd.ShowQuests();
             else if (_hub.Nearby != null)
             {
@@ -367,6 +375,7 @@ namespace TheArtifacts.PC.Combat
             _pendingAutoToggle = false;
             _swapFrom = SkillBarSlot.None;
             _reward = null;
+            _rewardNotice = null;
             _moveTarget = null;
             _spellTarget = null;
             _sim = new CombatSim(CurrentBuild, fight.Setup, seed, PrototypeContent.GuardianById(guardianId));
@@ -483,6 +492,7 @@ namespace TheArtifacts.PC.Combat
                 var now = System.DateTime.UtcNow;
                 var artifact = Progress.RecordWin(profile, guardianId, new System.Random(seed + Progress.Record(profile, guardianId).Wins), now);
                 _reward = $"{artifact.Name} ({artifact.Rarity})  -  {artifact.Description}";
+                _rewardNotice = $"You've earned an artifact: {artifact.Name}! Check your equipment (I).";
                 // With the weekly rest off, the won dungeon reopens at once (saved below with the win).
                 if (accountLoop && !weeklyRest) Progress.CheckIn(profile, guardianId, "auto_unlock", now);
                 // The test profile stands in for a visit a week on, so the sandbox can keep fighting the same Guardian.
@@ -715,7 +725,10 @@ namespace TheArtifacts.PC.Combat
             _moveMarker = Primitive(PrimitiveType.Cylinder, "Move Target", Lit(lit, PlayerColor));
             _moveMarker.localScale = new Vector3(0.5f, 0.01f, 0.5f);
 
-            _telegraphTemplate = new Material(unlit != null ? unlit : lit);
+            // Guardian areas as glowing magic circles, alpha-blended so they read on any floor.
+            _telegraphTemplate = PlayerEffects.Additive(TelegraphMeshes.MagicCircle());
+            _telegraphTemplate.SetFloat("_Blend", 0f);
+            _telegraphTemplate.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         }
 
         /// <summary>
@@ -1105,9 +1118,13 @@ namespace TheArtifacts.PC.Combat
 
                 var placed = t.HitTime - t.Tell;
                 var progress = Mathf.Clamp01((_sim.Time - placed) / t.Tell);
-                view.mat.SetColor("_BaseColor", t.Skill.IsCrowdControl
+                var tint = t.Skill.IsCrowdControl
                     ? Color.Lerp(ControlStart, ControlHit, progress * progress)
-                    : Color.Lerp(TelegraphStart, TelegraphHit, progress * progress));
+                    : Color.Lerp(TelegraphStart, TelegraphHit, progress * progress);
+                // Brighter as the hit nears, with a quickening pulse.
+                tint *= 1.3f + 0.5f * progress + 0.25f * Mathf.Sin(Time.time * (6f + 14f * progress));
+                tint.a = 1f;
+                view.mat.SetColor("_BaseColor", tint);
             }
         }
 
