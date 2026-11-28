@@ -35,22 +35,34 @@ They use a fake model or a stub HTTP handler and make no API calls: valid propos
 
 ## Live evaluation and the local stand-in (tools/LiveEval)
 
-Both commands read `GOOGLE_API_KEY` and `COURSE_MODEL` (default `gemini-3.5-flash-lite`) from the environment, or from a `.env` file at the repository root, which git ignores:
+Both commands call Gemini through **Vertex AI** (the student's credential, as in the midterm) or the **Gemini API**. Settings come from the environment, or from a `.env` file at the repository root, which git ignores.
 
-```
-GOOGLE_API_KEY=your-key
-COURSE_MODEL=gemini-3.5-flash-lite
-```
-
-The key is sent only in the `x-goog-api-key` header and is never printed or logged.
-
-**Live trials** (spends money; set a spending limit on the key first, open item C4):
+**Vertex AI** (used whenever `GOOGLE_CLOUD_PROJECT` is set):
 
 ```bash
+gcloud auth login                      # once; LiveEval runs `gcloud auth print-access-token` itself
+```
+
+```
+GOOGLE_CLOUD_PROJECT=your-project-id
+GOOGLE_CLOUD_LOCATION=global           # optional, default global
+COURSE_MODEL=gemini-3.5-flash-lite     # optional, this is the default
+```
+
+The access token is fetched from `gcloud` (on `PATH`, else `/opt/homebrew/bin/gcloud`), cached for 50 minutes, and sent only in the `Authorization: Bearer` header. If `gcloud` fails (not installed, not signed in), `eval` exits 2 without calling anything and `serve` answers every adaptive call with the default Guardian (`ServiceUnavailable`).
+
+**Gemini API** (used when `GOOGLE_CLOUD_PROJECT` is not set): `GOOGLE_API_KEY=your-key`, sent only in the `x-goog-api-key` header. The deployed Cloud Code function uses only this path (it has no `gcloud`).
+
+Keys and tokens are never printed or logged. Each trial line and the summary record the provider (`vertex` or `gemini-api`).
+
+**Live trials** (spends money; set a budget alert on the project first, open item C4). A 3-trial smoke test, then the full matrix:
+
+```bash
+dotnet run --project tools/LiveEval -- eval --trials 3 --budget-usd 0.01 --out docs/live-eval
 dotnet run --project tools/LiveEval -- eval --trials 36 --budget-usd 0.10 --out docs/live-eval
 ```
 
-It cycles through builds (`starter`, `geared` = wreath + fang + robe, `bookstore`, `mythic`) x attempts 0, 2, 5 x the Guardians `alma_mater`, `columbia_lion`, `book_keeper` (36 cells), through the real `GuardianService` and `GeminiGuardianModel`, and stops before the estimated spend would pass the budget. It writes `trials-<date>_<time>Z.jsonl` (one line per trial: the full `GuardianDecision`, timestamp, model, estimated cost) and `summary-<date>_<time>Z.md` (valid vs fallback with reasons, latency p50/p95/max, tokens, estimated cost, setups per build, the scripted baseline). Costs use $0.30 / $2.50 per 1M input / output tokens, an **estimate** from the midterm's `pricing.json`, not confirmed on Google's pricing page. `--offline` runs the same harness against a stub model with no calls; `--thinking minimal` (or `omit`) changes the thinking setting if the model rejects `thinkingBudget: 0`.
+It cycles through builds (`starter`, `geared` = wreath + fang + robe, `bookstore`, `mythic`) x attempts 0, 2, 5 x the Guardians `alma_mater`, `columbia_lion`, `book_keeper` (36 cells), through the real `GuardianService` and `GeminiGuardianModel`, and stops before the estimated spend would pass the budget. It writes `trials-<date>_<time>Z.jsonl` (one line per trial: the full `GuardianDecision`, timestamp, model, estimated cost) and `summary-<date>_<time>Z.md` (valid vs fallback with reasons, latency p50/p95/max, tokens, estimated cost, setups per build, the scripted baseline). Costs use $0.30 / $2.50 per 1M input / output tokens, an **estimate** from the midterm's `pricing.json`, not confirmed on Google's pricing page. A call that reports no usage (timeout or error) is charged the worst case (prompt + 300 output tokens), so the budget holds even if every call times out. `--offline` runs the same harness against a stub model with no calls (`--offline timeout`: a stub that never answers); `--thinking minimal` (or `omit`) changes the thinking setting if the model rejects `thinkingBudget: 0`.
 
 **Local stand-in** for playing in the Editor before the Cloud Code module is deployed:
 
@@ -58,7 +70,7 @@ It cycles through builds (`starter`, `geared` = wreath + fang + robe, `bookstore
 dotnet run --project tools/LiveEval -- serve --port 8787
 ```
 
-It listens on `127.0.0.1` only. `POST /configure` with `{"equippedArtifactIds":[...],"attemptsOnThisGuardian":0,"adaptive":true,"guardianId":"alma_mater"}` and `Content-Type: application/json` returns the `GuardianDecision` JSON (the same PascalCase names Cloud Code returns) and prints one `guardian_trace` line, as `GuardianFunctions` logs. Without a key every adaptive call returns the default Guardian marked `ServiceUnavailable`. In the Editor and development builds the game's `LocalGuardianBackend` (`game/Assets/_Project/Shared/LocalServer/`, no UGS package needed) calls it whenever Cloud Code is not installed. Start the server before pressing Play: if the first call fails, `GuardianClient` flags the session and uses the default Guardian until Play is restarted.
+It listens on `127.0.0.1` only. `POST /configure` with `{"equippedArtifactIds":[...],"attemptsOnThisGuardian":0,"adaptive":true,"guardianId":"alma_mater"}` and `Content-Type: application/json` returns the `GuardianDecision` JSON (a missing `guardianId`, a negative attempt count, an unknown artifact, or a body over 64 KB is refused with 4xx) (the same PascalCase names Cloud Code returns) and prints one `guardian_trace` line, as `GuardianFunctions` logs. Without a key every adaptive call returns the default Guardian marked `ServiceUnavailable`. In the Editor and development builds the game's `LocalGuardianBackend` (`game/Assets/_Project/Shared/LocalServer/`, no UGS package needed) calls it whenever Cloud Code is not installed. Start the server before pressing Play: if the first call fails, `GuardianClient` flags the session and uses the default Guardian until Play is restarted.
 
 ## One-time setup (needs you)
 
