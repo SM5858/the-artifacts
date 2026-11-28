@@ -206,6 +206,124 @@ namespace GuardianModule.Tests
             else Assert.That(config![key], Is.Not.Null);
         }
 
+        // ---------- Vertex AI ----------
+
+        const string FakeToken = "ya29.fake-token-not-real";
+
+        static (GeminiGuardianModel model, StubHandler handler) VertexModel(HttpStatusCode status, string body, string location = "us-central1")
+        {
+            var handler = new StubHandler(status, body);
+            var model = GeminiGuardianModel.ForVertex("demo-project", location, null,
+                _ => Task.FromResult(FakeToken), GeminiThinking.BudgetZero, new HttpClient(handler));
+            return (model, handler);
+        }
+
+        [Test]
+        public async Task Vertex_PostsToTheVertexUrl_WithTheBearerToken()
+        {
+            var (model, handler) = VertexModel(HttpStatusCode.OK,
+                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+
+            var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
+
+            Assert.That(model.Provider, Is.EqualTo("vertex"));
+            Assert.That(d.UsedFallback, Is.False);
+            Assert.That(d.StatTier, Is.EqualTo("T1"));
+            var uri = handler.LastRequest.RequestUri!.ToString();
+            Assert.That(uri, Is.EqualTo("https://us-central1-aiplatform.googleapis.com/v1/projects/demo-project/locations/us-central1" +
+                                        "/publishers/google/models/gemini-3.5-flash-lite:generateContent"));
+            Assert.That(handler.LastRequest.Headers.Authorization!.Scheme, Is.EqualTo("Bearer"));
+            Assert.That(handler.LastRequest.Headers.Authorization.Parameter, Is.EqualTo(FakeToken));
+            Assert.That(handler.LastRequest.Headers.Contains("x-goog-api-key"), Is.False);
+            Assert.That(uri, Does.Not.Contain(FakeToken));
+            Assert.That(handler.LastBody, Does.Not.Contain(FakeToken));
+            Assert.That(JsonNode.Parse(handler.LastBody)!["toolConfig"]!["functionCallingConfig"]!["mode"]!.GetValue<string>(), Is.EqualTo("ANY"));
+        }
+
+        [Test]
+        public void Vertex_GlobalLocation_UsesTheGlobalHost()
+        {
+            Assert.That(GeminiGuardianModel.VertexUrl("p", "global", "m"),
+                Is.EqualTo("https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/m:generateContent"));
+            var (model, _) = VertexModel(HttpStatusCode.OK, "{}", location: null);
+            Assert.That(model.ModelId, Is.EqualTo(GeminiGuardianModel.DefaultModel));
+        }
+
+        [Test]
+        public async Task Vertex_HttpError_IsServiceUnavailable_AndTheMessageHasNoToken()
+        {
+            var (model, handler) = VertexModel(HttpStatusCode.Unauthorized, @"{""error"":{""code"":401,""message"":""Request had invalid authentication credentials.""}}");
+
+            var e = Assert.ThrowsAsync<HttpRequestException>(() => model.ProposeAsync(StarterRequest(), CancellationToken.None));
+            Assert.That(e!.Message, Does.Not.Contain(FakeToken));
+            Assert.That(e.Message, Does.Contain("vertex"));
+
+            var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
+            Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
+            Assert.That(handler.Calls, Is.EqualTo(2), "one call per decision, no retries");
+        }
+
+        [Test]
+        public async Task Vertex_TokenSourceFailure_IsServiceUnavailable_WithoutAnyRequest()
+        {
+            var handler = new StubHandler(HttpStatusCode.OK, "{}");
+            var model = GeminiGuardianModel.ForVertex("demo-project", "global", null,
+                _ => Task.FromException<string>(new InvalidOperationException("gcloud failed")), GeminiThinking.BudgetZero, new HttpClient(handler));
+
+            var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
+
+            Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
+            Assert.That(handler.Calls, Is.Zero);
+        }
+
+        // ---------- Spend estimate (BUG-QA-01) ----------
+
+        [Test]
+        public async Task CostEstimate_ChargesATimedOutCallTheWorstCase()
+        {
+            var hanging = new FakeModel(async (_, ct) =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            });
+            var d = await new GuardianService(hanging).DecideAsync(new string[0], 0, adaptive: true);
+            Assert.That(d.FallbackReason, Is.EqualTo("Timeout"));
+            Assert.That((d.InputTokens, d.OutputTokens), Is.EqualTo((0L, 0L)));
+
+            var cost = CostEstimate.ForDecision(d, 2000);
+
+            Assert.That(cost, Is.EqualTo(2000 * 0.30 / 1e6 + 300 * 2.50 / 1e6).Within(1e-12));
+            Assert.That(cost, Is.EqualTo(CostEstimate.WorstCaseCall(2000)));
+
+            // A budget of 10 worst-case calls stops after 10 timeouts, not never.
+            var budget = 10 * CostEstimate.WorstCaseCall(2000);
+            var spent = 0.0;
+            var calls = 0;
+            while (spent + CostEstimate.WorstCaseCall(2000) <= budget + 1e-12 && calls < 1000)
+            {
+                spent += CostEstimate.ForDecision(d, 2000);
+                calls++;
+            }
+            Assert.That(calls, Is.EqualTo(10));
+        }
+
+        [Test]
+        public async Task CostEstimate_UsesReportedUsage_AndChargesNothingWithoutACall()
+        {
+            var (model, _) = Model(HttpStatusCode.OK,
+                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+            var answered = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
+            Assert.That(CostEstimate.ForDecision(answered, 2000), Is.EqualTo(CostEstimate.Usd(1234, 25)).Within(1e-12));
+
+            var failed = await new GuardianService(Model(HttpStatusCode.InternalServerError, "{}").model).DecideAsync(new string[0], 0, adaptive: true);
+            Assert.That(CostEstimate.ForDecision(failed, 2000), Is.EqualTo(CostEstimate.WorstCaseCall(2000)), "an error may still be billed");
+
+            var scripted = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: false);
+            var noKey = await GuardianService.DecideOrUnavailableAsync(null, new string[0], 0, adaptive: true);
+            Assert.That(CostEstimate.ForDecision(scripted, 2000), Is.Zero);
+            Assert.That(CostEstimate.ForDecision(noKey, 2000), Is.Zero);
+        }
+
         [Test]
         public void MissingKey_IsRejected()
         {

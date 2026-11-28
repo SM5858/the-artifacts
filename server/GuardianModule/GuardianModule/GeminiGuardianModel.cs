@@ -23,22 +23,32 @@ namespace GuardianModule
 
     /// <summary>
     /// Gemini behind <see cref="IGuardianModel"/> (Configuration Document 2.7, student's decision 2026-11-28):
-    /// the Gemini API over plain HTTP, one forced function call to <c>configure_guardian</c> with the per-request
-    /// enums, thinking minimised, 300 output tokens, no retries. The key goes only in the <c>x-goog-api-key</c>
-    /// header, never in a URL, a log line, or an exception message.
+    /// one forced function call to <c>configure_guardian</c> with the per-request enums, thinking minimised,
+    /// 300 output tokens, no retries, over plain HTTP. Two credentials, same request body:
+    /// <list type="bullet">
+    /// <item>Gemini API (<see cref="ProviderGeminiApi"/>): the key goes only in the <c>x-goog-api-key</c> header.</item>
+    /// <item>Vertex AI (<see cref="ProviderVertex"/>, <see cref="ForVertex"/>): an OAuth access token from a caller-supplied
+    /// source goes only in the <c>Authorization: Bearer</c> header.</item>
+    /// </list>
+    /// Neither credential is ever put in a URL, a log line, or an exception message.
     /// </summary>
     public sealed class GeminiGuardianModel : IGuardianModel
     {
         public const string DefaultModel = "gemini-3.5-flash-lite";
         public const int MaxOutputTokens = 300;
         public const string Endpoint = "https://generativelanguage.googleapis.com/v1beta/models/";
+        public const string ProviderGeminiApi = "gemini-api";
+        public const string ProviderVertex = "vertex";
 
         /// <summary>One connection pool per process; the 10 s timeout is a backstop behind the service's 3 s deadline.</summary>
         static readonly HttpClient SharedHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
         readonly HttpClient _http;
         readonly string _apiKey;
+        readonly Func<CancellationToken, Task<string>> _accessToken;
+        readonly string _url;
 
+        /// <summary>The Gemini API with an API key (the Cloud Code function's path).</summary>
         public GeminiGuardianModel(string apiKey, string model = null, GeminiThinking thinking = GeminiThinking.BudgetZero,
             HttpClient http = null)
         {
@@ -46,27 +56,74 @@ namespace GuardianModule
             _apiKey = apiKey.Trim();
             ModelId = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
             Thinking = thinking;
+            Provider = ProviderGeminiApi;
+            _url = Endpoint + Uri.EscapeDataString(ModelId) + ":generateContent";
             _http = http ?? SharedHttp;
+        }
+
+        GeminiGuardianModel(string url, string model, GeminiThinking thinking, Func<CancellationToken, Task<string>> accessToken,
+            HttpClient http)
+        {
+            ModelId = model;
+            Thinking = thinking;
+            Provider = ProviderVertex;
+            _url = url;
+            _accessToken = accessToken;
+            _http = http ?? SharedHttp;
+        }
+
+        /// <summary>
+        /// Vertex AI: <c>https://{location}-aiplatform.googleapis.com/v1/projects/{project}/locations/{location}/publishers/google/models/{model}:generateContent</c>
+        /// (host <c>aiplatform.googleapis.com</c> for location <c>global</c>). <paramref name="accessToken"/> returns an OAuth
+        /// access token (e.g. from <c>gcloud auth print-access-token</c>); it is called once per request, so cache inside it.
+        /// </summary>
+        public static GeminiGuardianModel ForVertex(string project, string location, string model,
+            Func<CancellationToken, Task<string>> accessToken, GeminiThinking thinking = GeminiThinking.BudgetZero, HttpClient http = null)
+        {
+            if (string.IsNullOrWhiteSpace(project)) throw new ArgumentException("A Google Cloud project is required.", nameof(project));
+            if (accessToken == null) throw new ArgumentNullException(nameof(accessToken));
+            location = string.IsNullOrWhiteSpace(location) ? "global" : location.Trim();
+            model = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
+            return new GeminiGuardianModel(VertexUrl(project.Trim(), location, model), model, thinking, accessToken, http);
+        }
+
+        public static string VertexUrl(string project, string location, string model)
+        {
+            var host = location == "global" ? "aiplatform.googleapis.com" : $"{Uri.EscapeDataString(location)}-aiplatform.googleapis.com";
+            return $"https://{host}/v1/projects/{Uri.EscapeDataString(project)}/locations/{Uri.EscapeDataString(location)}" +
+                   $"/publishers/google/models/{Uri.EscapeDataString(model)}:generateContent";
         }
 
         public string ModelId { get; }
         public GeminiThinking Thinking { get; }
 
+        /// <summary><see cref="ProviderGeminiApi"/> or <see cref="ProviderVertex"/>, for traces and evaluation records.</summary>
+        public string Provider { get; }
+
         public async Task<ModelAnswer> ProposeAsync(GuardianRequest request, CancellationToken cancellationToken)
         {
             var body = BuildRequestBody(request, Thinking);
-            using var message = new HttpRequestMessage(HttpMethod.Post, Endpoint + Uri.EscapeDataString(ModelId) + ":generateContent")
+            using var message = new HttpRequestMessage(HttpMethod.Post, _url)
             {
                 Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
             };
-            message.Headers.Add("x-goog-api-key", _apiKey);
+            if (_accessToken != null)
+            {
+                var token = await _accessToken(cancellationToken).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("No Vertex AI access token.");
+                message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token.Trim());
+            }
+            else
+            {
+                message.Headers.Add("x-goog-api-key", _apiKey);
+            }
 
             using var response = await _http.SendAsync(message, cancellationToken).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 // A service error, like the Anthropic SDK's exceptions: GuardianService records ServiceUnavailable.
-                throw new HttpRequestException($"Gemini returned {(int)response.StatusCode}: {Truncate(text, 300)}");
+                throw new HttpRequestException($"Gemini ({Provider}) returned {(int)response.StatusCode}: {Truncate(text, 300)}");
             }
             return ParseResponse(text);
         }
