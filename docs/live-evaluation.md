@@ -32,6 +32,20 @@ Matrix: four builds (starter, geared, bookstore, mythic) × attempts 0, 2, 5 × 
 
 **Finding (open question for Alpha):** the agent sets the tier to the challenger but always picks the same skills (cleave, slam, charge) and the same strategy (steady), and its choice does not change with failed attempts 0–5 or with the Guardian. So far its contribution is a tier matched to the build, which a rule could also do. Next: give the prompt reasons to vary skills and strategy (for example the build's weaknesses, Combat Spec 4.3), and test whether that changes outcomes, before claiming more than tier matching.
 
+## Round 2: crowd control and the prompt (Saturday, November 28, 2026, afternoon)
+
+The student asked for a stronger Guardian whose agent mixes crowd control with attacks. The engine gained Frost Wave (slow) and Binding Glyph (root), and the Combo strategy now leads each pair with crowd control (Combat Spec 4.2); the request shows each skill's `crowd_control` effect. Same model and settings as Round 1. Build: `3519e4a` (prompt 0.2.0), then the same build with prompt 0.3.0 (committed right after).
+
+| Run | Prompt | Trials | Valid | Latency p50 / max | Estimated cost | What the agent chose |
+|---|---|---|---|---|---|---|
+| Smoke (`summary-2026-11-28_160804Z.md`) | 0.2.0 | 3 | 3 | 895 / 1054 ms | $0.0016 | starter: T1, steady, no crowd control |
+| Matrix (`summary-2026-11-28_160817Z.md`) | 0.2.0 | 36 | 36 | about 820 / 1583 ms | $0.0202 | **never** chose crowd control or Combo; still tier matching only |
+| Matrix (`summary-2026-11-28_160909Z.md`) | **0.3.0** | 36 | 36 | about 830 / 2068 ms | $0.0216 | starter: T1, steady, readable skills (9/9). bookstore: T2, steady, **+ Frost Wave** (9/9). geared: T3, **Combo with Frost Wave and/or Binding Glyph** in 7/9 (steady with rings in 2/9). mythic: Frost Wave in 9/9, Combo in 5/9. |
+
+Spend so far today: $0.0619 of the $1.00 limit; no fallbacks, no call over 3 s.
+
+**What changed:** prompt 0.2.0 only said crowd control suits stronger challengers, and the model kept its Round 1 habit (steady, the same three skills). Prompt 0.3.0 tells it to read the allowed tiers as the challenger's band and scale the threat: readable skills for the lowest band, one crowd-control skill for the middle, Combo with crowd control for the top. With it, the setup now differs by build in skills and strategy, not only the tier, which answers part of Round 1's open question. Open: whether these combos are hard but fair for people (playtests), and whether the agent should vary more by Guardian.
+
 ## What the player loses with the scripted baseline (deterministic evidence)
 
 Bot fights from the CI balance report (`BalanceSmokeTests.Report_BotFightsAcrossGuardiansTiersAndBuilds`), Columbia Lion, physical skills, steady strategy, a bot that reacts in 0.6 s and misses 30% of telegraphs:
