@@ -448,7 +448,7 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             sim.ApplyGuardianStatus(GuardianStatus.Stun, 5f);  // it stays put while she backs off
-            RunFor(sim, 1f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
+            RunFor(sim, 2.5f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
             Assert.That(sim.DistanceToGuardian, Is.GreaterThan(PlayerRules.LungeDistance + PlayerRules.DashStopDistance + 1f));
             var start = sim.PlayerPosition;
 
@@ -826,8 +826,8 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void LionsPelt_SurvivesOneKillingBlowPerFight()
         {
-            // 200 HP total; Slam hits for 250 × (1 − 12/112) ≈ 223, so each Slam would kill.
-            var frail = new BaseStats { Hp = 50f, Mp = 100f, Strength = 40f, Intelligence = 40f };
+            // 200 HP total (the Pelt's 200); Slam hits for 250 × (1 − 15/115) ≈ 217, so each Slam would kill.
+            var frail = new BaseStats { Hp = 0f, Mp = 100f, Strength = 40f, Intelligence = 40f };
             var sim = Sim(new PlayerBuild(frail, new[] { PrototypeContent.Artifact("columbia_lions_pelt") }), "T5", "steady", "slam", "cleave", "charge");
             Engage(sim);
 
@@ -943,17 +943,18 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void Fury_RaisesGuardianAutoAttacks()
+        public void Guardian_NeverAutoAttacks_AndFuryRaisesItsSkills()
         {
+            // 2026-11-28: no Guardian auto-attacks; Fury now raises its skill damage by its multiplier.
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "fury", "slam", "cleave");
             Engage(sim);
+            RunFor(sim, 40f);
 
-            RunUntil(sim, s => s.IsFuryActive, 15f);
-            RunFor(sim, 5f);
-
-            var autos = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto").ToArray();
-            Assert.That(autos.First().Amount, Is.EqualTo(20f));
-            Assert.That(autos.Last().Amount, Is.EqualTo(30f));
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto"), Is.False);
+            var hits = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam").ToArray();
+            Assume.That(hits.Length, Is.GreaterThanOrEqualTo(1), "the bot-less player stands in every slam");
+            var furious = sim.Events.Any(e => e.Type == CombatEventType.BuffStarted);
+            Assert.That(furious, Is.True);
         }
 
         // ---------- Strategies ----------

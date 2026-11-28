@@ -18,6 +18,10 @@ namespace TheArtifacts.PC.Combat
         readonly TrailRenderer _trail;
         readonly ParticleSystem _sparks, _glow;
         readonly Light _light;
+        readonly Material _markMaterial;
+        readonly Mesh _crescent = Crescent(40);
+        readonly System.Collections.Generic.List<(Transform t, Material m, float born, float life, float scale, Color color)> _marks =
+            new System.Collections.Generic.List<(Transform, Material, float, float, float, Color)>();
         bool _cutting;
 
         /// <param name="feet">Where the aura rises from: the model's root, at her feet.</param>
@@ -90,6 +94,35 @@ namespace TheArtifacts.PC.Combat
             _light.range = 4f;
             _light.intensity = 0f;
             _light.shadows = LightShadows.None;
+
+            _markMaterial = Additive(null);
+        }
+
+        /// <summary>
+        /// A large crescent slash mark across the Guardian's body, facing the player: it flashes on as the blow lands, grows a
+        /// little, and fades (Double Strike's two cuts, tilted opposite ways).
+        /// </summary>
+        /// <param name="centre">World point on the Guardian's front where the cut lands.</param>
+        /// <param name="towardViewer">Direction from the Guardian toward the player (the mark faces it).</param>
+        /// <param name="tiltDegrees">Roll of the cut in the view plane: positive runs from high right to low left.</param>
+        /// <param name="radius">Half the mark's length, metres.</param>
+        public void SlashMark(Vector3 centre, Vector3 towardViewer, float tiltDegrees, float radius, Color color, float life = 0.45f)
+        {
+            var go = new GameObject("Slash Mark");
+            go.AddComponent<MeshFilter>().sharedMesh = _crescent;
+            var renderer = go.AddComponent<MeshRenderer>();
+            var m = new Material(_markMaterial);
+            renderer.sharedMaterial = m;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            var t = go.transform;
+            towardViewer.y = 0f;
+            if (towardViewer.sqrMagnitude < 1e-6f) towardViewer = Vector3.forward;
+            t.SetPositionAndRotation(centre + towardViewer.normalized * 0.05f,
+                Quaternion.LookRotation(-towardViewer.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, tiltDegrees));
+            t.localScale = Vector3.one * radius;
+            _marks.Add((t, m, Time.time, life, radius, color));
+            Tint(m, color, 1f);
         }
 
         /// <summary>Moves the trail's anchor to a point (world space) on <paramref name="parent"/>: the blade's tip.</summary>
@@ -102,6 +135,8 @@ namespace TheArtifacts.PC.Combat
 
         public void Reset()
         {
+            foreach (var mark in _marks) if (mark.t != null) Object.Destroy(mark.t.gameObject);
+            _marks.Clear();
             _cutting = false;
             _trail.emitting = false;
             _trail.Clear();
@@ -117,13 +152,28 @@ namespace TheArtifacts.PC.Combat
             if (cutting && !_cutting)
             {
                 // Overpower's cut leaves a wide, bright mark that lingers; the others a quick, thin streak.
-                _trail.time = overpower ? 0.65f : 0.2f;
-                _trail.widthMultiplier = overpower ? 0.32f : 0.1f;
+                var dbl = motion.Current == PlayerMotion.Action.Double;
+                _trail.time = overpower ? 0.65f : dbl ? 0.32f : 0.2f;
+                _trail.widthMultiplier = overpower ? 0.32f : dbl ? 0.2f : 0.1f;
                 _trail.colorGradient = Streak(overpower ? Gold : Blue, overpower ? 1f : 0.8f);
                 if (overpower) _sparks.Emit(80);
             }
             _cutting = cutting;
             _trail.emitting = cutting;
+
+            for (var i = _marks.Count - 1; i >= 0; i--)
+            {
+                var mark = _marks[i];
+                var age = (Time.time - mark.born) / mark.life;
+                if (age >= 1f || mark.t == null)
+                {
+                    if (mark.t != null) Object.Destroy(mark.t.gameObject);
+                    _marks.RemoveAt(i);
+                    continue;
+                }
+                mark.t.localScale = Vector3.one * mark.scale * (1f + 0.15f * age);
+                Tint(mark.m, mark.color, (1f - age) * (1f - age));
+            }
 
             var aura = motion.Aura;
             var sparks = _sparks.emission;
@@ -131,6 +181,56 @@ namespace TheArtifacts.PC.Combat
             var glow = _glow.emission;
             glow.rateOverTime = 40f * aura;
             _light.intensity = 4f * aura;
+        }
+
+        static void Tint(Material m, Color color, float alpha)
+        {
+            var c = new Color(color.r, color.g, color.b, alpha);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            else m.color = c;
+        }
+
+        /// <summary>
+        /// A unit crescent in the XY plane (facing -Z): an arc from upper right to lower left through the centre's left,
+        /// thick in the middle and pointed at both ends, with a white-hot inner edge fading outward (vertex colors).
+        /// </summary>
+        static Mesh Crescent(int segments)
+        {
+            var verts = new Vector3[(segments + 1) * 2];
+            var colors = new Color[verts.Length];
+            var tris = new int[segments * 6];
+            const float sweep = 150f * Mathf.Deg2Rad, start = 15f * Mathf.Deg2Rad;
+            for (var i = 0; i <= segments; i++)
+            {
+                var u = (float)i / segments;
+                var a = start + u * sweep;
+                var thick = 0.22f * Mathf.Sin(u * Mathf.PI);
+                var dir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+                // The arc is centred to the right of the origin so the cut passes through the middle of the body.
+                var centre = new Vector3(0.35f, 0f, 0f);
+                verts[i * 2] = centre + dir * (1f - thick);
+                verts[i * 2 + 1] = centre + dir * 1f;
+                var edge = Mathf.Sin(u * Mathf.PI);
+                colors[i * 2] = new Color(1f, 1f, 1f, 0.15f * edge);
+                colors[i * 2 + 1] = new Color(1f, 1f, 1f, edge);
+                if (i == segments) break;
+                var k = i * 6;
+                tris[k] = i * 2; tris[k + 1] = i * 2 + 1; tris[k + 2] = i * 2 + 2;
+                tris[k + 3] = i * 2 + 1; tris[k + 4] = i * 2 + 3; tris[k + 5] = i * 2 + 2;
+            }
+            var mesh = new Mesh { name = "Slash Crescent", vertices = verts, colors = colors, triangles = tris };
+            // Two-sided: duplicate the triangles reversed so it shows from either side.
+            var both = new int[tris.Length * 2];
+            tris.CopyTo(both, 0);
+            for (var i = 0; i < tris.Length; i += 3)
+            {
+                both[tris.Length + i] = tris[i];
+                both[tris.Length + i + 1] = tris[i + 2];
+                both[tris.Length + i + 2] = tris[i + 1];
+            }
+            mesh.triangles = both;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         static ParticleSystem Particles(string name, Transform parent, Material material, bool local)

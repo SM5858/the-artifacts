@@ -114,6 +114,7 @@ namespace TheArtifacts.PC.Combat
         Material _playerMaterial;
         /// <summary>The player flashes red until this time after taking damage.</summary>
         float _hurtUntil, _guardianHitUntil;
+        int _doubleHits;
         Material _guardianMaterial, _telegraphTemplate;
         /// <summary>The model's materials, one per slot kind; all of them glow with the tell.</summary>
         readonly List<Material> _guardianSlots = new List<Material>();
@@ -554,6 +555,23 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>
+        /// A large slash mark across the Guardian's body for each Double Strike hit: the first cuts from high right to low
+        /// left, the second rises back the other way, matching the two cuts in PlayerMotion's clip.
+        /// </summary>
+        void DoubleStrikeMark()
+        {
+            if (_playerEffects == null || _sim == null) return;
+            var guardian = TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f);
+            var player = TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f);
+            var toward = player - guardian;
+            toward.y = 0f;
+            var radius = _sim.Guardian.BodyRadius;
+            var centre = guardian + toward.normalized * radius * 0.7f + Vector3.up * Mathf.Clamp(1.2f + radius * 0.4f, 1.2f, 2.2f);
+            var tilt = _doubleHits++ % 2 == 0 ? 35f : 180f - 35f;
+            _playerEffects.SlashMark(centre, toward, tilt, 1.1f + radius * 0.6f, new Color(0.6f, 0.85f, 1f));
+        }
+
+        /// <summary>
         /// Puts the blade trail's anchor on the tip of the weapon in her right hand (its mesh's point farthest from the
         /// grip, the artifact's origin), or a hand's length past her fingers when she is unarmed.
         /// </summary>
@@ -809,7 +827,9 @@ namespace TheArtifacts.PC.Combat
                 {
                     _motion?.Flinch();
                     _guardianHitUntil = Time.time + 0.1f;
+                    if (e.Id == "double_strike") DoubleStrikeMark();
                 }
+                if (e.Type == CombatEventType.AbilityUsed && e.Id == "DoubleStrike") _doubleHits = 0;
                 _playerMotion?.OnEvent(e);
                 string line = e.Type switch
                 {

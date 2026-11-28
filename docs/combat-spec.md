@@ -26,7 +26,7 @@ Labels as in the GDD: **[DECIDED]** chosen by me as Design Lead; **[OPEN]** unre
 - **Dash-in [DECIDED 2026-11-23]:** a melee attack (Double Strike, Overpower, or a due auto-attack swing) used out of melee range but within **8 m** of the Guardian's body dashes the player in at 25 m/s and lands on arrival, 2.5 m from the body. The GCD starts when the dash starts, the cooldown when the attack lands, and movement input is ignored during the dash. Auto-attack dashes in only while the player stands still (no movement input) and the Guardian is not telegraphing, so it never pulls a dodging player into a telegraph. A dash that has not arrived after 0.6 s is called off. Beyond 8 m the attack is rejected ("range"). Added after playtesting: landing melee hits from exactly 3 m was too hard.
 - **Stagger [DECIDED 2026-11-23]:** a direct hit staggers the Guardian (auto 0.4 s, each Double Strike hit 0.4 s, Lunge 0.7 s, Overpower 1.0 s, bolts 0.4 s; reflects and other indirect damage do not). While staggered it does not chase, auto-attack (its swing timer waits too), or start a skill; a skill whose time came starts as soon as the stagger ends, and a combo's second skill waits for it. Staggers do not stack: a longer one replaces a shorter one. A tell cannot be staggered (the Guardian is committed to a telegraphed skill; only a status interrupts a tell, Section 4.5), and neither can an incapacitated Guardian. A Guardian guard stance or damage immunity, if added, will also block stagger. The sandbox shows it with a white hit flash, the Guardian held recoiling and shaking, and a STAGGERED bar.
 - **Telegraphs:** every Guardian skill shows its area on the ground for its full tell time; the area is fixed when the tell starts.
-- **No fight timer.** A fight ends only when either side's HP reaches zero. Guardian auto-attacks already make a long fight a losing one for the player.
+- **No fight timer.** A fight ends only when either side's HP reaches zero. Without Guardian auto-attacks (2026-11-28), a long fight is lost only by failing to avoid telegraphs.
 
 ## 3. Player
 
@@ -55,7 +55,7 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 | A | Auto-attack (toggle) **[DECIDED 2026-11-20]** | 2.0 s swing | 1.0 × Strength while in range. Off at the start of a fight; A turns it on or off. Moving does not stop it (Section 2). Dashes in from up to 8 m while standing (Section 2) | commit |
 | Q | Double Strike **[DECIDED 2026-11-25; replaced Heavy Strike]** | 6 s | Two quick cuts, 1.25 × Strength each (2.5 × in all, as Heavy Strike), the second 0.25 s after the first; each can crit and staggers. She holds her ground between them. Dashes in from up to 8 m (Section 2) | commit |
 | W | Guard | 12 s | 60% less damage taken for 2 s | defend |
-| E | Lunge **[leap DECIDED 2026-11-25]** | 10 s | A leap up to 8 m toward the Guardian over 0.45 s (no longer an instant jump), cutting down as she lands: 1.0 × Strength if the Guardian is in melee range on landing. Movement is ignored in the air | switch tactics (re-engage after evading) |
+| E | Lunge **[leap DECIDED 2026-11-25; longer and higher 2026-11-28]** | 10 s | A leap up to 12 m toward the Guardian over 0.6 s (no longer an instant jump), cutting down as she lands: 1.0 × Strength if the Guardian is in melee range on landing. Movement is ignored in the air | switch tactics (re-engage after evading) |
 | R | Overpower (ultimate) **[PROPOSED 2026-11-19]** | 45 s | 8.0 × Strength, melee; dashes in from up to 8 m. She gathers herself (an aura) for 0.3 s, rooted, before the blow lands **[DECIDED 2026-11-25]**. Best saved for an opening, where it is likely to crit | commit (rewards reading tells) |
 | T | Lightning Bolt **[DECIDED 2026-11-19]** | 8 s | Magic: 100 + 1.5 × Intelligence (useful at any Intelligence), range 15 m, costs 30 MP. Strong against most Guardians, nearly useless against Alma Mater (high Res) | commit at range |
 | F | Fire Bolt **[DECIDED 2026-11-19; numbers PROPOSED]** | 6 s | Magic: 60 + 1.0 × Intelligence, range 25 m (reaches the bookshelves from most of the arena), costs 20 MP. Weaker than Lightning Bolt; its value is fire, which sets lore targets alight (4.5) | commit at range, or aim at a lore target |
@@ -95,7 +95,7 @@ Tiers scale HP, defense, and **tell time** **[DECIDED 2026-11-19]**: damage stay
 
 The tier's Def and Res add to the Guardian's own (Section 4.5); for example, Alma Mater at T3 has Res 410.
 
-The Guardian auto-attacks the player for 20 base damage every 2.5 s when in range.
+**No Guardian auto-attacks [DECIDED 2026-11-28]:** the Guardian hurts the player only with its telegraphed skills. Changed after the student's own play: with auto-attacks (20 base damage every 2.5 s in range) the fight was nearly unwinnable for a person. The engine keeps the auto-attack behind `GuardianRules.AutoAttacks` (off).
 
 ### 4.2 Skill pool (Q11)
 
@@ -110,9 +110,9 @@ Tell is the T3 value; tiers scale it (4.1). Minimum tell = worst-case escape fro
 | `charge` | Charge | Line toward the player, 15 m × 3 m | 1.4 s | 0.7 s | 220 | physical | 2.0 s | Sidestep |
 | `rings` | Shock Rings | Ring 4–12 m from the Guardian (safe up close) | 1.8 s | 1.0 s | 180 | magic | 1.2 s | Move **in** to the Guardian |
 | `embers` | Embers | Three 3 m circles placed on the player, 0.6 s apart | 1.0 s each | 0.9 s | 120 each | magic | 0.8 s | Keep moving |
-| `fury` | Fury | Self-buff: auto-attacks +50% for 8 s | 1.0 s | 0.5 s | — | — | 0 s | Use Guard; back off |
+| `fury` | Fury | Self-buff: its skill damage +50% for 8 s (auto-attacks until 2026-11-28) | 1.0 s | 0.5 s | — | — | 0 s | Use Guard; back off |
 
-Guardian auto-attacks are physical.
+Guardian auto-attacks, when enabled, are physical.
 
 A setup picks **3 or 4** skills from the pool.
 

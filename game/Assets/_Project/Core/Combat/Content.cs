@@ -56,10 +56,10 @@ namespace TheArtifacts.Core.Combat
         public const float GuardReduction = 0.6f;
 
         public const float LungeCooldown = 10f;
-        public const float LungeDistance = 8f;
+        public const float LungeDistance = 12f;
         public const float LungeCoefficient = 1.0f;
         /// <summary>Lunge is a leap: up to <see cref="LungeDistance"/> toward the Guardian over this long, striking on landing.</summary>
-        public const float LungeLeapTime = 0.45f;
+        public const float LungeLeapTime = 0.6f;
 
         /// <summary>Overpower, the ultimate on key 4: a big melee hit on a long cooldown.</summary>
         public const float OverpowerCooldown = 45f;
@@ -166,6 +166,12 @@ namespace TheArtifacts.Core.Combat
     /// </summary>
     public static class GuardianRules
     {
+        /// <summary>
+        /// Whether the Guardian auto-attacks between skills. Off since 2026-11-28 [DECIDED]: in the student's own play the
+        /// fight was nearly unwinnable with them, so the Guardian now hurts only with its telegraphed skills, which a player
+        /// can read and avoid.
+        /// </summary>
+        public static readonly bool AutoAttacks = false;
         public const float AutoBaseDamage = 20f;
         public const float AutoSwing = 2.5f;
         public const float MeleeRange = 3f;

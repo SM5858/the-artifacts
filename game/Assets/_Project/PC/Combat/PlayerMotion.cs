@@ -35,7 +35,7 @@ namespace TheArtifacts.PC.Combat
         float _fromWeight;
         const float CrossFade = 0.07f;
         /// <summary>A Lunge leap's peak height, metres (its arc follows <see cref="CombatSim.LeapProgress"/>).</summary>
-        const float LeapHeight = 0.75f;
+        const float LeapHeight = 1.8f;
         /// <summary>Each aimed arm bone's head-to-tail direction in its own space.</summary>
         readonly Dictionary<string, Vector3> _along = new Dictionary<string, Vector3>();
         /// <summary>The held blade's direction (pommel to tip) in the forearm's space, the wrist at rest.</summary>
@@ -510,31 +510,31 @@ namespace TheArtifacts.PC.Combat
             [Action.Double] = new[]
             {
                 new Key { T = 0f },
-                new Key { T = 0.03f, Root = V(0f, -0.03f, 0f), HipYaw = 18f, SpineYaw = 10f, ChestYaw = 22f, ChestPitch = -4f,
+                new Key { T = 0.03f, Root = V(0f, -0.05f, -0.05f), HipYaw = 32f, SpineYaw = 18f, ChestYaw = 40f, ChestPitch = -10f,
                     LegL = new Vector2(-15f, 20f), LegR = new Vector2(10f, 20f),
-                    ArmR = 1f, UpperR = V(0.55f, 0.75f, 0.1f), ForeR = V(0.3f, 0.9f, 0.3f), BladeR = V(0f, 0f, 1f),
+                    ArmR = 1f, UpperR = V(0.45f, 0.9f, -0.05f), ForeR = V(0.15f, 0.95f, -0.25f), BladeR = V(0f, 0f, 1f),
                     ArmL = 1f, UpperL = GuardL, ForeL = GuardLFore },
-                new Key { T = 0.11f, Root = V(0f, -0.08f, 0.12f), HipYaw = -18f, SpineYaw = -14f, ChestYaw = -24f, ChestPitch = 20f,
-                    LegL = new Vector2(-35f, 45f), LegR = new Vector2(20f, 30f),
-                    ArmR = 1f, UpperR = V(-0.35f, -0.45f, 0.8f), ForeR = V(-0.6f, -0.65f, 0.45f), BladeR = V(0f, 0f, 1f),
+                new Key { T = 0.11f, Root = V(0f, -0.14f, 0.3f), HipYaw = -32f, SpineYaw = -22f, ChestYaw = -42f, ChestPitch = 26f,
+                    LegL = new Vector2(-45f, 55f), LegR = new Vector2(25f, 35f),
+                    ArmR = 1f, UpperR = V(-0.45f, -0.55f, 0.7f), ForeR = V(-0.75f, -0.6f, 0.25f), BladeR = V(0f, 0f, 1f),
                     ArmL = 1f, UpperL = BackL, ForeL = BackLFore, Trail = 1f },
-                new Key { T = 0.2f, Root = V(0f, -0.08f, 0.14f), HipYaw = -24f, SpineYaw = -14f, ChestYaw = -28f, ChestPitch = 16f,
+                new Key { T = 0.2f, Root = V(0f, -0.14f, 0.32f), HipYaw = -36f, SpineYaw = -22f, ChestYaw = -46f, ChestPitch = 20f,
                     LegL = new Vector2(-30f, 40f), LegR = new Vector2(15f, 30f),
                     ArmR = 1f, UpperR = V(-0.6f, -0.5f, 0.6f), ForeR = V(-0.85f, -0.35f, 0.35f), BladeR = V(0f, 0.2f, 1f),
                     ArmL = 1f, UpperL = BackL, ForeL = BackLFore, Trail = 0.2f },
-                new Key { T = 0.33f, Root = V(0f, -0.05f, 0.22f), HipYaw = 18f, SpineYaw = 14f, ChestYaw = 28f, ChestPitch = 6f,
-                    LegL = new Vector2(15f, 25f), LegR = new Vector2(-28f, 38f),
-                    ArmR = 1f, UpperR = V(0.8f, 0.25f, 0.55f), ForeR = V(0.85f, 0.45f, 0.25f), BladeR = V(0f, 0f, 1f),
+                new Key { T = 0.33f, Root = V(0f, -0.08f, 0.5f), HipYaw = 32f, SpineYaw = 22f, ChestYaw = 46f, ChestPitch = -2f,
+                    LegL = new Vector2(20f, 30f), LegR = new Vector2(-40f, 50f),
+                    ArmR = 1f, UpperR = V(0.75f, 0.55f, 0.35f), ForeR = V(0.7f, 0.7f, 0.05f), BladeR = V(0f, 0f, 1f),
                     ArmL = 1f, UpperL = V(-0.45f, -0.75f, 0.45f), ForeL = V(-0.1f, -0.25f, 0.95f), Trail = 1f },
-                new Key { T = 0.45f, Root = V(0f, -0.04f, 0.22f), HipYaw = 24f, SpineYaw = 14f, ChestYaw = 32f, ChestPitch = 2f,
-                    LegL = new Vector2(15f, 25f), LegR = new Vector2(-28f, 38f),
+                new Key { T = 0.45f, Root = V(0f, -0.06f, 0.5f), HipYaw = 38f, SpineYaw = 22f, ChestYaw = 50f, ChestPitch = -4f,
+                    LegL = new Vector2(20f, 30f), LegR = new Vector2(-40f, 50f),
                     ArmR = 1f, UpperR = V(0.8f, 0.5f, 0.2f), ForeR = V(0.55f, 0.8f, 0f), BladeR = V(0f, 0f, 1f),
                     ArmL = 1f, UpperL = V(-0.45f, -0.75f, 0.45f), ForeL = V(-0.1f, -0.25f, 0.95f), Trail = 0.3f },
                 new Key { T = 0.75f },
             },
 
             // Lunge: a crouch, a leap (CombatSim.LeapProgress lifts her; the legs tuck), the blade raised high behind her
-            // head, and a downward cut as she lands in a deep, wide crouch (the hit lands with her, 0.45 s in).
+            // head, and a downward cut as she lands in a deep, wide crouch (the hit lands with her, 0.6 s in, CombatSim LungeLeapTime).
             [Action.Lunge] = new[]
             {
                 new Key { T = 0f },
@@ -542,27 +542,27 @@ namespace TheArtifacts.PC.Combat
                     LegL = new Vector2(-25f, 55f), LegR = new Vector2(-25f, 55f),
                     ArmR = 1f, UpperR = V(0.3f, -0.6f, -0.7f), ForeR = V(0.3f, -0.7f, -0.6f), BladeR = V(0f, 1f, 0f),
                     ArmL = 1f, UpperL = V(-0.3f, -0.6f, -0.7f), ForeL = V(-0.3f, -0.7f, -0.6f) },
-                new Key { T = 0.18f, SpinePitch = -6f, ChestPitch = -14f,
+                new Key { T = 0.24f, SpinePitch = -6f, ChestPitch = -14f,
                     LegL = new Vector2(-50f, 85f), LegR = new Vector2(-35f, 95f),
                     ArmR = 1f, UpperR = V(0.25f, 0.95f, 0.05f), ForeR = V(0.15f, 0.7f, -0.7f), BladeR = V(0f, 0.6f, 0.8f),
                     ArmL = 1f, UpperL = V(-0.7f, 0.4f, 0.4f), ForeL = V(-0.7f, 0.5f, 0.5f) },
-                new Key { T = 0.33f, SpinePitch = -8f, ChestPitch = -18f,
+                new Key { T = 0.44f, SpinePitch = -8f, ChestPitch = -18f,
                     LegL = new Vector2(-55f, 95f), LegR = new Vector2(-40f, 100f),
                     ArmR = 1f, UpperR = V(0.2f, 1f, -0.1f), ForeR = V(0.1f, 0.55f, -0.85f), BladeR = V(0f, 0.85f, 0.5f),
                     ArmL = 1f, UpperL = V(-0.75f, 0.35f, 0.4f), ForeL = V(-0.7f, 0.5f, 0.5f) },
-                new Key { T = 0.4f, SpinePitch = 6f, ChestPitch = 16f,
+                new Key { T = 0.53f, SpinePitch = 6f, ChestPitch = 16f,
                     LegL = new Vector2(-50f, 80f), LegR = new Vector2(-20f, 80f),
                     ArmR = 1f, UpperR = V(0.15f, 0.55f, 0.8f), ForeR = V(0.08f, 0.15f, 1f), BladeR = V(0f, 1f, 0.2f),
                     ArmL = 1f, UpperL = V(-0.7f, 0f, -0.5f), ForeL = V(-0.7f, -0.2f, -0.5f), Trail = 1f },
-                new Key { T = 0.46f, Root = V(0f, -0.3f, 0.1f), SpinePitch = 18f, ChestPitch = 32f,
+                new Key { T = 0.61f, Root = V(0f, -0.3f, 0.1f), SpinePitch = 18f, ChestPitch = 32f,
                     LegL = new Vector2(-55f, 100f), LegR = new Vector2(30f, 95f),
                     ArmR = 1f, UpperR = V(0.15f, -0.55f, 0.8f), ForeR = V(0.08f, -0.8f, 0.6f), BladeR = V(0f, 0.5f, 0.9f),
                     ArmL = 1f, UpperL = V(-0.6f, -0.3f, -0.7f), ForeL = V(-0.5f, -0.5f, -0.7f), Trail = 1f },
-                new Key { T = 0.62f, Root = V(0f, -0.28f, 0.1f), SpinePitch = 16f, ChestPitch = 28f,
+                new Key { T = 0.8f, Root = V(0f, -0.28f, 0.1f), SpinePitch = 16f, ChestPitch = 28f,
                     LegL = new Vector2(-55f, 100f), LegR = new Vector2(30f, 95f),
                     ArmR = 1f, UpperR = V(0.15f, -0.6f, 0.75f), ForeR = V(0.08f, -0.85f, 0.5f), BladeR = V(0f, 0.5f, 0.9f),
                     ArmL = 1f, UpperL = V(-0.6f, -0.3f, -0.7f), ForeL = V(-0.5f, -0.5f, -0.7f) },
-                new Key { T = 0.9f },
+                new Key { T = 1.1f },
             },
 
             // Overpower: she gathers herself (the aura rises) with the blade cocked high over her right shoulder and the left
