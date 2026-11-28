@@ -278,7 +278,7 @@ namespace TheArtifacts.Core.Combat
         public float DistanceToGuardian => Math.Max(0f, Vec2.Distance(PlayerPosition, GuardianPosition) - Guardian.BodyRadius);
         public bool InMeleeRange => DistanceToGuardian <= PlayerRules.MeleeRange;
         /// <summary>A skill's tell at this fight's tier: base × tier multiplier, never below the skill's fair minimum.</summary>
-        public float TellFor(GuardianSkillDef skill) => Math.Max(skill.MinTell, skill.Tell * Tier.TellMultiplier);
+        public float TellFor(GuardianSkillDef skill) => Math.Max(skill.MinTell, skill.Tell * Tier.TellMultiplier * GuardianRules.TellSpeed);
 
         /// <summary>
         /// An opening: the Guardian is recovering from a skill, or under a lore status that grants one
@@ -506,7 +506,7 @@ namespace TheArtifacts.Core.Combat
                     if (Vec2.Distance(PlayerPosition, lore.Position) > range) return "range";
                 }
                 // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
-                else if (ability == Ability.LightningBolt && DistanceToGuardian > range + PlayerRules.LightningBoltRadius) return "range";
+                else if (ability == Ability.LightningBolt && DistanceToGuardian > PlayerRules.LightningBoltRadius) return "range";
             }
             return null;
         }
@@ -685,12 +685,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Where a spell is aimed: the input's floor point, else the lore target, else the Guardian.</summary>
         Vec2 SpellAim(LoreTarget lore) => lore != null ? lore.Position : _hasAim ? _aimInput : GuardianPosition;
 
-        /// <summary>Lightning Bolt: a wide circle at the aimed point (pulled in to range), hitting all it covers at once.</summary>
+        /// <summary>Lightning Bolt: electricity bursts out from the player over a large circle, hitting all it covers at once.</summary>
         void StrikeLightning(LoreTarget lore)
         {
-            var centre = SpellAim(lore);
-            var offset = centre - PlayerPosition;
-            if (offset.Length > PlayerRules.LightningBoltRange) centre = PlayerPosition + offset.Normalized() * PlayerRules.LightningBoltRange;
+            var centre = PlayerPosition;
             LastLightningPoint = centre;
             LastLightningTime = Time;
 

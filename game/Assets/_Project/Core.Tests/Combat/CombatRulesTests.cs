@@ -179,6 +179,9 @@ namespace TheArtifacts.Core.Tests.Combat
             var expected = (PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * 40f) * (1f - PlayerRules.Rating(res));
             var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1,
                 PrototypeContent.GuardianById(guardianId));
+            Assert.That(sim.BlockReason(Ability.LightningBolt), Is.EqualTo("range"), "the burst reaches only around her");
+            RunUntil(sim, s => s.DistanceToGuardian <= PlayerRules.LightningBoltRadius - 1f, 5f,
+                s => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized()));
             Assert.That(sim.DistanceToGuardian, Is.GreaterThan(PlayerRules.MeleeRange));
 
             Use(sim, Ability.LightningBolt);
@@ -301,19 +304,15 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void LightningBolt_HitsAnywhereInItsWideCircle_ButMissesOutside()
+        public void LightningBolt_BurstsAroundThePlayer_IgnoringTheAim()
         {
             var sim = BookKeeper();
-            var g = sim.GuardianPosition;
-            // 4 m to the Guardian's side: inside the 4.5 m circle.
-            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.LightningBolt, aim: g + new Vec2(PlayerRules.LightningBoltRadius - 0.5f + sim.Guardian.BodyRadius, 0f)));
+            RunUntil(sim, s => s.DistanceToGuardian <= PlayerRules.LightningBoltRadius - 0.5f, 5f,
+                s => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized()));
+            // Aimed far away: it still bursts from her and reaches the Guardian.
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.LightningBolt, aim: sim.PlayerPosition + new Vec2(0f, -20f)));
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt"), Is.GreaterThan(0f));
-
-            RunFor(sim, PlayerRules.LightningBoltCooldown + 0.1f);
-            var before = DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt");
-            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.LightningBolt, aim: sim.GuardianPosition + new Vec2(PlayerRules.LightningBoltRadius + sim.Guardian.BodyRadius + 1f, 0f)));
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "lightning_bolt"), Is.EqualTo(before));
-            Assert.That(sim.Events.Last().Type == CombatEventType.SpellMissed || sim.Events.Any(e => e.Type == CombatEventType.SpellMissed));
+            Assert.That(Vec2.Distance(sim.LastLightningPoint, sim.PlayerPosition), Is.LessThan(0.01f));
         }
 
         [Test]
@@ -451,7 +450,7 @@ namespace TheArtifacts.Core.Tests.Combat
         public void Owl_SpellsCanAimAtIt()
         {
             var sim = AlmaMater();
-            Assert.That(sim.BlockReason(Ability.LightningBolt, "owl"), Is.Null);
+            Assert.That(sim.BlockReason(Ability.FireBolt, "owl"), Is.Null);
         }
 
         [Test]
@@ -819,10 +818,10 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         // Tells scale by tier (Combat Spec 4.1) but never drop below the skill's fair minimum.
-        [TestCase("T1", "slam", 1.6f * 1.4f)]
-        [TestCase("T3", "slam", 1.6f)]
-        [TestCase("T5", "slam", 1.6f * 0.8f)]
-        [TestCase("T5", "embers", 0.9f)]   // 1.0 × 0.8 = 0.8 is below Embers' minimum of 0.9
+        [TestCase("T1", "slam", 1.6f * 1.4f * GuardianRules.TellSpeed)]
+        [TestCase("T3", "slam", 1.6f * GuardianRules.TellSpeed)]
+        [TestCase("T5", "slam", 1.6f * 0.8f * GuardianRules.TellSpeed)]
+        [TestCase("T5", "embers", 0.9f)]   // 1.0 × 0.8 × 0.85 = 0.68 is below Embers' minimum of 0.9
         public void Tells_ScaleByTier_WithAFloor(string tier, string skill, float expected)
         {
             var sim = Sim(PrototypeContent.StarterBuild, tier, "steady", skill, "cleave", "charge");
@@ -1088,7 +1087,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var tells = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).Take(2).ToArray();
             Assert.That(tells.Select(e => e.Id), Is.EqualTo(new[] { "cleave", "slam" }));
             // cleave: 1.2 s tell × the T1 multiplier + 1.0 s recovery, then 0.5 s gap.
-            var cleaveTell = 1.2f * PrototypeContent.Tier("T1").TellMultiplier;
+            var cleaveTell = 1.2f * PrototypeContent.Tier("T1").TellMultiplier * GuardianRules.TellSpeed;
             Assert.That(tells[1].Time - tells[0].Time, Is.EqualTo(cleaveTell + 1.5f).Within(Dt * 2));
         }
 

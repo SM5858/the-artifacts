@@ -276,6 +276,7 @@ namespace TheArtifacts.PC.Combat
                 else if (kb.wKey.wasPressedThisFrame) _pendingAbility = Ability.Evade;
                 else if (kb.eKey.wasPressedThisFrame) _pendingAbility = Ability.Lunge;
                 else if (kb.rKey.wasPressedThisFrame) _pendingAbility = Ability.Overpower;
+                else if (kb.tKey.wasPressedThisFrame) _pendingAbility = Ability.LightningBolt;  // bursts around her: no aim
             }
             ReadSpellAim(kb);
             if (kb.aKey.wasPressedThisFrame) _pendingAutoToggle = !_pendingAutoToggle;
@@ -287,7 +288,7 @@ namespace TheArtifacts.PC.Combat
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                var spell = _pendingAbility == Ability.FireBolt || _pendingAbility == Ability.LightningBolt;
+                var spell = _pendingAbility == Ability.FireBolt;
                 _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
                     spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle, spell ? _pendingAim : null));
                 if (_spellTarget != null && _sim.IsLoreSpent(_spellTarget)) _spellTarget = null;
@@ -361,20 +362,18 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>
-        /// Fire Bolt (F) and Lightning Bolt (T) are aimed with the mouse: hold the key to see the fireball's line or the
-        /// lightning's circle, release to cast at the point under the cursor. A cursor on a bookshelf aims at that shelf; on
-        /// the Guardian while its weak point is out, at the weak point.
+        /// Fire Bolt (F) is aimed with the mouse: hold F to see the fireball's line, release to cast at the point under the
+        /// cursor. A cursor on a bookshelf aims at that shelf; on the Guardian while its weak point is out, at the weak point.
+        /// (Lightning Bolt bursts around her and needs no aim.)
         /// </summary>
         void ReadSpellAim(Keyboard kb)
         {
             if (_aiming == Ability.None)
             {
                 if (kb.fKey.wasPressedThisFrame) _aiming = Ability.FireBolt;
-                else if (kb.tKey.wasPressedThisFrame) _aiming = Ability.LightningBolt;
                 return;
             }
-            var key = _aiming == Ability.FireBolt ? kb.fKey : kb.tKey;
-            if (key.isPressed || _pendingAbility != Ability.None) return;
+            if (kb.fKey.isPressed || _pendingAbility != Ability.None) return;
 
             _pendingAbility = _aiming;
             _aiming = Ability.None;
@@ -1057,7 +1056,7 @@ namespace TheArtifacts.PC.Combat
                 $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
                 $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
                 "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Evade  E Lunge  R Overpower  A auto-attack on/off\n" +
-                "Hold F (Fire Bolt: straight line, strong) or T (Lightning: wide circle) to aim with the mouse, release to cast" +
+                "Hold F to aim Fire Bolt (strong, straight line) with the mouse, release to cast   T Lightning bursts around you (7 m)" +
                 (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
                 "Artifact skills: 1 2 3 4 C V (click two slots on the right to swap them)", _label);
             GUI.Label(new Rect(16f, h - 190f, 360f, 170f), string.Join("\n", _log), _label);

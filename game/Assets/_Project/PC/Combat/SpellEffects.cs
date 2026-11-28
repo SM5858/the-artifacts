@@ -26,9 +26,13 @@ namespace TheArtifacts.PC.Combat
         readonly Dictionary<int, (GameObject Go, Vector3 Last)> _balls = new Dictionary<int, (GameObject, Vector3)>();
         readonly List<(GameObject Go, Material M, Light L, float Born, float Life, float From, float To, Color C)> _bursts =
             new List<(GameObject, Material, Light, float, float, float, float, Color)>();
-        readonly List<(LineRenderer[] Bolts, GameObject Disc, Material DiscM, Light L, Vector3 Centre, float Born)> _strikes =
-            new List<(LineRenderer[], GameObject, Material, Light, Vector3, float)>();
+        readonly List<(LineRenderer[] Bolts, Vector3[] Ends, GameObject Disc, Material DiscM, Light L, Vector3 Centre, float Born)> _strikes =
+            new List<(LineRenderer[], Vector3[], GameObject, Material, Light, Vector3, float)>();
         readonly LineRenderer _aimLine, _aimCircle, _statusRing;
+        readonly List<(Transform T, Material M, Vector3 V, float Born, float Life, Color C)> _sparks =
+            new List<(Transform, Material, Vector3, float, float, Color)>();
+        readonly List<(LineRenderer Ring, float Born, float Life, Vector3 Centre, float From, float To, Color C)> _rings =
+            new List<(LineRenderer, float, float, Vector3, float, float, Color)>();
         float _seenLightning = float.NegativeInfinity;
 
         public SpellEffects(Transform parent, Camera camera)
@@ -64,8 +68,9 @@ namespace TheArtifacts.PC.Combat
             {
                 if (alive.Contains(id)) continue;
                 var (go, last) = _balls[id];
-                Burst(last, 0.6f, 3.2f, 0.4f, FireEdge, 10f);
-                Burst(last, 0.3f, 1.8f, 0.25f, FireCore, 0f);
+                var onGuardian = Vector3.Distance(new Vector3(last.x, 0f, last.z), TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f))
+                                 <= sim.Guardian.BodyRadius + PlayerRules.FireBoltRadius + 1f;
+                Explode(last, onGuardian ? 1f : 0.45f);
                 Object.Destroy(go);
                 _balls.Remove(id);
             }
@@ -74,11 +79,15 @@ namespace TheArtifacts.PC.Combat
             if (sim.LastLightningTime > _seenLightning)
             {
                 _seenLightning = sim.LastLightningTime;
-                Strike(TelegraphMeshes.ToWorld(sim.LastLightningPoint, 0f));
+                var centre = TelegraphMeshes.ToWorld(sim.LastLightningPoint, 0f);
+                var guardian = TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f);
+                var reached = Vector3.Distance(centre, guardian) <= PlayerRules.LightningBoltRadius + sim.Guardian.BodyRadius;
+                Strike(centre, reached ? guardian : (Vector3?)null);
             }
 
             UpdateBursts();
             UpdateStrikes();
+            UpdateSparksAndRings();
             _billboards.RemoveAll(t => t == null);
             if (_camera != null) foreach (var t in _billboards) t.rotation = _camera.transform.rotation;
             UpdateAim(sim, player, aiming, aimPoint);
@@ -98,6 +107,10 @@ namespace TheArtifacts.PC.Combat
                 if (s.L != null) Object.Destroy(s.L.gameObject);
             }
             _strikes.Clear();
+            foreach (var sp in _sparks) if (sp.T != null) Object.Destroy(sp.T.gameObject);
+            _sparks.Clear();
+            foreach (var rg in _rings) if (rg.Ring != null) Object.Destroy(rg.Ring.gameObject);
+            _rings.Clear();
             _seenLightning = float.NegativeInfinity;
             _aimLine.enabled = _aimCircle.enabled = _statusRing.enabled = false;
         }
@@ -110,12 +123,12 @@ namespace TheArtifacts.PC.Combat
             go.transform.SetParent(_parent, false);
             go.transform.position = at;
             // A white-hot core inside a larger orange glow, both camera-facing soft dots.
-            Sprite(go.transform, 0.8f, FireCore);
-            Sprite(go.transform, 1.9f, FireEdge * 0.9f);
+            Sprite(go.transform, 1.5f, FireCore);
+            Sprite(go.transform, 3.4f, FireEdge * 0.9f);
             var trail = go.AddComponent<TrailRenderer>();
             trail.sharedMaterial = _glow;
-            trail.time = 0.35f;
-            trail.widthMultiplier = 1.1f;
+            trail.time = 0.4f;
+            trail.widthMultiplier = 2.2f;
             trail.widthCurve = AnimationCurve.EaseInOut(0f, 1f, 1f, 0f);
             trail.colorGradient = Gradient(FireCore, FireEdge, 1f);
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -123,8 +136,8 @@ namespace TheArtifacts.PC.Combat
             var light = go.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = FireEdge;
-            light.range = 9f;
-            light.intensity = 6f;
+            light.range = 12f;
+            light.intensity = 8f;
             light.shadows = LightShadows.None;
             return go;
         }
@@ -172,6 +185,86 @@ namespace TheArtifacts.PC.Combat
             _bursts.Add((quad, m, light, Time.time, life, from, to, color));
         }
 
+        /// <summary>
+        /// A fireball's explosion: a white flash, a rolling orange fireball that swells and fades, a shockwave ring racing
+        /// out over the floor, and embers flung outward that fall. <paramref name="size"/> 1 for a hit, smaller for a miss.
+        /// </summary>
+        void Explode(Vector3 at, float size)
+        {
+            Burst(at, 0.5f * size, 3f * size, 0.18f, Color.white, 0f);
+            Burst(at, 1.2f * size, 6.5f * size, 0.55f, FireEdge, 14f * size);
+            Burst(at + Vector3.up * 0.4f, 0.8f * size, 4.5f * size, 0.4f, FireCore, 0f);
+            Ring(new Vector3(at.x, 0.1f, at.z), 0.5f, 5.5f * size, 0.45f, FireEdge);
+            var count = Mathf.RoundToInt(22 * size);
+            for (var i = 0; i < count; i++)
+            {
+                var dir = Random.onUnitSphere;
+                dir.y = Mathf.Abs(dir.y) * 0.8f + 0.2f;
+                Spark(at, dir.normalized * Random.Range(5f, 12f) * size, Random.Range(0.4f, 0.8f), i % 3 == 0 ? FireCore : FireEdge, 0.35f);
+            }
+        }
+
+        void Spark(Vector3 at, Vector3 velocity, float life, Color color, float size)
+        {
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            Object.Destroy(quad.GetComponent<Collider>());
+            quad.name = "Spark";
+            quad.transform.SetParent(_parent, false);
+            quad.transform.position = at;
+            quad.transform.localScale = Vector3.one * size;
+            var m = new Material(_glow);
+            Tint(m, color, 1f);
+            var r = quad.GetComponent<MeshRenderer>();
+            r.sharedMaterial = m;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _billboards.Add(quad.transform);
+            _sparks.Add((quad.transform, m, velocity, Time.time, life, color));
+        }
+
+        /// <summary>A flat ring on the floor that races outward and fades (a shockwave, the edge of an electric burst).</summary>
+        void Ring(Vector3 centre, float from, float to, float life, Color color)
+        {
+            var ring = Line("Shockwave", 64, 0.35f, true);
+            ring.enabled = true;
+            _rings.Add((ring, Time.time, life, centre, from, to, color));
+        }
+
+        void UpdateSparksAndRings()
+        {
+            var dt = Time.deltaTime;
+            for (var i = _sparks.Count - 1; i >= 0; i--)
+            {
+                var sp = _sparks[i];
+                var u = (Time.time - sp.Born) / sp.Life;
+                if (u >= 1f || sp.T == null)
+                {
+                    if (sp.T != null) Object.Destroy(sp.T.gameObject);
+                    _sparks.RemoveAt(i);
+                    continue;
+                }
+                var v = sp.V + Vector3.down * 18f * dt;
+                sp.T.position += v * dt;
+                if (sp.T.position.y < 0.05f) { v.y = -v.y * 0.3f; sp.T.position = new Vector3(sp.T.position.x, 0.05f, sp.T.position.z); }
+                _sparks[i] = (sp.T, sp.M, v, sp.Born, sp.Life, sp.C);
+                Tint(sp.M, sp.C, 1f - u);
+            }
+            for (var i = _rings.Count - 1; i >= 0; i--)
+            {
+                var rg = _rings[i];
+                var u = (Time.time - rg.Born) / rg.Life;
+                if (u >= 1f || rg.Ring == null)
+                {
+                    if (rg.Ring != null) Object.Destroy(rg.Ring.gameObject);
+                    _rings.RemoveAt(i);
+                    continue;
+                }
+                var eased = 1f - (1f - u) * (1f - u);
+                Circle(rg.Ring, rg.Centre, Mathf.Lerp(rg.From, rg.To, eased), 0f);
+                rg.Ring.widthMultiplier = Mathf.Lerp(0.6f, 0.1f, u);
+                rg.Ring.startColor = rg.Ring.endColor = new Color(rg.C.r, rg.C.g, rg.C.b, 1f - u);
+            }
+        }
+
         void UpdateBursts()
         {
             for (var i = _bursts.Count - 1; i >= 0; i--)
@@ -192,18 +285,26 @@ namespace TheArtifacts.PC.Combat
 
         // ---------------- Lightning ----------------
 
-        void Strike(Vector3 centre)
+        /// <summary>
+        /// Lightning Bolt: electricity bursts out of her over the whole circle: arcs crawl outward along the floor to its
+        /// edge, a crackling ring races out, the circle flashes, and an arc jumps to the Guardian if it is inside.
+        /// </summary>
+        void Strike(Vector3 centre, Vector3? guardian)
         {
-            const float life = 0.45f;
-            var bolts = new LineRenderer[3];
-            for (var i = 0; i < bolts.Length; i++)
+            var arcs = 9 + (guardian.HasValue ? 1 : 0);
+            var bolts = new LineRenderer[arcs];
+            var ends = new Vector3[arcs];
+            for (var i = 0; i < arcs; i++)
             {
-                bolts[i] = Line("Lightning Bolt", 14, i == 0 ? 0.45f : 0.22f, false);
+                var toGuardian = guardian.HasValue && i == arcs - 1;
+                bolts[i] = Line("Lightning Arc", 16, toGuardian ? 0.5f : 0.22f, false);
                 bolts[i].enabled = true;
                 bolts[i].startColor = bolts[i].endColor = Bolt;
+                var a = (i + Random.Range(-0.3f, 0.3f)) / 9f * Mathf.PI * 2f;
+                ends[i] = toGuardian ? guardian.Value + Vector3.up * 1.5f
+                    : centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * PlayerRules.LightningBoltRadius * Random.Range(0.85f, 1f);
             }
 
-            // The whole struck circle flashes, so the player sees what it covered.
             var disc = new GameObject("Lightning Circle");
             disc.transform.SetParent(_parent, false);
             disc.AddComponent<MeshFilter>().sharedMesh =
@@ -215,34 +316,45 @@ namespace TheArtifacts.PC.Combat
 
             var lightGo = new GameObject("Lightning Flash");
             lightGo.transform.SetParent(_parent, false);
-            lightGo.transform.position = centre + Vector3.up * 3f;
+            lightGo.transform.position = centre + Vector3.up * 2f;
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Point;
             light.color = Bolt;
-            light.range = 22f;
+            light.range = 2.5f * PlayerRules.LightningBoltRadius;
             light.intensity = 14f;
             light.shadows = LightShadows.None;
 
-            _strikes.Add((bolts, disc, discM, light, centre, Time.time));
-            Jag(bolts, centre);
-            Burst(centre + Vector3.up * 0.3f, 1f, 2f * PlayerRules.LightningBoltRadius, life, Bolt, 0f);
+            _strikes.Add((bolts, ends, disc, discM, light, centre, Time.time));
+            Jag(bolts, ends, centre, 0f);
+            Ring(new Vector3(centre.x, 0.12f, centre.z), 0.6f, PlayerRules.LightningBoltRadius, 0.3f, Bolt);
+            Ring(new Vector3(centre.x, 0.12f, centre.z), 0.3f, PlayerRules.LightningBoltRadius * 0.92f, 0.42f, Color.white);
+            Burst(centre + Vector3.up * 1f, 1f, 3.5f, 0.25f, Bolt, 0f);
+            if (guardian.HasValue)
+            {
+                Burst(guardian.Value + Vector3.up * 1.5f, 1f, 4f, 0.3f, Bolt, 0f);
+                for (var i = 0; i < 10; i++)
+                    Spark(guardian.Value + Vector3.up * 1.5f, Random.onUnitSphere * Random.Range(4f, 9f), Random.Range(0.25f, 0.5f), Bolt, 0.25f);
+            }
         }
 
-        /// <summary>Redraws the bolts with fresh zigzags: the main one to the centre, two forks to points in the circle.</summary>
-        static void Jag(LineRenderer[] bolts, Vector3 centre)
+        /// <summary>
+        /// Redraws the arcs with fresh zigzags. Floor arcs grow outward from her with <paramref name="grow"/> (0 to 1 over the
+        /// first part of the strike), hugging the ground; the arc to the Guardian rises to its body.
+        /// </summary>
+        static void Jag(LineRenderer[] bolts, Vector3[] ends, Vector3 centre, float grow)
         {
+            var start = centre + Vector3.up * 1f;
             for (var b = 0; b < bolts.Length; b++)
             {
                 var line = bolts[b];
-                var end = b == 0 ? centre
-                    : centre + Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward * Random.Range(1.5f, PlayerRules.LightningBoltRadius);
-                var top = centre + new Vector3(Random.Range(-1.5f, 1.5f), 16f, Random.Range(-1.5f, 1.5f));
+                var end = Vector3.Lerp(start, ends[b], Mathf.Clamp01(0.25f + grow));
                 var n = line.positionCount;
                 for (var i = 0; i < n; i++)
                 {
                     var u = i / (n - 1f);
-                    var p = Vector3.Lerp(top, end, u);
-                    if (i > 0 && i < n - 1) p += new Vector3(Random.Range(-0.7f, 0.7f), 0f, Random.Range(-0.7f, 0.7f)) * (1f - u * 0.5f);
+                    var p = Vector3.Lerp(start, end, u);
+                    if (ends[b].y < 0.5f) p.y = Mathf.Lerp(1f, 0.15f, Mathf.Sqrt(u)) + Random.Range(0f, 0.35f);
+                    if (i > 0 && i < n - 1) p += new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(-0.15f, 0.15f), Random.Range(-0.5f, 0.5f));
                     line.SetPosition(i, p);
                 }
             }
@@ -250,7 +362,7 @@ namespace TheArtifacts.PC.Combat
 
         void UpdateStrikes()
         {
-            const float life = 0.45f;
+            const float life = 0.5f;
             for (var i = _strikes.Count - 1; i >= 0; i--)
             {
                 var s = _strikes[i];
@@ -263,12 +375,12 @@ namespace TheArtifacts.PC.Combat
                     _strikes.RemoveAt(i);
                     continue;
                 }
-                // Flicker: re-jag every few frames, and the bolts fade out faster than the circle.
-                if (Time.frameCount % 3 == 0) Jag(s.Bolts, s.Centre);
-                var boltAlpha = u < 0.6f ? (Time.frameCount % 2 == 0 ? 1f : 0.6f) : 1f - (u - 0.6f) / 0.4f;
+                // The arcs crawl out over the first 0.15 s and crackle (re-jagged every other frame), then fade.
+                if (Time.frameCount % 2 == 0) Jag(s.Bolts, s.Ends, s.Centre, u / 0.3f);
+                var boltAlpha = u < 0.55f ? (Time.frameCount % 2 == 0 ? 1f : 0.55f) : 1f - (u - 0.55f) / 0.45f;
                 foreach (var l in s.Bolts) l.startColor = l.endColor = new Color(Bolt.r, Bolt.g, Bolt.b, boltAlpha);
-                Tint(s.DiscM, Bolt, 0.55f * (1f - u));
-                if (s.L != null) s.L.intensity = 14f * (1f - u);
+                Tint(s.DiscM, Bolt, 0.45f * (1f - u) * (u < 0.1f ? u / 0.1f : 1f));
+                if (s.L != null) s.L.intensity = 14f * (1f - u) * (Time.frameCount % 3 == 0 ? 0.6f : 1f);
             }
         }
 
@@ -294,8 +406,7 @@ namespace TheArtifacts.PC.Combat
             }
             else
             {
-                if (toward.magnitude > PlayerRules.LightningBoltRange) target = player + toward.normalized * PlayerRules.LightningBoltRange;
-                Circle(_aimCircle, target, PlayerRules.LightningBoltRadius, 0.08f);
+                Circle(_aimCircle, player, PlayerRules.LightningBoltRadius, 0.08f);
                 _aimCircle.startColor = _aimCircle.endColor = new Color(Bolt.r, Bolt.g, Bolt.b, 0.8f);
             }
         }

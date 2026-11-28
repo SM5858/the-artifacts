@@ -80,16 +80,18 @@ namespace TheArtifacts.Core.Combat
         public const float OpeningCritBonus = 0.5f;
 
         /// <summary>
-        /// Lightning Bolt (T) [reworked 2026-11-28]: strikes a wide circle (<see cref="LightningBoltRadius"/>) at the aimed
-        /// point within <see cref="LightningBoltRange"/>, instantly. Easy to land, weaker than Fire Bolt.
+        /// Lightning Bolt (T) [reworked 2026-11-28, centred on her later the same day]: electricity bursts out from the
+        /// player over a large circle (<see cref="LightningBoltRadius"/>), hitting everything in it at once. No aim; easy to
+        /// land when close, weaker than Fire Bolt.
         /// Damage = base + coefficient × Intelligence.
         /// </summary>
         public const float LightningBoltCooldown = 6f;
         public const float LightningBoltBaseDamage = 100f;
         public const float LightningBoltCoefficient = 1.25f;
         public const float LightningBoltManaCost = 20f;
-        public const float LightningBoltRange = 15f;
-        public const float LightningBoltRadius = 4.5f;
+        public const float LightningBoltRadius = 7f;
+        /// <summary>Its reach: the same circle around her.</summary>
+        public const float LightningBoltRange = LightningBoltRadius;
 
         /// <summary>
         /// Fire Bolt (F) [reworked 2026-11-28]: a fireball flying straight along the aimed line at <see cref="FireBoltSpeed"/>
@@ -103,7 +105,7 @@ namespace TheArtifacts.Core.Combat
         public const float FireBoltRange = 25f;
         public const float FireBoltSpeed = 26f;
         /// <summary>The fireball's radius for hitting the Guardian's body.</summary>
-        public const float FireBoltRadius = 0.5f;
+        public const float FireBoltRadius = 0.9f;
         /// <summary>How close a spell must come to a lore target to hit it.</summary>
         public const float LoreHitRadius = 1.2f;
 
@@ -194,6 +196,11 @@ namespace TheArtifacts.Core.Combat
         public const float AutoBaseDamage = 20f;
         public const float AutoSwing = 2.5f;
         public const float MeleeRange = 3f;
+        /// <summary>
+        /// Every tell is this share of its tier's length (never below the skill's minimum) [DECIDED 2026-11-28]: with Evade
+        /// the student found the fight easier, so the Guardian casts faster.
+        /// </summary>
+        public const float TellSpeed = 0.85f;
 
         /// <summary>Combat Spec 4.8: slower than the player's 7 m/s so evading is always possible.</summary>
         public const float MoveSpeed = 5f;
