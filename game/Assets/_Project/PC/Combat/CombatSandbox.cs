@@ -1245,6 +1245,9 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.ObstacleBroken:
                     GameAudio.Play(GameAudio.Sound.Crumble, 1f, 0.1f);
                     break;
+                case CombatEventType.Win:
+                    GameAudio.Play(GameAudio.Sound.Victory, 0.9f, 1f);
+                    break;
             }
         }
 

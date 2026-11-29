@@ -12,7 +12,20 @@ namespace TheArtifacts.PC
     /// </summary>
     public static class GameAudio
     {
-        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip }
+        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory }
+
+        /// <summary>
+        /// Sounds the student chose from downloaded libraries [DECIDED 2026-11-28 by the student], trimmed into
+        /// <c>Art/Resources/Audio</c>: footsteps cut from a running recording, a sword cut for the blade hit, a fanfare for
+        /// a win. The rest are synthesised below. Sources and licences: docs/audio-credits.md.
+        /// </summary>
+        static readonly Dictionary<Sound, string[]> Recorded = new Dictionary<Sound, string[]>
+        {
+            [Sound.Step] = new[] { "Audio/step_0", "Audio/step_1", "Audio/step_2", "Audio/step_3" },
+            [Sound.StepStone] = new[] { "Audio/step_0", "Audio/step_1", "Audio/step_2", "Audio/step_3" },
+            [Sound.Clang] = new[] { "Audio/sword_hit" },
+            [Sound.Victory] = new[] { "Audio/victory" },
+        };
 
         const int Rate = 44100;
         static readonly Dictionary<(Sound, int), AudioClip> Clips = new Dictionary<(Sound, int), AudioClip>();
@@ -30,9 +43,15 @@ namespace TheArtifacts.PC
             {
                 if (LastPlayed.TryGetValue(sound, out var last) && Time.unscaledTime - last < minGap) return;
                 LastPlayed[sound] = Time.unscaledTime;
-                var variant = UnityEngine.Random.Range(0, Variants);
-                if (!Clips.TryGetValue((sound, variant), out var clip))
-                    Clips[(sound, variant)] = clip = Make(sound, variant);
+                var recorded = Recorded.TryGetValue(sound, out var paths) ? paths : null;
+                var variant = UnityEngine.Random.Range(0, recorded?.Length ?? Variants);
+                if (!Clips.TryGetValue((sound, variant), out var clip) || clip == null)
+                {
+                    // A recorded clip when it is there; otherwise the synthesised one.
+                    clip = recorded != null ? Resources.Load<AudioClip>(recorded[variant]) : null;
+                    if (clip == null) clip = Make(sound, variant % Variants);
+                    Clips[(sound, variant)] = clip;
+                }
                 var source = Source();
                 source.pitch = 1f + UnityEngine.Random.Range(-0.04f, 0.04f);
                 source.PlayOneShot(clip, volume * Volume);
@@ -162,26 +181,33 @@ namespace TheArtifacts.PC
             return d;
         }
 
-        /// <summary>A woman's short, high battle cry, "Ha!": a breath of /h/, then a clipped, high /a/ falling away.</summary>
+        /// <summary>
+        /// A woman's effort grunt, "Hup!" / "Ugh!": a catch of breath, a short, tight /ʌ/, and the lips snapping shut
+        /// (the formants fall and the voice stops dead).
+        /// </summary>
         static float[] Cry(System.Random r, int variant)
         {
-            var d = Buffer(0.24f);
-            var formants = new[] { (new BandPass { Q = 5f }, 980f, 1f), (new BandPass { Q = 8f }, 1750f, 0.6f), (new BandPass { Q = 11f }, 3100f, 0.35f), (new BandPass { Q = 12f }, 4300f, 0.15f) };
-            var pitch = 500f + variant * 30f;
+            var d = Buffer(0.2f);
+            var formants = new[] { (new BandPass { Q = 5f }, 700f, 1f), (new BandPass { Q = 8f }, 1350f, 0.5f), (new BandPass { Q = 10f }, 2800f, 0.25f) };
+            var pitch = 400f + variant * 25f;
             var phase = 0f;
+            const float close = 0.13f;  // the lips shut here
             for (var i = 0; i < d.Length; i++)
             {
                 var t = i / (float)Rate;
-                // Up at once, then a quick fall as the breath runs out.
-                var f = pitch * (1.08f - 0.22f * Mathf.Clamp01((t - 0.04f) / 0.18f));
+                var f = pitch * (1.1f - 0.15f * Mathf.Clamp01(t / close));
                 phase += f / Rate;
                 phase -= Mathf.Floor(phase);
-                var glottal = Mathf.Pow(phase, 2.5f) - 0.28f;
-                var voiced = Mathf.Clamp01((t - 0.03f) / 0.012f) * Mathf.Pow(Mathf.Clamp01((0.24f - t) / 0.16f), 1.5f);
-                var aspiration = t < 0.04f ? Mathf.Clamp01(t / 0.01f) : Mathf.Exp(-(t - 0.04f) * 40f) * 0.4f;
-                var src = glottal * voiced * 2.4f + Noise(r) * (aspiration * 0.9f + voiced * 0.12f);
+                // A pressed voice: a sharper pulse than a sung vowel.
+                var glottal = Mathf.Pow(phase, 4f) - 0.2f;
+                var voiced = Mathf.Clamp01((t - 0.02f) / 0.008f) * (t < close ? 1f : Mathf.Exp(-(t - close) * 160f));
+                var catchOfBreath = t < 0.025f ? Mathf.Clamp01(t / 0.006f) * 0.6f : 0f;
+                var src = glottal * voiced * 2.6f + Noise(r) * (catchOfBreath + voiced * 0.06f);
+                // Closing lips drag every formant down toward a hum.
+                var shut = Mathf.Clamp01((t - (close - 0.05f)) / 0.05f);
                 var v = 0f;
-                foreach (var (bp, freq, amp) in formants) v += amp * bp.Next(src, freq * (1f + variant * 0.025f));
+                foreach (var (bp, freq, amp) in formants)
+                    v += amp * bp.Next(src, Mathf.Lerp(freq, 260f + freq * 0.15f, shut) * (1f + variant * 0.02f));
                 d[i] = v;
             }
             return d;
