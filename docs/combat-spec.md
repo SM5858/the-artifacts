@@ -188,6 +188,8 @@ Bands overlap at their edges, and a geared player can never get a weaker tier th
 
 ### 4.7 Expected outcomes (bot simulation, 2026-11-19)
 
+**Outdated since 2026-11-28:** these runs predate the gimmicks, second phase, closing rift and arena structures (4.9–4.12), which make every fight harder; the tables need re-running before Alpha.
+
 From the balance report in CI (`Report_BotFightsAcrossGuardiansTiersAndBuilds`) with the tell curve in 4.1: a bot that reacts in 0.6 s and fails to notice a share of telegraphs, standing in for human mistakes. Its miss rate does not drop when tells get longer, so low tiers play easier for people than shown here. Steady strategy, physical skill set (the scripted default's skills), **Columbia Lion** (the comparison Guardian). Cells are *time to kill / HP left*, or L for a loss.
 
 | Build | Missed telegraphs | T1 | T2 | **T3 (default)** | T4 | T5 |

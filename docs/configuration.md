@@ -3,7 +3,7 @@
 **Status: Update (G2/G3, 2026-11-28).** Next revision: Final at G4.
 **Owner:** the student, in the Tech Lead role. **Gate Approver:** instructor.
 
-This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration exists on the `unity-setup` branch (Section 2.3) but has not run against the live model yet; the production agents are still planned. Paths marked *(planned)* are where each executable artifact will live. Open questions are marked **[OPEN]** and collected in Section 6.
+This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration is on `main` (Section 2.3) and has run against the live model (39 calls in round 1, [Live Evaluation](live-evaluation.md)); the production agents are the Tech Lead and QA in `agent-team/` (Section 3, written at G1 as a plan, is superseded by the coverage map). Paths still marked *(planned)* in the G1 sections are kept for the record. Open questions are marked **[OPEN]** and collected in Section 6.
 
 **Authority.** I remain Executive Producer and Creative Director. Agents recommend; I decide what to propose; the instructor decides gates.
 
@@ -103,7 +103,7 @@ The allowed range belongs to each Guardian and is the guard against the main des
 - **Deterministic tests** (rules and invariants): every accepted setup is inside the allowed range; the default Guardian is used on forced timeout and on a forced out-of-range setup; the snapshot contains no blocked fields; no model call happens during combat.
 - **Bounded live trials:** a fixed number of calls per build strength, recording validity rate, fallback rate, latency, actual tokens and cost, and the setups chosen. Trial count: **[OPEN]** C5.
 - **Trace per attempt:** snapshot hash, allowed options, returned setup, valid / fallback, latency, tokens, fight outcome.
-- **Test command and CI workflow [DECIDED]:** `dotnet test tools/CoreTests` (Core rules, no Unity license) and Unity Test Runner → EditMode; `.github/workflows/ci.yml` runs the .NET tests on every push and pull request. See [Unity Setup](unity-setup.md).
+- **Test command and CI workflow [DECIDED]:** `dotnet test tools/CoreTests` (Core rules, no Unity license) and Unity Test Runner → EditMode; `.github/workflows/final.yml` runs the agent-team check, the Core rule tests and the Guardian module tests (fake model) on every push and pull request. See [Unity Setup](unity-setup.md).
 
 ### 2.10 Human override
 

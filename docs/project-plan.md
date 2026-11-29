@@ -73,7 +73,7 @@ Owner role is the agent or person who does the work; the student decides on ever
 ## 5. Weekly PPP
 
 **Week of Nov 23–28**
-- **Progress:** first playable complete: three Guardians with models and procedural animation, rigged player with artifacts shown, dash-in melee and stagger, Double Strike/leaping Lunge/Overpower with whole-body animation, weekly rest, monthly balance rule checked in CI (150 Core tests, 14 Guardian module tests). Agent team started; the game moved into the course repository; the Guardian model moved to Gemini.
+- **Progress:** first playable complete: three Guardians with models and procedural animation, rigged player with artifacts shown, dash-in melee and stagger, Double Strike/leaping Lunge/Overpower with whole-body animation, weekly rest, monthly balance rule checked in CI (150 Core tests, 14 Guardian module tests at the start of the week; 171 and 45 on Nov 28, after the Guardian gimmicks, second phase, closing rift and breakable campus structures). Agent team started; the game moved into the course repository; the Guardian model moved to Gemini.
 - **Plans:** live evaluation round 1 and external playtest 1 today; Alpha on Dec 2 (Section 3).
 - **Problems:** the Cloud Code + Claude path was never deployed, so no live calls had run before today (moved to Gemini with a local server; F2). No external playtest yet. Several animation and VFX changes are verified only in batchmode renders, not in Play mode.
 
