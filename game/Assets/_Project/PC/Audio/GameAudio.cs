@@ -120,22 +120,31 @@ namespace TheArtifacts.PC
             }
         }
 
-        /// <summary>Steel on steel: a sharp tick, then a ring of inharmonic partials.</summary>
+        /// <summary>
+        /// A blade striking: a bright tick, a high steel ring that lingers (partials from about 2.6 kHz, slow to fade,
+        /// unlike a thin can's dull, quick knock), and the edge scraping off.
+        /// </summary>
         static float[] Clang(System.Random r)
         {
-            var d = Buffer(0.7f);
-            var f0 = 1250f + (float)r.NextDouble() * 500f;
-            var partials = new[] { (1f, 1f, 9f), (2.76f, 0.6f, 12f), (5.40f, 0.35f, 18f), (8.93f, 0.2f, 26f), (1.51f, 0.3f, 7f) };
-            var hp = new BandPass { Q = 0.8f };
+            var d = Buffer(0.9f);
+            var f0 = 2500f + (float)r.NextDouble() * 400f;
+            var partials = new[] { (1f, 1f, 4.5f), (1.47f, 0.7f, 5.5f), (2.09f, 0.5f, 7f), (2.71f, 0.35f, 9f), (3.62f, 0.2f, 12f) };
+            var tick = new BandPass { Q = 0.7f };
+            var scrape = new BandPass { Q = 4f };
             for (var i = 0; i < d.Length; i++)
             {
                 var t = i / (float)Rate;
-                var v = 0f;
+                var ring = 0f;
                 foreach (var (ratio, amp, decay) in partials)
-                    v += amp * Mathf.Exp(-decay * t) * Mathf.Sin(2f * Mathf.PI * f0 * ratio * t + ratio);
-                v *= Mathf.Min(1f, t * 2000f);
-                v += 1.2f * hp.Next(Noise(r), 5000f) * Mathf.Exp(-t * 220f);
-                d[i] = v;
+                {
+                    // Two close strings of each partial beat slightly: the shimmer of steel.
+                    var f = f0 * ratio;
+                    ring += amp * Mathf.Exp(-decay * t) * (Mathf.Sin(2f * Mathf.PI * f * t) + 0.6f * Mathf.Sin(2f * Mathf.PI * f * 1.003f * t + 1f));
+                }
+                ring *= Mathf.Min(1f, t * 3000f) * 0.55f;
+                var hit = tick.Next(Noise(r), 7000f) * Mathf.Exp(-t * 300f) * 1.1f;
+                var edge = scrape.Next(Noise(r), Mathf.Lerp(7500f, 3500f, Mathf.Clamp01(t / 0.14f))) * Mathf.Exp(-t * 22f) * (t < 0.16f ? 1f : 0f) * 0.9f;
+                d[i] = ring + hit + edge;
             }
             return d;
         }
@@ -153,28 +162,26 @@ namespace TheArtifacts.PC
             return d;
         }
 
-        /// <summary>A woman's short battle cry, "Hah!" / "Yah!": a breathy onset, a voiced /a/ through its formants.</summary>
+        /// <summary>A woman's short, high battle cry, "Ha!": a breath of /h/, then a clipped, high /a/ falling away.</summary>
         static float[] Cry(System.Random r, int variant)
         {
-            var d = Buffer(0.42f);
-            var formants = new[] { (new BandPass { Q = 6f }, 880f, 1f), (new BandPass { Q = 9f }, 1550f, 0.55f), (new BandPass { Q = 12f }, 2900f, 0.3f), (new BandPass { Q = 12f }, 3900f, 0.12f) };
-            var pitch = 330f + variant * 25f;
+            var d = Buffer(0.24f);
+            var formants = new[] { (new BandPass { Q = 5f }, 980f, 1f), (new BandPass { Q = 8f }, 1750f, 0.6f), (new BandPass { Q = 11f }, 3100f, 0.35f), (new BandPass { Q = 12f }, 4300f, 0.15f) };
+            var pitch = 500f + variant * 30f;
             var phase = 0f;
-            var vibrato = (float)r.NextDouble() * 6f;
             for (var i = 0; i < d.Length; i++)
             {
                 var t = i / (float)Rate;
-                // Pitch jumps up and falls away; a slight waver.
-                var f = pitch * (1.18f - 0.38f * Mathf.Clamp01((t - 0.05f) / 0.35f)) * (1f + 0.012f * Mathf.Sin(2f * Mathf.PI * (5.5f * t) + vibrato));
+                // Up at once, then a quick fall as the breath runs out.
+                var f = pitch * (1.08f - 0.22f * Mathf.Clamp01((t - 0.04f) / 0.18f));
                 phase += f / Rate;
                 phase -= Mathf.Floor(phase);
-                // A glottal pulse: a softened sawtooth.
-                var glottal = Mathf.Pow(phase, 3f) - 0.25f;
-                var voiced = Mathf.Clamp01((t - 0.035f) / 0.02f) * Mathf.Clamp01((0.42f - t) / 0.18f);
-                var breath = Mathf.Exp(-Mathf.Max(0f, t - 0.03f) * 30f) * (t < 0.045f ? 1f : 0.35f);
-                var src = glottal * voiced * 2.2f + Noise(r) * (breath * 0.8f + voiced * 0.08f);
+                var glottal = Mathf.Pow(phase, 2.5f) - 0.28f;
+                var voiced = Mathf.Clamp01((t - 0.03f) / 0.012f) * Mathf.Pow(Mathf.Clamp01((0.24f - t) / 0.16f), 1.5f);
+                var aspiration = t < 0.04f ? Mathf.Clamp01(t / 0.01f) : Mathf.Exp(-(t - 0.04f) * 40f) * 0.4f;
+                var src = glottal * voiced * 2.4f + Noise(r) * (aspiration * 0.9f + voiced * 0.12f);
                 var v = 0f;
-                foreach (var (bp, freq, amp) in formants) v += amp * bp.Next(src, freq * (1f + variant * 0.02f));
+                foreach (var (bp, freq, amp) in formants) v += amp * bp.Next(src, freq * (1f + variant * 0.025f));
                 d[i] = v;
             }
             return d;
