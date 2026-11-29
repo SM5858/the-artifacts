@@ -15,7 +15,7 @@ Status: **G2 Prototype / G3 Production** (first playable; scope lock proposed).
 - **Live evaluation:** [docs/live-evaluation.md](docs/live-evaluation.md) (trials, outcomes, latency, cost, failures).
 - **Tracker, scope-lock plan, PPP, and Risk Register:** [docs/project-plan.md](docs/project-plan.md).
 - **Deterministic tests in CI:** `.github/workflows/final.yml` (agent team, Core rule tests, Guardian module tests with a fake model).
-- **G1 materials:** the pitch deck in `deck/`.
+- **Slides:** the G1 pitch deck and the G2/G3 review deck (`deck/The Artifacts - G2G3.pptx`, speaker notes hold the narration) in `deck/`.
 
 ## Your agent team
 
