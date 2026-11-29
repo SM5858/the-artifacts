@@ -430,13 +430,18 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         /// <summary>Two identical fights up to <paramref name="time"/>; then Double Strike's first hit, aimed at the body and at the owl.</summary>
+        static PlayerInput StayClose(CombatSim s) =>
+            new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized() * (s.DistanceToGuardian > 2.6f ? 1f : 0.01f));
+
         static (float Body, float Owl, CombatSim OwlSim) DoubleStrikeAt(float time)
         {
             float Strike(string target, out CombatSim sim)
             {
                 sim = AlmaMater();
                 Engage(sim);
-                RunUntil(sim, s => s.Time >= time, 60f, s => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized() * 0.01f));
+                // Keep close (a skill's knockback may have thrown her off), then strike when she is free to.
+                RunUntil(sim, s => s.Time >= time, 60f, StayClose);
+                RunUntil(sim, s => s.DistanceToGuardian <= 2.6f && !s.IsCommitted && s.BlockReason(Ability.DoubleStrike, target) == null, 3f, StayClose);
                 var before = DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike");
                 sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.DoubleStrike, target: target));
                 return DamageTo(sim, CombatEventType.GuardianDamaged, "double_strike") - before;
@@ -459,7 +464,7 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void Owl_WhileHidden_AttacksAimedAtItHitTheBody()
         {
-            var (body, owl, sim) = DoubleStrikeAt(16f);
+            var (body, owl, sim) = DoubleStrikeAt(17.5f);  // between the skills at 15 s and 20 s; the owl hides from 15 s to 27 s
             Assert.That(body, Is.GreaterThan(0f));
             Assert.That(owl, Is.EqualTo(body).Within(1e-3));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.WeakPointHit), Is.False);
@@ -1084,17 +1089,19 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void Fury_RaisesGuardianAutoAttacks()
+        public void Fury_RaisesGuardianSkillDamage()
         {
-            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "fury", "slam", "cleave");
+            // Fury now strengthens the skills [DECIDED 2026-11-28]: the Guardian no longer auto-attacks.
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "fury", "slam");
             Engage(sim);
+            RunFor(sim, 14f);
 
-            RunUntil(sim, s => s.IsFuryActive, 15f);
-            RunFor(sim, 5f);
-
-            var autos = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto").ToArray();
-            Assert.That(autos.First().Amount, Is.EqualTo(20f));
-            Assert.That(autos.Last().Amount, Is.EqualTo(30f));
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "guardian_auto"), Is.False);
+            var slams = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam").Select(e => e.Amount).ToArray();
+            Assert.That(slams.Length, Is.GreaterThanOrEqualTo(1));
+            // The Slam comes one interval after Fury, inside its 8 s, so it hits 1.5 times as hard as a plain one.
+            var plain = PrototypeContent.Skill("slam").BaseDamage * (1f - PrototypeContent.StarterBuild.PhysicalReduction);
+            Assert.That(slams.Max(), Is.EqualTo(plain * 1.5f).Within(1f));
         }
 
         // ---------- Strategies ----------
@@ -1102,7 +1109,7 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void Steady_UsesFixedRotationOnItsInterval()
         {
-            var every = GuardianStrategy.Create("steady").Interval;  // 6 s since 2026-11-28 (8 s before)
+            var every = GuardianStrategy.Create("steady").Interval;  // 5 s since 2026-11-28 (8 s, then 6 s, before)
             // A Guardian without a gimmick of its own (the lion's roar would cut into the rotation).
             var sim = new CombatSim(PrototypeContent.GearedBuild, new GuardianSetup("T1", new[] { "cleave", "slam", "charge" }, "steady"), seed: 1,
                 new GuardianProfile { Id = "plain", Type = CreatureType.Beast, BodyRadius = 1.8f });

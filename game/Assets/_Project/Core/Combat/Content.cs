@@ -201,10 +201,11 @@ namespace TheArtifacts.Core.Combat
     public static class GuardianRules
     {
         /// <summary>
-        /// Whether the Guardian auto-attacks between skills. Turned off and back on the same day (2026-11-28): the student
-        /// found the Guardian's HP, not its auto-attacks, made the fight too hard, and raised player damage instead.
+        /// Whether the Guardian auto-attacks between skills. Off [DECIDED 2026-11-28 by the student, the second time that
+        /// day]: the Guardian now uses its skills often, and the constant small hits (and her grunt at each) only made noise;
+        /// its skills come a little more often instead (strategy intervals, Combat Spec 4.3).
         /// </summary>
-        public static readonly bool AutoAttacks = true;
+        public static readonly bool AutoAttacks = false;
         public const float AutoBaseDamage = 20f;
         public const float AutoSwing = 2.5f;
         public const float MeleeRange = 3f;
@@ -288,7 +289,7 @@ namespace TheArtifacts.Core.Combat
         public int Pulses = 1;          // embers: number of circles
         public float PulseInterval;     // embers: seconds between placements
         public float BuffDuration;      // fury
-        public float BuffAutoMultiplier = 1f;
+        public float BuffDamageMultiplier = 1f;  // fury: its skills (and auto-attacks, if on) hit this much harder while it lasts
         /// <summary>Crowd control on a hit: a slow (moves at 1 − <see cref="SlowFraction"/>) or a root (cannot move or leap).</summary>
         public PlayerStatus PlayerStatus;
         /// <summary>
@@ -447,7 +448,7 @@ namespace TheArtifacts.Core.Combat
             new GuardianSkillDef { Id = "charge", Name = "Charge", Shape = AreaShape.Line, Range = 15f, Width = 3f, Tell = 1.4f, MinTell = 0.7f, BaseDamage = 220f, Recovery = 2.0f, DamageType = DamageType.Physical, Knockback = 6f },
             new GuardianSkillDef { Id = "rings", Name = "Shock Rings", Shape = AreaShape.Ring, InnerRadius = 4f, Range = 12f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.2f, DamageType = DamageType.Magic, Knockback = 3.5f },
             new GuardianSkillDef { Id = "embers", Name = "Embers", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 120f, Recovery = 0.8f, DamageType = DamageType.Magic, Pulses = 3, PulseInterval = 0.6f, Knockback = 1.5f },
-            new GuardianSkillDef { Id = "fury", Name = "Fury", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 8f, BuffAutoMultiplier = 1.5f },
+            new GuardianSkillDef { Id = "fury", Name = "Fury", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 8f, BuffDamageMultiplier = 1.5f },
             // Crowd control [DECIDED 2026-11-28]: little damage, but they set up the next skill (Combo leads with them).
             new GuardianSkillDef { Id = "frost", Name = "Frost Wave", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f, Knockback = 2f },
             new GuardianSkillDef { Id = "bind", Name = "Binding Glyph", Shape = AreaShape.CirclesOnPlayer, Range = 2.5f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 40f, Recovery = 0.5f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Root, StatusDuration = 1.6f },

@@ -1347,7 +1347,7 @@ namespace TheArtifacts.Core.Combat
             if (t.Area == null)
             {
                 _furyEnd = Time + skill.BuffDuration;
-                _furyMultiplier = skill.BuffAutoMultiplier;
+                _furyMultiplier = skill.BuffDamageMultiplier;
                 Emit(CombatEventType.BuffStarted, skill.Id, skill.BuffDuration);
                 return;
             }
@@ -1363,7 +1363,7 @@ namespace TheArtifacts.Core.Combat
             else if (t.Area.Contains(PlayerPosition))
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
-                DamagePlayer(skill.BaseDamage, skill.Id, skill.DamageType);
+                DamagePlayer(skill.BaseDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
                 if (PlayerHp > 0f)
                 {
                     ApplyPlayerStatus(skill);

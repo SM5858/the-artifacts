@@ -86,6 +86,9 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.IsWarded);
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.Ward && e.Id == "ward"));
 
+            // Close in (a skill may have knocked her off) and strike the owl once she is free to.
+            PlayerInput close(CombatSim s) => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized() * (s.DistanceToGuardian > 2.6f ? 1f : 0.01f));
+            RunUntil(sim, s => s.DistanceToGuardian <= 2.6f && !s.IsCommitted && s.BlockReason(Ability.DoubleStrike, "owl") == null, 2.5f, close);
             sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.DoubleStrike, target: "owl"));
             RunUntil(sim, s => !s.IsCommitted, 2f);
             Assert.That(sim.IsWarded, Is.False);
