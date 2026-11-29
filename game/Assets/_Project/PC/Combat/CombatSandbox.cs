@@ -1232,9 +1232,27 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.GuardianDamaged when BladeHits.Contains(e.Id) && e.Amount > 0f:
                     GameAudio.Play(GameAudio.Sound.Clang, e.Id == "auto" ? 0.55f : 0.8f);
                     break;
-                case CombatEventType.AbilityUsed when e.Id == "Lunge" || e.Id == "UltimateSlash":
+                case CombatEventType.AbilityUsed when e.Id == "Lunge":
                     GameAudio.Play(GameAudio.Sound.Cry, 0.9f, 0.5f);
                     GameAudio.Play(GameAudio.Sound.Swish, 0.6f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "UltimateSlash":
+                    GameAudio.Play(GameAudio.Sound.UltimateCry, 1f, 0.5f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "LightningBolt":
+                    GameAudio.Play(GameAudio.Sound.Lightning, 0.85f, 0.3f);
+                    break;
+                case CombatEventType.AbilityUsed when e.Id == "FireBolt":
+                    GameAudio.Play(GameAudio.Sound.Fire, 0.8f, 0.3f);
+                    break;
+                // A Guardian skill landing (hit or dodged); one sound for its areas.
+                case CombatEventType.SkillHit:
+                case CombatEventType.SkillMissed:
+                    GameAudio.Play(GameAudio.Sound.GuardianSkill, 0.9f, 0.25f);
+                    break;
+                // Struck by the Guardian; not the rift's or the fire's ticks.
+                case CombatEventType.PlayerDamaged when e.Amount > 0f && e.Id != "rift" && e.Id != "spreading_fire":
+                    GameAudio.Play(GameAudio.Sound.Hurt, e.Id == "guardian_auto" ? 0.6f : 0.9f, 0.4f);
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "DoubleStrike" || e.Id == "Overpower":
                     GameAudio.Play(GameAudio.Sound.Swish, 0.7f);

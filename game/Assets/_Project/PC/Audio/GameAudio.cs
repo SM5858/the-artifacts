@@ -12,7 +12,7 @@ namespace TheArtifacts.PC
     /// </summary>
     public static class GameAudio
     {
-        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory }
+        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory, UltimateCry, Hurt, Lightning, Fire, GuardianSkill }
 
         /// <summary>
         /// Sounds the student chose from downloaded libraries [DECIDED 2026-11-28 by the student], trimmed into
@@ -25,6 +25,11 @@ namespace TheArtifacts.PC
             [Sound.StepStone] = new[] { "Audio/step_0", "Audio/step_1", "Audio/step_2", "Audio/step_3" },
             [Sound.Clang] = new[] { "Audio/sword_hit" },
             [Sound.Victory] = new[] { "Audio/victory" },
+            [Sound.UltimateCry] = new[] { "Audio/ultimate_cry" },
+            [Sound.Hurt] = new[] { "Audio/hurt" },
+            [Sound.Lightning] = new[] { "Audio/lightning" },
+            [Sound.Fire] = new[] { "Audio/fire" },
+            [Sound.GuardianSkill] = new[] { "Audio/guardian_skill" },
         };
 
         const int Rate = 44100;
