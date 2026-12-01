@@ -63,7 +63,7 @@ namespace GuardianModule
             // The scripted baseline never eases or speaks; only the adaptive Guardian does.
             decision.Eased = eased;
             decision.Announcement = PrototypeContent.Announcement(build.GearScore, eased);
-            var request = GuardianRequest.Build(GuardianRequest.Snapshot(build, eased), space);
+            var request = GuardianRequest.Build(GuardianRequest.Snapshot(build, eased), space, PrototypeContent.GuardianById(guardianId));
             decision.SnapshotHash = request.SnapshotHash;
             decision.Model = _model.ModelId;
 

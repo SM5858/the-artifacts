@@ -1,6 +1,6 @@
 {
   "name": "guardian",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Adaptive Guardian: before each attempt, proposes one Guardian setup (stat tier, skills, strategy) tuned to the challenger, chosen only from engine-defined options.",
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",
@@ -8,7 +8,7 @@
     "id": "claude-haiku-5-5",
     "thinking": "disabled",
     "max_output_tokens": 300,
-    "input_token_cap": 2000
+    "input_token_cap": 2500
   },
   "interface": {
     "type": "function-calling",
@@ -18,7 +18,7 @@
     "calls": "once per attempt, at fight start; never during combat"
   },
   "context": {
-    "allowed": ["challenger stats", "challenger skills", "equipped artifacts", "attempts on this Guardian", "allowed setup options and their descriptions"],
+    "allowed": ["challenger stats", "challenger skills", "equipped artifacts and their trait text", "whether the easing step is unlocked", "the Guardian's name and creature type", "allowed setup options and their descriptions"],
     "blocked": ["GPS and location history", "private player data", "reward rolls", "unequipped inventory"]
   },
   "permissions": {
@@ -37,7 +37,7 @@
     "secret": "Anthropic API key in UGS secrets; never in the game client or this repository"
   },
   "cost": {
-    "estimate_per_session_usd": 0.0035,
+    "estimate_per_session_usd": 0.004,
     "cap_per_session_usd": 0.04
   },
   "evaluation": "server/GuardianModule.Tests (deterministic); bounded live trials per Configuration Document 2.9",

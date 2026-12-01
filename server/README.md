@@ -83,7 +83,7 @@ These steps need your Unity account, the Unity Cloud dashboard, and your Anthrop
 5. **Link the module.** In the Project window, **Create → Services → Cloud Code C# Module Reference**, save it as `Assets/_Project/Shared/CloudCode/GuardianModule.ccmr`, and in its Inspector set **Solution Path** to `server/GuardianModule/GuardianModule.sln`. (Unity 6.3 uses this module-reference workflow; in-editor module authoring needs Unity 6.7+.)
 6. **Deploy.** **Services → Deployment**, select `GuardianModule.ccmr`, **Deploy Selected**. The module is named `GuardianModule` after the main project.
 
-Live calls are billed to your Google account: about $0.00135 per attempt at the estimated Gemini rates (2,000 input + 300 output tokens; Configuration Document 2.7), or about $0.00035 with Claude. Set a spending limit on the key before playtests (open item C4).
+Live calls are billed to your Google account: about $0.0015 per attempt at the estimated Gemini rates (2,500 input + 300 output tokens; Configuration Document 2.7), or about $0.0004 with Claude. Set a spending limit on the key before playtests (open item C4).
 
 ## Still to verify after the first deploy
 

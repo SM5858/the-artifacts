@@ -178,12 +178,60 @@ namespace GuardianModule.Tests
             var root = doc.RootElement.EnumerateObject().Select(p => p.Name);
             var challenger = doc.RootElement.GetProperty("challenger").EnumerateObject().Select(p => p.Name);
 
-            Assert.That(root, Is.EquivalentTo(new[] { "challenger", "allowed" }));
+            var guardian = doc.RootElement.GetProperty("guardian").EnumerateObject().Select(p => p.Name);
+            var artifact = doc.RootElement.GetProperty("challenger").GetProperty("equipped_artifacts")[0].EnumerateObject().Select(p => p.Name);
+
+            Assert.That(root, Is.EquivalentTo(new[] { "guardian", "challenger", "allowed" }));
+            Assert.That(guardian, Is.EquivalentTo(new[] { "name", "creature_type" }));
             Assert.That(challenger, Is.EquivalentTo(new[] { "stats", "abilities", "equipped_artifacts", "eased" }));
+            Assert.That(artifact, Is.EquivalentTo(new[] { "id", "name", "slot", "rarity", "trait" }));
 
             var text = model.LastRequest.UserMessage.ToLowerInvariant();
             foreach (var blocked in new[] { "gps", "latitude", "longitude", "location", "inventory", "reward", "email", "player_id" })
                 Assert.That(text, Does.Not.Contain(blocked), blocked);
+        }
+
+        [Test]
+        public async Task Request_ShowsEachArtifactsTraitAndTheGuardianFought()
+        {
+            var model = FakeModel.Returning("T3", "steady", "slam", "cleave", "charge");
+            await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true, guardianId: "alma_mater");
+
+            using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
+            var traits = doc.RootElement.GetProperty("challenger").GetProperty("equipped_artifacts").EnumerateArray()
+                .ToDictionary(a => a.GetProperty("id").GetString(), a => a.GetProperty("trait").GetString());
+
+            foreach (var id in Geared)
+                Assert.That(traits[id], Is.EqualTo(PrototypeContent.Artifact(id).Description).And.Not.Empty, id);
+            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("name").GetString(), Is.EqualTo("Alma Mater"));
+            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("creature_type").GetString(), Is.EqualTo("undead"));
+        }
+
+        [Test]
+        public async Task Request_LeavesStarterGearOutOfTheArtifacts_ButCountsItsStats()
+        {
+            var model = FakeModel.Returning("T1", "steady", "slam", "cleave", "charge");
+            var d = await new GuardianService(model).DecideAsync(PrototypeContent.WithStarterGear(), 0, adaptive: true);
+
+            using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
+            var challenger = doc.RootElement.GetProperty("challenger");
+
+            Assert.That(challenger.GetProperty("equipped_artifacts").GetArrayLength(), Is.Zero);
+            Assert.That(challenger.GetProperty("stats").GetProperty("strength").GetInt32(), Is.EqualTo(45));
+            Assert.That(d.GearScore, Is.Zero);
+            Assert.That(d.UsedFallback, Is.False, "T1 is still in a new account's range");
+        }
+
+        [Test]
+        public async Task Request_DiffersByGuardianForTheSameBuild()
+        {
+            var model = FakeModel.Returning("T3", "steady", "slam", "cleave", "charge");
+            var service = new GuardianService(model);
+
+            var lion = await service.DecideAsync(Geared, 0, adaptive: true, guardianId: "columbia_lion");
+            var keeper = await service.DecideAsync(Geared, 0, adaptive: true, guardianId: "book_keeper");
+
+            Assert.That(lion.SnapshotHash, Is.Not.EqualTo(keeper.SnapshotHash));
         }
 
         [Test]

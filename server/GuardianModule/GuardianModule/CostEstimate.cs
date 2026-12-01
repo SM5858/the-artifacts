@@ -12,8 +12,8 @@ namespace GuardianModule
         public const double OutputUsdPerMillion = 2.50;
         public const string RatesNote = "estimate: $0.30 / $2.50 per 1M input / output tokens (gemini-3.5-flash-lite, third-party directories 2026-10-26, not confirmed on Google's pricing page)";
 
-        /// <summary>Assumed prompt size before a call has measured one (the 2,000-token input cap in 2.7).</summary>
-        public const long AssumedInputTokens = 2000;
+        /// <summary>Assumed prompt size before a call has measured one (the 2,500-token input cap in 2.7).</summary>
+        public const long AssumedInputTokens = 2500;
 
         public static double Usd(long inputTokens, long outputTokens) =>
             inputTokens * InputUsdPerMillion / 1_000_000.0 + outputTokens * OutputUsdPerMillion / 1_000_000.0;

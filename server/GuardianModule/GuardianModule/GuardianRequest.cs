@@ -15,7 +15,8 @@ namespace GuardianModule
     /// <summary>
     /// Everything sent to the model for one attempt: the system prompt, the user message
     /// (allowed challenger snapshot + allowed options), and the tool schema with enums filled in.
-    /// Built only from the allowed snapshot fields (Configuration Document 2.2).
+    /// Built only from the allowed snapshot fields (Configuration Document 2.2), plus the Guardian's name and creature
+    /// type, which the challenger's traits are read against ("20% more damage to Beasts").
     /// </summary>
     public sealed class GuardianRequest
     {
@@ -54,14 +55,19 @@ namespace GuardianModule
                     ["speed"] = (int)Math.Round(build[StatKind.Speed]),
                 },
                 new[] { "double_strike", "evade", "lunge", "ultimate_slash", "lightning_bolt", "fire_bolt" },
-                build.Artifacts.Select(a => a.Id),
+                // General items (the starter gear) are not artifacts: their stats are in the totals above.
+                build.Artifacts.Where(a => !a.IsGeneral).Select(a => a.Id),
                 eased);
 
-        public static GuardianRequest Build(ChallengerSnapshot snapshot, AllowedSetupSpace space)
+        /// <param name="guardian">The Guardian being fought; the comparison Guardian when null.</param>
+        public static GuardianRequest Build(ChallengerSnapshot snapshot, AllowedSetupSpace space, GuardianProfile guardian = null)
         {
+            guardian ??= PrototypeContent.Guardian;
+            // `trait` is the artifact's tooltip text: what the item does beyond its stats, so the model can see how
+            // the build fights and not only how strong it is.
             var equipped = snapshot.EquippedArtifactIds
                 .Select(PrototypeContent.Artifact)
-                .Select(a => new { id = a.Id, name = a.Name, slot = a.Slot.ToString().ToLowerInvariant(), rarity = a.Rarity.ToString().ToLowerInvariant() });
+                .Select(a => new { id = a.Id, name = a.Name, slot = a.Slot.ToString().ToLowerInvariant(), rarity = a.Rarity.ToString().ToLowerInvariant(), trait = a.Description });
 
             // Tiers in content order (weakest first), restricted to what this challenger may face.
             var tiers = PrototypeContent.Tiers.Where(t => space.StatTiers.Contains(t.Id)).ToArray();
@@ -70,6 +76,11 @@ namespace GuardianModule
 
             var message = new
             {
+                guardian = new
+                {
+                    name = guardian.Name,
+                    creature_type = guardian.Type.ToString().ToLowerInvariant(),
+                },
                 challenger = new
                 {
                     stats = snapshot.Stats,

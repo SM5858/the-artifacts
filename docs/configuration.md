@@ -37,7 +37,7 @@ The engine owns the authoritative world state. The Guardian receives only the al
 
 | Authoritative world state (engine only) | Allowed challenger snapshot (sent to the Guardian) | Blocked from agent context |
 |---|---|---|
-| Quest unlocks, inventory, HP, cooldowns, reward rolls, account and visit records | Challenger stats, skills, equipped artifacts, whether the single easing step is unlocked (not the attempt count, 2026-11-20), and the setup options and ranges the engine allows | GPS and location history, private player data, hidden reward rolls, unequipped inventory |
+| Quest unlocks, inventory, HP, cooldowns, reward rolls, account and visit records | Challenger stats, skills, equipped artifacts with each one's trait text (the item tooltip; added 2026-11-30), whether the single easing step is unlocked (not the attempt count, 2026-11-20), the name and creature type of the Guardian being fought (added 2026-11-30, so a trait such as "20% more damage to Beasts" can be read), and the setup options and ranges the engine allows | GPS and location history, private player data, hidden reward rolls, unequipped inventory |
 
 ### 2.3 Interface (executable extension artifact)
 
@@ -82,9 +82,9 @@ The allowed range belongs to each Guardian and is the guard against the main des
 | Deadline per call | 3 s at fight start, then default Guardian | A short loading wait before the fight; combat never waits. To verify against measured latency |
 | Client timeout | 3.5 s, then the local default Guardian | Server deadline plus the round trip (Section 2.5) |
 | Retries | 0 (fallback instead) | A retry would break the deadline |
-| Input cap | 2,000 tokens per call | Snapshot plus options plus instructions |
+| Input cap | 2,500 tokens per call (raised from 2,000 on 2026-11-30 by the student, for prompt 0.4.0) | Snapshot plus options plus instructions |
 | Output cap | 300 tokens per call | One tool call with three fields |
-| Cost per session | **$0.0135 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,000 in × $0.30/M + 300 out × $2.50/M = $0.00135/call = $0.0135/session (estimated rates). With Claude: $0.00035/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed; a timed-out or failed call is charged the worst case. |
+| Cost per session | **$0.015 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,500 in × $0.30/M + 300 out × $2.50/M = $0.0015/call = $0.015/session (estimated rates). With Claude: $0.0004/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed; a timed-out or failed call is charged the worst case. |
 | Spending limit | **[OPEN]** C4 — total evaluation cap | Set before live evaluation |
 
 ### 2.8 Failure modes
@@ -139,6 +139,7 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 | 0.1 (Initial) | 2026-11-15 | First planned configuration for G1 | Pending G1 decision |
 | 0.2 | 2026-11-16 | Model Claude Haiku 5.5, UGS Cloud Code runtime, Guardian artifact files and server module with fake-model tests (branch `unity-setup`) | Student (Executive Producer); system prompt awaiting my review |
 | 0.3 | 2026-11-28 | Model Gemini (`COURSE_MODEL`, default `gemini-3.5-flash-lite`), Claude kept as the alternative; `tools/LiveEval` for budgeted live trials and a localhost stand-in server; the game's `LocalGuardianBackend` in Editor and development builds. Prompt, schema, validation, and fallback unchanged | Student (Executive Producer), 2026-11-28 |
+| 0.4 | 2026-11-30 | Prompt 0.4.0: the request carries each equipped artifact's trait text and the Guardian's name and creature type, and the prompt tells the agent to choose skills (and the strategy, where the band leaves a choice) from how the build fights, inside the band's rules; equal choices resolve to the first listed, so the same build meets the same Guardian. Tiers, validation, and fallback unchanged. Not yet run against the live model: the input cap is raised from 2,000 to 2,500 tokens (session estimate $0.015, cap $0.04 unchanged); input size and the setups chosen are to be measured | Student (Executive Producer) asked for it 2026-11-30; prompt wording awaiting review |
 
 ## 6. Open questions
 
