@@ -11,6 +11,14 @@ texture set, posed in the player's hand. Run inside Blender with the generated o
     hold(obj, "player_rig", "Hand_R", **HOLDS["columbia_lions_fang"])
     export(obj, repo)
 
+    # Staff of Alma Mater (art_source/generated/alma_staff_main.png: the design sheet with its title and inset painted
+    # out): 20k triangles, 1.55 m, the grip at the black wrap (0.49 of its length from the butt). Its long axis (toward
+    # the head), the grip centre and the way the book faces were measured on the generation. Held upright.
+    obj = decimate("GEN_alma_staff", "staff_of_alma_mater", 20000)
+    orient(obj, grip=(0.026, -0.037, -0.006), to_tip=(-0.464, 0.582, 0.668), edge=(0.885, 0.276, 0.375), length=1.55)
+    hold(obj, "player_rig", "Hand_R", **HOLDS["staff_of_alma_mater"])
+    export(obj, repo)
+
     # Lion's Fang (art_source/generated/lions_fang_sheet.png): measured on the generation, see orient().
     obj = decimate("GEN_lions_fang", "columbia_lions_fang", 16000)
     orient(obj, grip=(-0.236, 0.036, 0.223), to_tip=(0.709, -0.146, -0.689), edge=(0.209, -0.89, 0.404), length=0.40)
@@ -37,6 +45,9 @@ HOLDS = {
     # Across the right palm, in the fist PlayerMotion closes (Fingers_R curled 80°): blade forward and 25° down,
     # curving down, the lion pommel behind the fist. (Along the fingers, the open hand did not read as holding it.)
     "columbia_lions_fang": dict(grip=(-0.272, -0.12, 0.81), to_tip=(0.0, -0.9, -0.43), edge=(0.0, 0.43, -0.9)),
+    # In the same fist, but upright with a slight lean forward: the butt just clear of the floor, the head at her
+    # shoulder, the open book facing forward.
+    "staff_of_alma_mater": dict(grip=(-0.272, -0.12, 0.81), to_tip=(0.0, -0.12, 1.0), edge=(0.0, -1.0, -0.12)),
 }
 
 

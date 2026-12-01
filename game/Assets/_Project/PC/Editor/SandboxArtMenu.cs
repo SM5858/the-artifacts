@@ -22,12 +22,12 @@ namespace TheArtifacts.PC.Editor
         public const string PlayerModelPath = "Assets/_Project/Art/Models/Player/player.fbx";
         /// <summary>Worn artifacts (tools/blender/prepare_artifact.py), one FBX per artifact id, posed in the player's rest space.</summary>
         public const string ArtifactModelsRoot = "Assets/_Project/Art/Models/Artifacts";
-        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots" };
+        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "staff_of_alma_mater", "columbia_lions_pelt" };
         /// <summary>
         /// Items imported with a skeleton: the cape has its own bones (tools/blender/make_cape.py), and clothing is
         /// skinned to the player's (tools/blender/prepare_clothing.py); the rest are rigid meshes.
         /// </summary>
-        public static readonly string[] SkinnedArtifactIds = { "columbia_blue_robe", "hunters_vest", "hunters_boots" };
+        public static readonly string[] SkinnedArtifactIds = { "columbia_blue_robe", "hunters_vest", "hunters_boots", "columbia_lions_pelt" };
 
         // (texture set, tiling)
         static readonly (string Name, float Tiling)[] Sets =
@@ -35,7 +35,7 @@ namespace TheArtifacts.PC.Editor
             ("StoneFloor", 10f), ("OakWood", 1f), ("GolemStone", 1f), ("AgedBronze", 1f), ("DarkBronze", 1f), ("Verdigris", 1f),
             // Generated Guardian models' own texture sets (UV-mapped, so no tiling): tools/blender/prepare_generated.py.
             ("AlmaMater", 1f), ("ColumbiaLion", 1f), ("BookKeeper", 1f), ("Player", 1f),
-            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f),
+            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
         };
 
         [MenuItem("The Artifacts/Build Sandbox Materials")]

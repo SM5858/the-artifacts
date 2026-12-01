@@ -6,6 +6,7 @@ rig("player"), so the scene has "player" and "player_rig") in the scene:
     exec(open("tools/blender/prepare_clothing.py").read())
     vest(repo)    # GEN_starter_vest -> Art/Models/Artifacts/hunters_vest.fbx, Art/Materials/HuntersVest/
     boots(repo)   # GEN_starter_boot -> Art/Models/Artifacts/hunters_boots.fbx (both feet), Art/Materials/HuntersBoots/
+    pelt(repo)    # GEN_lions_pelt -> Art/Models/Artifacts/columbia_lions_pelt.fbx, Art/Materials/ColumbiaLionsPelt/
 
 Each piece is decimated, turned to face -Y like her, scaled onto the part of her body it covers, pushed out wherever it
 would sink into her, given her bone weights there (copied from her mesh, kept to the bones that should move it), and
@@ -207,3 +208,82 @@ def boots(repo=REPO, source="GEN_starter_boot", tris=7000, top=0.27, ease=0.012)
     bpy.ops.object.join()
     _skin(one, body, rig, ["Foot_L", "Foot_R", "LowerLeg_L", "LowerLeg_R"])
     return _export(one, rig, repo)
+
+
+def _inside(mesh, tree, depth):
+    """Per vertex: whether it lies more than `depth` metres inside the body."""
+    out = np.zeros(len(mesh.vertices), dtype=bool)
+    for v in mesh.vertices:
+        hit = tree.find_nearest(v.co)
+        if hit[0] is not None:
+            out[v.index] = (v.co - hit[0]).dot(hit[1]) < -depth
+    return out
+
+
+def _smooth_weights(obj, passes):
+    """Averages each vertex's bone weights with its neighbours', so the mesh bends as one soft sheet with no creases."""
+    mesh = obj.data
+    n, groups = len(mesh.vertices), list(obj.vertex_groups)
+    w = np.zeros((n, len(groups)))
+    for v in mesh.vertices:
+        for g in v.groups:
+            w[v.index, g.group] = g.weight
+    edges = np.array([e.vertices[:] for e in mesh.edges])
+    count = np.zeros(n)
+    np.add.at(count, edges[:, 0], 1)
+    np.add.at(count, edges[:, 1], 1)
+    for _ in range(passes):
+        total = np.zeros_like(w)
+        np.add.at(total, edges[:, 0], w[edges[:, 1]])
+        np.add.at(total, edges[:, 1], w[edges[:, 0]])
+        w = 0.5 * w + 0.5 * total / np.maximum(count, 1)[:, None]
+    w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+    for gi, group in enumerate(groups):
+        for vi in range(n):
+            if w[vi, gi] > 1e-3:
+                group.add([vi], float(w[vi, gi]), "REPLACE")
+            else:
+                group.remove([vi])
+
+
+def pelt(repo=REPO, source="GEN_lions_pelt", tris=22000, height=0.52, top=1.914, centre=(-0.06, -0.085)):
+    """
+    Columbia Lion's Pelt: a lion's head worn as a hood, its mane falling to her shoulders. It looks like bronze but is
+    worn like a hide [the student, 2026-11-30]: skinned to her head, neck, shoulders and chest with the weights smoothed
+    across the whole mesh, so it turns with her head and drapes on her shoulders instead of sitting on her as one
+    rigid piece.
+
+    The generation faces +X, so it is turned to -Y; scaled as a whole to `height` with its crown at `top` and its middle
+    over her head (`centre`, x and y), which puts her face in the open jaws. The lining that falls inside her head and
+    neck is cut away (it would only poke through her), and the mane is pushed clear of her shoulders.
+    """
+    tools = _artifact_tools(repo)
+    obj = tools["decimate"](source, "columbia_lions_pelt", tris, repo)
+    body, rig = bpy.data.objects["player"], bpy.data.objects["player_rig"]
+    obj.matrix_world = Matrix.Identity(4)
+    obj.data.transform(Matrix.Rotation(math.radians(-90.0), 4, "Z"))
+    co = _coords(obj.data)
+    a, b = co.min(0), co.max(0)
+    scale = height / (b[2] - a[2])
+    obj.data.transform(Matrix.Translation(Vector((centre[0], centre[1], top - height))) @ Matrix.Scale(scale, 4)
+                       @ Matrix.Translation(Vector((-(a[0] + b[0]) / 2, -(a[1] + b[1]) / 2, -a[2]))))
+    obj.data.update()
+
+    # Cut away what is buried in her head and neck.
+    head, _ = _body_part(body, ["Head", "Neck"])
+    buried = _inside(obj.data, head, 0.004)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(buried[v.index] for v in f.verts)], context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+    # The mane rests on her shoulders and chest, not in them.
+    torso, _ = _body_part(body, ["Chest", "Shoulder_L", "Shoulder_R", "Spine"])
+    _push_out(obj.data, torso, outer=0.008, inner=0.004)
+
+    _skin(obj, body, rig, ["Head", "Neck", "Chest", "Shoulder_L", "Shoulder_R", "Spine"])
+    _smooth_weights(obj, 10)
+    return _export(obj, rig, repo)
