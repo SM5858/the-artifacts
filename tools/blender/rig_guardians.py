@@ -10,6 +10,32 @@ machine's; the lion and the lich bend smoothly. PC/Combat/GuardianMotion.cs move
     rig("alma_mater"); rig("columbia_lion"); rig("book_keeper")   # in Blender, after prepare()
     export_all(repo)                                               # writes Art/Models/Guardians/<id>.fbx
     rig("player"); detach("player", ...); export("player", repo)  # Art/Models/Player/player.fbx (see detach)
+
+The lich's sceptre and hands were fused to her robe in the generated mesh, which did not show while her arms moved
+little; under bought humanoid clips the faces between them stretched into long shards, so they were cut (2026-12-01):
+
+    detach("alma_mater", [(["UpperArm_R", "LowerArm_R", "Hand_R"], ["Shoulder_R", "Chest"]),
+                          (["UpperArm_L", "LowerArm_L", "Hand_L"], ["Shoulder_L", "Chest"])]); export("alma_mater", repo)
+
+The Origin Sage (the boss) was made with:
+
+    prepare("GEN_origin_sage", "origin_sage", height=7.0, front_y=-1.2, facing="+X", target_tris=100000)
+    rig("origin_sage"); export("origin_sage", repo)
+
+His staff and sword are separate models (prepare_artifact.py). They were placed in his fists with the rig posed as
+GuardianMotion.Sage holds him at rest (in GuardianMotion's terms: UpperArm roll -62 right / +62 left, LowerArm pitch
+-75, Hand roll -80 / +80, Fingers roll -75 / +75), then exported with the pose cleared, so each FBX carries its place
+in his T-pose and CombatSandbox.ArmGuardian only has to hand it to the bone:
+
+    orient(staff, grip=<45% up from the butt>, to_tip=<toward the head>, edge=..., length=6.2)
+    hold(staff, "origin_sage_rig", "Hand_R", grip=<his right palm, posed>, to_tip=(0, -0.08, 1), edge=(0, -1, 0))
+    orient(sword, grip=<the middle of the handle>, to_tip=<toward the point>, edge=..., length=4.2)
+    hold(sword, "origin_sage_rig", "Hand_L", grip=<his left palm, posed>, to_tip=(0.2, -0.55, -0.8), edge=(1, 0, 0.2))
+    <clear the pose>; export(staff, repo); export(sword, repo)
+
+Those two files are kept as Art/Models/Artifacts/boss_sage_staff.fbx and boss_sage_sword.fbx. The player's copies of
+the same items (sage_staff.fbx, sage_sword.fbx: his rewards) are the same meshes scaled to 1.6 m and 1.05 m and held
+in her hand like the Staff of Alma Mater and the Lion's Fang (prepare_artifact.HOLDS).
 """
 
 import os
@@ -83,6 +109,31 @@ RIGS = {
         # The sceptre (a vertical rod at x, y, radius) goes wholly with the right hand; its foot, fused to the hem,
         # stays with the robe.
         "rigid": [("Hand_R", (-0.64, -0.69), 0.1, 0.15, 4.1)],
+    },
+    # The Origin Sage (the boss; art_source/generated/origin_sage_sheet.png): 7 m tall, generated in a T-pose with
+    # sleeves that hang from his arms to the floor. Each arm moves the sleeve under it less the farther the cloth is
+    # from the arm (no radius: the falloff alone), so a lowered arm drags its sleeve instead of lifting it like a
+    # board. His weapons are separate models held in his fists (prepare_artifact.py), so the fingers have a bone.
+    "origin_sage": {
+        "sharpness": 4.0,
+        "smooth": 6,  # passes of weight smoothing, so the sleeves' folds shear instead of tearing
+        "bones": [
+            ("Hips", None, (0.0, -0.1, 3.3), (0.0, -0.1, 3.9), {}),
+            ("Spine", "Hips", (0.0, -0.1, 3.9), (0.0, -0.1, 4.5), {}),
+            ("Spine2", "Spine", (0.0, -0.1, 4.5), (0.0, -0.1, 5.0), {}),
+            ("Chest", "Spine2", (0.0, -0.1, 5.0), (0.0, -0.1, 5.55), {}),
+            ("Neck", "Chest", (0.0, -0.1, 5.55), (0.0, -0.12, 5.9), {"zmin": 5.5, "radius": 0.6}),
+            ("Head", "Neck", (0.0, -0.12, 5.9), (0.0, -0.15, 7.0), {"zmin": 5.75, "radius": 0.75}),
+        ] + _mirror([
+            ("Shoulder_R", "Chest", (-0.15, 0.0, 5.6), (-1.0, 0.03, 5.63), {"side": -1, "min_x": 0.3, "zmin": 5.0, "radius": 0.7}),
+            ("UpperArm_R", "Shoulder_R", (-1.0, 0.03, 5.63), (-2.1, 0.03, 5.63), {"side": -1, "min_x": 0.8}),
+            ("LowerArm_R", "UpperArm_R", (-2.1, 0.03, 5.63), (-3.15, 0.03, 5.63), {"side": -1, "min_x": 1.6}),
+            ("Hand_R", "LowerArm_R", (-3.15, 0.03, 5.63), (-3.55, 0.03, 5.63), {"side": -1, "min_x": 3.12, "zmin": 5.3}),
+            ("Fingers_R", "Hand_R", (-3.55, 0.03, 5.63), (-3.9, 0.03, 5.63), {"side": -1, "min_x": 3.5, "zmin": 5.3}),
+        ]) + [
+            (name, parent, head, tail, {"zmax": head[2] + 0.3})
+            for name, parent, head, tail, _ in _chain("Robe", "Hips", [(0.0, -0.1, 3.3), (0.0, 0.1, 0.0)], 3, {})
+        ],
     },
     # The lion. Lateral-walk legs; the +X hind leg is forward in the rest pose, the -X one back.
     "columbia_lion": {
@@ -250,6 +301,14 @@ def rig(guardian_id):
         for k in range(3):
             if top[i, k] > 0.01:
                 groups[keep[i, k]].add([i], float(top[i, k]), "REPLACE")
+
+    if spec.get("smooth"):
+        bpy.ops.object.select_all(action="DESELECT")
+        mesh.select_set(True)
+        bpy.context.view_layer.objects.active = mesh
+        bpy.ops.object.mode_set(mode="WEIGHT_PAINT")
+        bpy.ops.object.vertex_group_smooth(group_select_mode="ALL", factor=0.5, repeat=spec["smooth"])
+        bpy.ops.object.mode_set(mode="OBJECT")
 
     for m in [m for m in mesh.modifiers if m.type == "ARMATURE"]:
         mesh.modifiers.remove(m)
