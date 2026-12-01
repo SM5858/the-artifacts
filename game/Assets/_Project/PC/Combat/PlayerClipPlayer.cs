@@ -113,6 +113,23 @@ namespace TheArtifacts.PC.Combat
             return playable;
         }
 
+        /// <summary>
+        /// Holds the move at a moment of its clip, its own clock stopped: for a move the fight times (a Guardian's tell
+        /// winds its clip up to the blow as the tell runs out). <see cref="Resume"/> lets it run on.
+        /// </summary>
+        public void Scrub(float seconds)
+        {
+            if (_moveClip == null) return;
+            _move.SetSpeed(0.0);
+            _move.SetTime(Mathf.Clamp(seconds, 0f, _moveClip.length));
+        }
+
+        /// <summary>Lets a scrubbed move run on from where it is.</summary>
+        public void Resume(float speed = 1f) { if (_moveClip != null) _move.SetSpeed(Mathf.Max(0.05f, speed)); }
+
+        /// <summary>The move being shown, or null.</summary>
+        public AnimationClip Move => _moveClip;
+
         /// <summary>Drops any move at once (a new fight).</summary>
         public void Stop()
         {

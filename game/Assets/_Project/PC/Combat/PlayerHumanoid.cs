@@ -32,12 +32,16 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         public static bool FacesBack(GameObject model)
         {
-            Transform left = null, right = null;
+            Transform left = null, right = null, leftArm = null, rightArm = null;
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
             {
                 if (left == null && t.name == "UpperLeg_L") left = t;
                 if (right == null && t.name == "UpperLeg_R") right = t;
+                if (leftArm == null && t.name == "UpperArm_L") leftArm = t;
+                if (rightArm == null && t.name == "UpperArm_R") rightArm = t;
             }
+            // A robed Guardian has no legs of its own (Build gives it stand-ins): its shoulders say which way it faces.
+            if (leftArm != null && rightArm != null) { left = leftArm; right = rightArm; }
             if (left == null || right == null) return false;
             var forward = Vector3.Cross(right.position - left.position, model.transform.up);
             return Vector3.Dot(model.transform.InverseTransformDirection(forward), Vector3.forward) < 0f;
@@ -48,13 +52,45 @@ namespace TheArtifacts.PC.Combat
         /// left in it: it is put in a T-pose only while the avatar is measured (arms straight out to the sides, legs
         /// straight down), which is the reference Humanoid needs and her rest pose is not.
         /// </summary>
+        /// <remarks>
+        /// Also used for the Guardians that stand on two legs or float in a robe (GuardianMotion plays bought humanoid
+        /// clips on them). Two things differ from the player there. A robed Guardian (Alma Mater, the Origin Sage) has no
+        /// leg bones, and Humanoid requires legs: it is given stand-in leg transforms under its hips that move no mesh.
+        /// And a skeleton with a Spine2 between Spine and Chest maps Spine2 as the humanoid Chest and Chest as the
+        /// UpperChest, so a clip's bend is spread over all three.
+        /// </remarks>
         public static Avatar Build(GameObject model, out string problem)
         {
             problem = null;
-            var all = model.GetComponentsInChildren<Transform>(true);
             var bones = new Dictionary<string, Transform>();
-            foreach (var t in all) if (!bones.ContainsKey(t.name)) bones[t.name] = t;
-            var missing = Map.Where(m => !bones.ContainsKey(m.bone)).Select(m => m.bone).ToArray();
+            foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (!bones.ContainsKey(t.name)) bones[t.name] = t;
+            var hadLegs = bones.ContainsKey("UpperLeg_L") && bones.ContainsKey("UpperLeg_R");
+            if (!hadLegs && bones.TryGetValue("Hips", out var hips) && bones.ContainsKey("UpperArm_L") && bones.ContainsKey("UpperArm_R"))
+            {
+                // Stand-in legs: straight down from the hips to the floor, a little apart.
+                var modelUp = model.transform.up;
+                var side = bones["UpperArm_L"].position - bones["UpperArm_R"].position;
+                side = (side - Vector3.Dot(side, modelUp) * modelUp).normalized;
+                var height = Mathf.Max(0.2f, Vector3.Dot(hips.position - model.transform.position, modelUp));
+                foreach (var (suffix, sign) in new[] { ("_L", 1f), ("_R", -1f) })
+                {
+                    var parent = hips;
+                    foreach (var (name, down) in new[] { ("UpperLeg", 0.05f), ("LowerLeg", 0.5f), ("Foot", 0.95f) })
+                    {
+                        var leg = new GameObject(name + suffix).transform;
+                        leg.SetParent(parent, false);
+                        leg.position = hips.position + side * (sign * 0.12f * height) - modelUp * (down * height);
+                        leg.rotation = model.transform.rotation;
+                        bones[leg.name] = leg;
+                        parent = leg;
+                    }
+                }
+            }
+            var all = model.GetComponentsInChildren<Transform>(true);
+            (string bone, string human)[] map = Map;
+            if (bones.ContainsKey("Spine2"))
+                map = Map.Select(m => m.bone == "Chest" ? (bone: "Spine2", human: "Chest") : m).Append((bone: "Chest", human: "UpperChest")).ToArray();
+            var missing = map.Where(m => !bones.ContainsKey(m.bone)).Select(m => m.bone).ToArray();
             if (missing.Length > 0) { problem = "missing bones: " + string.Join(", ", missing); return null; }
             // The skeleton Unity is told about: the model's root, whatever stands between it and the hips, and everything
             // under the hips that is a bone (not a mesh hung on one, such as a weapon in her hand). Their names must differ.
@@ -66,7 +102,8 @@ namespace TheArtifacts.PC.Combat
 
             var saved = all.Select(t => t.localRotation).ToArray();
             var up = model.transform.up;
-            var left = bones["UpperLeg_L"].position - bones["UpperLeg_R"].position;
+            var left = hadLegs ? bones["UpperLeg_L"].position - bones["UpperLeg_R"].position
+                : bones["UpperArm_L"].position - bones["UpperArm_R"].position;
             left = (left - Vector3.Dot(left, up) * up).normalized;
 
             void Point(string bone, string child, Vector3 direction)
@@ -79,6 +116,7 @@ namespace TheArtifacts.PC.Combat
             Point("UpperArm_L", "LowerArm_L", left); Point("LowerArm_L", "Hand_L", left);
             Point("UpperArm_R", "LowerArm_R", -left); Point("LowerArm_R", "Hand_R", -left);
             if (bones.ContainsKey("Fingers_R")) Point("Hand_R", "Fingers_R", -left);
+            if (bones.ContainsKey("Fingers_L")) Point("Hand_L", "Fingers_L", left);
             Point("UpperLeg_L", "LowerLeg_L", -up); Point("LowerLeg_L", "Foot_L", -up);
             Point("UpperLeg_R", "LowerLeg_R", -up); Point("LowerLeg_R", "Foot_R", -up);
 
@@ -93,7 +131,7 @@ namespace TheArtifacts.PC.Combat
 
             var description = new HumanDescription
             {
-                human = Map.Select(m => new HumanBone { boneName = m.bone, humanName = m.human, limit = new HumanLimit { useDefaultValues = true } }).ToArray(),
+                human = map.Select(m => new HumanBone { boneName = m.bone, humanName = m.human, limit = new HumanLimit { useDefaultValues = true } }).ToArray(),
                 skeleton = skeleton.Select(t => new SkeletonBone
                 {
                     name = t.name,

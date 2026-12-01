@@ -22,6 +22,8 @@ namespace TheArtifacts.PC.Combat
             /// "Owl" is the Guardian's weak point.
             /// </summary>
             public GameObject Model;
+            /// <summary>Humanoid clips for it (a bought pack's); null, or without an idle and a move clip, it moves by code.</summary>
+            public GuardianClipSet Clips;
         }
 
         /// <summary>
@@ -53,6 +55,10 @@ namespace TheArtifacts.PC.Combat
         /// <summary>The worn model for this artifact (Model null when it has none).</summary>
         public ArtifactModel ArtifactFor(string artifactId) =>
             Artifacts == null ? default : Artifacts.FirstOrDefault(a => a.ArtifactId == artifactId);
+
+        /// <summary>The clip set for this Guardian, or null.</summary>
+        public GuardianClipSet ClipsFor(string guardianId) =>
+            Guardians?.FirstOrDefault(g => g.GuardianId == guardianId).Clips;
 
         /// <summary>The model for this Guardian, or null.</summary>
         public GameObject ModelFor(string guardianId) =>
