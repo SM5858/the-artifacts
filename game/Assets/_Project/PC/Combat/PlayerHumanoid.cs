@@ -1,0 +1,101 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace TheArtifacts.PC.Combat
+{
+    /// <summary>
+    /// Builds a Humanoid avatar for the player model from her own 22-bone skeleton, at run time, without changing the
+    /// FBX or its import settings: the bones keep their names (clothing and weapons are bound by them), and humanoid
+    /// clips from any source can then be played on her through an Animator.
+    ///
+    /// Checked on 2026-12-01 in a throwaway Unity 6000.3.28f1 project with player.fbx: Unity accepts the avatar (valid,
+    /// human, 19 bones mapped); her rest pose reads as a standing humanoid's muscles (arms down -0.6, upper legs 0.6,
+    /// lower legs stretched 0.94); writing those muscles back moves no bone more than 0.6 cm; and poses set by muscle
+    /// bend the right limbs the right way. Not yet used by the game: PlayerMotion still turns her bones directly.
+    /// </summary>
+    public static class PlayerHumanoid
+    {
+        /// <summary>Her bones and the Humanoid bones they stand for. Fingers, toes, eyes and jaw are optional and absent.</summary>
+        public static readonly (string bone, string human)[] Map =
+        {
+            ("Hips", "Hips"), ("Spine", "Spine"), ("Chest", "Chest"), ("Neck", "Neck"), ("Head", "Head"),
+            ("Shoulder_L", "LeftShoulder"), ("UpperArm_L", "LeftUpperArm"), ("LowerArm_L", "LeftLowerArm"), ("Hand_L", "LeftHand"),
+            ("Shoulder_R", "RightShoulder"), ("UpperArm_R", "RightUpperArm"), ("LowerArm_R", "RightLowerArm"), ("Hand_R", "RightHand"),
+            ("UpperLeg_L", "LeftUpperLeg"), ("LowerLeg_L", "LeftLowerLeg"), ("Foot_L", "LeftFoot"),
+            ("UpperLeg_R", "RightUpperLeg"), ("LowerLeg_R", "RightLowerLeg"), ("Foot_R", "RightFoot"),
+        };
+
+        /// <summary>
+        /// The avatar, or null with the reason in <paramref name="problem"/>. The model must be in its rest pose and is
+        /// left in it: it is put in a T-pose only while the avatar is measured (arms straight out to the sides, legs
+        /// straight down), which is the reference Humanoid needs and her rest pose is not.
+        /// </summary>
+        public static Avatar Build(GameObject model, out string problem)
+        {
+            problem = null;
+            var all = model.GetComponentsInChildren<Transform>(true);
+            var bones = new Dictionary<string, Transform>();
+            foreach (var t in all) if (!bones.ContainsKey(t.name)) bones[t.name] = t;
+            var missing = Map.Where(m => !bones.ContainsKey(m.bone)).Select(m => m.bone).ToArray();
+            if (missing.Length > 0) { problem = "missing bones: " + string.Join(", ", missing); return null; }
+            // The skeleton Unity is told about: the model's root, whatever stands between it and the hips, and everything
+            // under the hips that is a bone (not a mesh hung on one, such as a weapon in her hand). Their names must differ.
+            var skeleton = new List<Transform>();
+            for (var t = bones["Hips"].parent; t != null && t != model.transform.parent; t = t.parent) skeleton.Insert(0, t);
+            skeleton.AddRange(bones["Hips"].GetComponentsInChildren<Transform>(true).Where(t => t.GetComponent<Renderer>() == null));
+            var repeated = skeleton.GroupBy(t => t.name).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+            if (repeated.Length > 0) { problem = "bone names used twice: " + string.Join(", ", repeated); return null; }
+
+            var saved = all.Select(t => t.localRotation).ToArray();
+            var up = model.transform.up;
+            var left = bones["UpperLeg_L"].position - bones["UpperLeg_R"].position;
+            left = (left - Vector3.Dot(left, up) * up).normalized;
+
+            void Point(string bone, string child, Vector3 direction)
+            {
+                var b = bones[bone];
+                var now = (bones[child].position - b.position).normalized;
+                b.rotation = Quaternion.FromToRotation(now, direction) * b.rotation;
+            }
+            // Parents before children.
+            Point("UpperArm_L", "LowerArm_L", left); Point("LowerArm_L", "Hand_L", left);
+            Point("UpperArm_R", "LowerArm_R", -left); Point("LowerArm_R", "Hand_R", -left);
+            if (bones.ContainsKey("Fingers_R")) Point("Hand_R", "Fingers_R", -left);
+            Point("UpperLeg_L", "LowerLeg_L", -up); Point("LowerLeg_L", "Foot_L", -up);
+            Point("UpperLeg_R", "LowerLeg_R", -up); Point("LowerLeg_R", "Foot_R", -up);
+
+            // Humanoid's reference pose must face the root's +Z, and her model faces its -Z. The avatar is therefore told
+            // that the node under the root is turned half round; the model itself is not turned, so animated she faces
+            // the way she always has. (Without this every muscle that swings a limb forward, back or sideways runs
+            // backwards: arms rise when a clip lowers them.)
+            var forward = Vector3.Cross(-left, up);
+            var facesBack = Vector3.Dot(model.transform.InverseTransformDirection(forward), Vector3.forward) < 0f;
+            var turned = facesBack && skeleton.Count > 1 ? skeleton[1] : null;
+            var about = Quaternion.Euler(0f, 180f, 0f);
+
+            var description = new HumanDescription
+            {
+                human = Map.Select(m => new HumanBone { boneName = m.bone, humanName = m.human, limit = new HumanLimit { useDefaultValues = true } }).ToArray(),
+                skeleton = skeleton.Select(t => new SkeletonBone
+                {
+                    name = t.name,
+                    position = t == turned ? about * t.localPosition : t.localPosition,
+                    rotation = t == turned ? about * t.localRotation : t.localRotation,
+                    scale = t.localScale,
+                }).ToArray(),
+                upperArmTwist = 0.5f, lowerArmTwist = 0.5f, upperLegTwist = 0.5f, lowerLegTwist = 0.5f,
+                armStretch = 0.05f, legStretch = 0.05f, feetSpacing = 0f, hasTranslationDoF = false,
+            };
+            var avatar = AvatarBuilder.BuildHumanAvatar(model, description);
+            for (var i = 0; i < all.Length; i++) all[i].localRotation = saved[i];
+            if (avatar == null || !avatar.isValid || !avatar.isHuman)
+            {
+                problem = "Unity did not accept the skeleton as a humanoid (see the console for its reason)";
+                return null;
+            }
+            avatar.name = model.name + " humanoid";
+            return avatar;
+        }
+}
+}
