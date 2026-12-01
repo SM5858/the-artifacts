@@ -41,8 +41,10 @@ namespace GuardianModule
             guardianId ??= PrototypeContent.Guardian.Id;
             var build = PrototypeContent.Build(equippedArtifactIds ?? Array.Empty<string>());
             var eased = PrototypeContent.IsEased(guardianId, attemptsOnThisGuardian);
-            var space = PrototypeContent.AllowedSpaceFor(build.GearScore, eased);
-            var defaultSetup = PrototypeContent.DefaultSetup;
+            // The Guardian's own pool (its creature type's skills, its nature's, and those of the artifacts it wears)
+            // and its own scripted setup.
+            var space = PrototypeContent.AllowedSpaceFor(build.GearScore, eased, PrototypeContent.GuardianById(guardianId));
+            var defaultSetup = PrototypeContent.DefaultSetupFor(guardianId);
 
             var decision = new GuardianDecision
             {

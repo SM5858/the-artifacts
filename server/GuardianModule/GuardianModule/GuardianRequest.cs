@@ -71,7 +71,7 @@ namespace GuardianModule
 
             // Tiers in content order (weakest first), restricted to what this challenger may face.
             var tiers = PrototypeContent.Tiers.Where(t => space.StatTiers.Contains(t.Id)).ToArray();
-            var skills = PrototypeContent.Skills.Where(s => space.SkillPool.Contains(s.Id)).ToArray();
+            var skills = PrototypeContent.PoolFor(guardian).Where(s => space.SkillPool.Contains(s.Id)).ToArray();
             var strategies = PrototypeContent.StrategyIds.Where(space.Strategies.Contains).ToArray();
 
             var message = new
@@ -80,6 +80,7 @@ namespace GuardianModule
                 {
                     name = guardian.Name,
                     creature_type = guardian.Type.ToString().ToLowerInvariant(),
+                    nature = guardian.Nature.ToString().ToLowerInvariant(),
                     // Set by the engine from the challenger's gear score; shown so the model knows how hard the fight is.
                     stat_tier = tiers.Select(t => new { id = t.Id, max_hp = t.MaxHp, tell_multiplier = t.TellMultiplier, def = t.Def, res = t.Res }).FirstOrDefault(),
                 },
@@ -92,7 +93,7 @@ namespace GuardianModule
                 },
                 allowed = new
                 {
-                    skills = skills.Select(s => new { id = s.Id, name = s.Name, tell_seconds = s.Tell, base_damage = s.BaseDamage, damage_type = s.DamageType.ToString().ToLowerInvariant(), recovery_seconds = s.Recovery, avoid = HowToAvoid(s), crowd_control = CrowdControl(s) }),
+                    skills = skills.Select(s => new { id = s.Id, name = s.Name, source = SourceOf(s, guardian), shape = s.Shape.ToString().ToLowerInvariant(), hits = s.Pulses, tell_seconds = s.Tell, base_damage = s.BaseDamage, damage_type = s.DamageType.ToString().ToLowerInvariant(), recovery_seconds = s.Recovery, avoid = HowToAvoid(s), crowd_control = CrowdControl(s) }),
                     strategies = strategies.Select(id => new { id, behavior = StrategyBehavior(id) }),
                     skill_count = space.MaxSkills,
                 },
@@ -109,18 +110,25 @@ namespace GuardianModule
                 (JsonObject)schema.DeepClone(), tool["description"]!.GetValue<string>(), space);
         }
 
-        static string HowToAvoid(GuardianSkillDef s) => s.Id switch
+        /// <summary>How the player gets out of a skill, from its shape (the pools grow; no skill is described by name).</summary>
+        static string HowToAvoid(GuardianSkillDef s)
         {
-            "cleave" => "step to the side or behind",
-            "slam" => "run out of the circle",
-            "charge" => "sidestep the line",
-            "rings" => "move in close to the Guardian",
-            "embers" => "keep moving",
-            "fury" => "back off while the Guardian's attacks are stronger",
-            "frost" => "step out of the wide cone; Evade breaks the slow",
-            "bind" => "keep moving off the glyph; Evade breaks the root",
-            _ => "",
-        };
+            var escape = s.PlayerStatus == PlayerStatus.Slow ? "; Evade breaks the slow" : s.PlayerStatus == PlayerStatus.Root ? "; Evade breaks the root" : "";
+            return s.Shape switch
+            {
+                AreaShape.Cone => (s.AngleDegrees > 90f ? "step out of the wide cone" : "step to the side or behind") + escape,
+                AreaShape.Circle => "run out of the circle around the Guardian" + escape,
+                AreaShape.Ring => "move in close to the Guardian" + escape,
+                AreaShape.Line => (s.Stays ? "sidestep the lane (the Guardian stays where it is)" : "sidestep the line (the Guardian rushes down it)") + escape,
+                AreaShape.CirclesOnPlayer => (s.Pulses > 1 ? $"keep moving ({s.Pulses} areas, one after another, each where the player stands)" : "move off the marked spot") + escape,
+                _ => "back off while the Guardian's attacks are stronger",
+            };
+        }
+
+        /// <summary>Where a skill in the Guardian's pool comes from: its creature type, its nature, or an artifact it wears.</summary>
+        static string SourceOf(GuardianSkillDef s, GuardianProfile guardian) =>
+            PrototypeContent.SpeciesPools[guardian.Type].Contains(s.Id) ? "creature_type"
+            : PrototypeContent.NaturePools[guardian.Nature].Contains(s.Id) ? "nature" : "artifact";
 
         /// <summary>What a skill does to the player beyond damage, or null.</summary>
         static string CrowdControl(GuardianSkillDef s) => s.PlayerStatus switch
@@ -133,9 +141,9 @@ namespace GuardianModule
         static string StrategyBehavior(string id) => id switch
         {
             "steady" => "one skill every 5 s in a fixed rotation (most predictable)",
-            "aggressive" => "one skill every 3.8 s, favoring Cleave and Charge",
+            "aggressive" => "one skill every 3.8 s, favoring narrow cones and rushes",
             "combo" => "every 7.5 s, two skills back to back, crowd control first when the set has it",
-            "reactive" => "every 4.6 s, picks by distance to the player",
+            "reactive" => "every 4.6 s, picks by distance to the player: lines and areas laid on the player when far, circles, rings and wide cones when close",
             _ => "",
         };
 
