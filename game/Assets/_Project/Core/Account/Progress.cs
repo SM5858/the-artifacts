@@ -124,6 +124,70 @@ namespace TheArtifacts.Core.Account
             return true;
         }
 
+        // ---------------- Skill buttons [DECIDED 2026-11-30 by the student: she chooses which button casts which skill] ----------------
+
+        /// <summary>The twelve skill buttons, in the order <see cref="SkillKeys"/> lists them.</summary>
+        public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4", "C", "V" };
+
+        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt).</summary>
+        public static readonly IReadOnlyList<Ability> Abilities = new[]
+        {
+            Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
+            Ability.ManaBolt,
+        };
+
+        /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>
+        static IEnumerable<string> ArtifactSkills(PlayerProfile profile) =>
+            profile.Equipped.Where(id => PrototypeContent.Artifact(id).Trait.Any(p => p.Mode == TraitMode.EquipmentSkill))
+                .Take(PlayerRules.SkillBarSize);
+
+        /// <summary>
+        /// The skill on each button now, null for an empty one: the saved layout, without skills she no longer has (an
+        /// artifact taken off) and with every skill she has and has not placed put on a free button (her abilities from
+        /// Q, an artifact's skill from 1). Every skill always has a button, so none can be lost by rearranging.
+        /// </summary>
+        public static string[] SkillKeys(PlayerProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var abilities = Abilities.Select(a => a.ToString()).ToList();
+            var artifacts = ArtifactSkills(profile).ToList();
+            var keys = new string[SkillButtonNames.Count];
+            for (var i = 0; i < keys.Length && i < profile.SkillKeys.Count; i++)
+            {
+                var id = profile.SkillKeys[i];
+                if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)) keys[i] = id;
+            }
+            void Place(string id, int from)
+            {
+                if (keys.Contains(id)) return;
+                for (var n = 0; n < keys.Length; n++)
+                {
+                    var i = (from + n) % keys.Length;
+                    if (keys[i] != null) continue;
+                    keys[i] = id;
+                    return;
+                }
+            }
+            foreach (var id in abilities) Place(id, 0);
+            foreach (var id in artifacts) Place(id, abilities.Count);
+            return keys;
+        }
+
+        /// <summary>
+        /// Puts a skill on a button (0–11). The skill that was there takes the button this one came from, so the two
+        /// swap. Returns null on success, or why it was refused.
+        /// </summary>
+        public static string SetSkillKey(PlayerProfile profile, string skillId, int button)
+        {
+            var keys = SkillKeys(profile);
+            if (button < 0 || button >= keys.Length) return "No such skill button.";
+            var from = Array.IndexOf(keys, skillId);
+            if (from < 0) return "You do not have that skill.";
+            (keys[from], keys[button]) = (keys[button], keys[from]);
+            profile.SkillKeys = keys.Select(k => k ?? "").ToList();
+            return null;
+        }
+
         /// <summary>Gives items whose id changed (PrototypeContent.RenamedItemIds) their new id. Returns true if any did.</summary>
         static bool RenameItems(PlayerProfile profile)
         {

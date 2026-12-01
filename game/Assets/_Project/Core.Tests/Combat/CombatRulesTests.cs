@@ -23,10 +23,10 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That((starter.MaxHp, starter.MaxMp, starter.Strength, starter.Intelligence, starter.GearScore), Is.EqualTo((1000f, 100f, 40f, 40f, 0)));
             Assert.That((starter.PhysicalReduction, starter.CooldownReduction, starter.CritChance), Is.EqualTo((0f, 0f, 0f)));
             // Wreath of Alma Mater + Columbia Lion's Fang + Columbia Blue Robe.
-            Assert.That((geared.MaxHp, geared.Strength, geared.Intelligence), Is.EqualTo((1350f, 60f, 40f)));
+            Assert.That((geared.MaxHp, geared.Strength, geared.Intelligence), Is.EqualTo((1400f, 60f, 40f)));
             Assert.That(geared.MaxMp, Is.EqualTo(130f).Within(1e-3));
-            Assert.That((geared[StatKind.Def], geared[StatKind.Res], geared[StatKind.Precision]), Is.EqualTo((8f, 22f, 12f)));
-            Assert.That(geared.GearScore, Is.EqualTo(6));
+            Assert.That((geared[StatKind.Def], geared[StatKind.Res], geared[StatKind.Precision]), Is.EqualTo((8f, 24f, 12f)));
+            Assert.That(geared.GearScore, Is.EqualTo(7), "Wreath (Heirloom 2) + Fang (Heirloom 2) + Robe (Treasure 3)");
         }
 
         [TestCase(0f, 0f)]
@@ -41,7 +41,7 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void RelicMultipliers_ApplyAfterFlatBonuses()
         {
-            Assert.That(PrototypeContent.Build("staff_of_alma_mater").Intelligence, Is.EqualTo(65f * 1.3f).Within(1e-3));
+            Assert.That(PrototypeContent.Build("staff_of_alma_mater").Intelligence, Is.EqualTo(85f * 1.3f).Within(1e-3));
             Assert.That(PrototypeContent.Build("wreath_of_alma_mater").MaxMp, Is.EqualTo(100f * 1.3f).Within(1e-3));
         }
 
@@ -87,42 +87,44 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void DefaultSetup_IsValidForEveryGearScore()
+        public void DefaultSetup_IsTheScriptedBaseline_NotOneTheAgentCouldChoose()
         {
-            foreach (var score in new[] { 0, 3, 7 })
-            {
-                var reason = GuardianSetupValidator.Check(PrototypeContent.DefaultSetup, System.TimeSpan.Zero,
-                    PrototypeContent.AllowedSpaceFor(score));
-                Assert.That(reason, Is.EqualTo(FallbackReason.None), $"gear score {score}");
-            }
+            // The fallback is used as it is, without validation: T3 with three skills is outside every adaptive range now
+            // (four skills up to T2, five from T3), which keeps the scripted baseline the same for every challenger.
+            Assert.That(PrototypeContent.DefaultSetup.ToString(), Is.EqualTo("tier=T3, skills=[cleave,slam,charge], strategy=steady"));
+            for (var score = 0; score <= 12; score++)
+                Assert.That(GuardianSetupValidator.Check(PrototypeContent.DefaultSetup, System.TimeSpan.Zero, PrototypeContent.AllowedSpaceFor(score)),
+                    Is.Not.EqualTo(FallbackReason.None), $"gear score {score}");
         }
 
-        [TestCase(0, "T1", "T3")]
-        [TestCase(2, "T1", "T3")]
-        [TestCase(3, "T2", "T4")]
-        [TestCase(5, "T2", "T4")]
-        [TestCase(6, "T3", "T5")]
-        [TestCase(7, "T3", "T5")]
-        public void TuningRange_FollowsGearScore(int gearScore, string lowest, string highest)
+        [TestCase(0, "T1", 4, "steady")]
+        [TestCase(2, "T1", 4, "steady")]
+        [TestCase(3, "T2", 4, "steady,reactive")]
+        [TestCase(5, "T2", 4, "steady,reactive")]
+        [TestCase(6, "T3", 5, "steady,aggressive,combo,reactive")]
+        [TestCase(9, "T3", 5, "steady,aggressive,combo,reactive")]
+        public void Tuning_IsSetByGearScore_TheAgentChoosesOnlySkillsAndStrategy(int gearScore, string tier, int skills, string strategies)
         {
-            var tiers = PrototypeContent.AllowedSpaceFor(gearScore).StatTiers.OrderBy(t => t).ToArray();
-            Assert.That(tiers.First(), Is.EqualTo(lowest));
-            Assert.That(tiers.Last(), Is.EqualTo(highest));
+            var space = PrototypeContent.AllowedSpaceFor(gearScore);
+            Assert.That(space.StatTiers, Is.EqualTo(new[] { tier }), "one tier: the engine's");
+            Assert.That(PrototypeContent.TierFor(gearScore), Is.EqualTo(tier));
+            Assert.That((space.MinSkills, space.MaxSkills), Is.EqualTo((skills, skills)));
+            Assert.That(space.Strategies, Is.EquivalentTo(strategies.Split(',')));
+            Assert.That(space.SkillPool.Count, Is.EqualTo(8), "the whole pool to choose from");
         }
 
-        [TestCase(0, "T1")]  // already at the lowest tier: nothing below to add
+        [TestCase(0, "T1")]  // already at the lowest tier: nothing below
         [TestCase(3, "T1")]
         [TestCase(6, "T2")]
-        public void Easing_AddsOnlyOneTierBelowTheRange(int gearScore, string lowest)
+        public void Easing_LowersTheTierByOneStep(int gearScore, string easedTier)
         {
-            var normal = PrototypeContent.AllowedSpaceFor(gearScore).StatTiers;
-            var eased = PrototypeContent.AllowedSpaceFor(gearScore, eased: true).StatTiers;
-            Assert.That(eased.OrderBy(t => t).First(), Is.EqualTo(lowest));
-            Assert.That(eased.Count - normal.Count, Is.LessThanOrEqualTo(1));
-            Assert.That(normal, Is.SubsetOf(eased));
+            var eased = PrototypeContent.AllowedSpaceFor(gearScore, eased: true);
+            Assert.That(eased.StatTiers, Is.EqualTo(new[] { easedTier }));
+            Assert.That(eased.MaxSkills, Is.EqualTo(PrototypeContent.SkillCountFor(easedTier)), "with that tier's skill count");
+            Assert.That(eased.Strategies, Is.EquivalentTo(PrototypeContent.StrategiesFor(easedTier)), "and strategies");
         }
 
-        [TestCase("alma_mater", 10)]     // Relic only
+        [TestCase("alma_mater", 50)]     // has a Mythic (the Staff, since 2026-11-30; before, Relics only and 10)
         [TestCase("book_keeper", 50)]    // has a Treasure
         [TestCase("columbia_lion", 50)]  // has a Mythic
         public void EasingThreshold_FollowsThePoolsBestGrade(string guardianId, int threshold)
@@ -908,10 +910,10 @@ namespace TheArtifacts.Core.Tests.Combat
         // ---------- Columbia artifact traits ----------
 
         [Test]
-        public void BlueRobe_ArtifactSkill_CutsDamageTaken()
+        public void ArtifactSkill_CutsDamageTaken()
         {
-            // Slam 250 at T3; Robe Def 8 → 8/108 less; the S skill takes 30% off for 4 s.
-            var sim = Sim(PrototypeContent.Build("columbia_blue_robe"), "T3", "steady", "slam", "cleave", "charge");
+            // Slam 250 at T3; the cloak's Def 8 → 8/108 less; its skill takes 30% off for 4 s.
+            var sim = Sim(TestArtifacts.With(TestArtifacts.WardCloak), "T3", "steady", "slam", "cleave", "charge");
             Engage(sim);
             RunUntil(sim, s => s.Phase == GuardianPhase.Tell, 15f);
 
@@ -936,18 +938,22 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void SkillBar_DefaultsToArtifactsWithSkills_AndCanBeRearranged()
         {
-            var sim = Sim(PrototypeContent.GearedBuild, "T3", "steady", "slam", "cleave", "charge");
-            Assert.That(sim.ArtifactSkillBar, Is.EqualTo(new[] { "columbia_blue_robe", null, null, null, null, null }),
-                "only the Robe has an artifact skill; the Wreath and Fang are passive");
+            Assert.That(Sim(PrototypeContent.GearedBuild, "T3", "steady", "slam", "cleave", "charge").ArtifactSkillBar, Is.All.Null,
+                "no Columbia artifact has a skill now: the Wreath, the Fang and the Robe are passive or triggered");
+
+            var build = TestArtifacts.With(PrototypeContent.Artifact("wreath_of_alma_mater"), PrototypeContent.Artifact("columbia_lions_fang"), TestArtifacts.WardCloak);
+            var sim = Sim(build, "T3", "steady", "slam", "cleave", "charge");
+            Assert.That(sim.ArtifactSkillBar, Is.EqualTo(new[] { "ward_cloak", null, null, null, null, null }),
+                "only the cloak has an artifact skill; the Wreath and Fang are passive");
 
             sim.SwapArtifactSkills(SkillBarSlot.Slot1, SkillBarSlot.Slot6);
-            Assert.That(sim.ArtifactAt(SkillBarSlot.Slot6).Id, Is.EqualTo("columbia_blue_robe"));
+            Assert.That(sim.ArtifactAt(SkillBarSlot.Slot6).Id, Is.EqualTo("ward_cloak"));
             Assert.That(sim.ArtifactAt(SkillBarSlot.Slot1), Is.Null);
 
-            sim.SetArtifactSkillBar(new[] { null, "columbia_blue_robe" });
-            Assert.That(sim.ArtifactAt(SkillBarSlot.Slot2).Id, Is.EqualTo("columbia_blue_robe"));
+            sim.SetArtifactSkillBar(new[] { null, "ward_cloak" });
+            Assert.That(sim.ArtifactAt(SkillBarSlot.Slot2).Id, Is.EqualTo("ward_cloak"));
             Assert.Throws<System.ArgumentException>(() => sim.SetArtifactSkillBar(new[] { "wreath_of_alma_mater" }), "no skill");
-            Assert.Throws<System.ArgumentException>(() => sim.SetArtifactSkillBar(new[] { "columbia_blue_robe", "columbia_blue_robe" }));
+            Assert.Throws<System.ArgumentException>(() => sim.SetArtifactSkillBar(new[] { "ward_cloak", "ward_cloak" }));
             Assert.Throws<System.ArgumentException>(() => sim.SetArtifactSkillBar(new string[7]));
         }
 
@@ -970,11 +976,199 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void LionsPelt_SurvivesOneKillingBlowPerFight()
+        public void LionsPelt_TakesATenthOffAllDamage()
         {
-            // 200 HP total (the Pelt's 200); Slam hits for 250 × (1 − 15/115) ≈ 217, so each Slam would kill.
+            var pelt = PrototypeContent.Build("columbia_lions_pelt");
+            Assert.That(pelt.DamageTaken, Is.EqualTo(0.9f).Within(1e-6));
+            Assert.That(PrototypeContent.StarterBuild.DamageTaken, Is.EqualTo(1f));
+
+            // Slam 250 at T3, physical: the Pelt's Def 15 takes 15/115 off, its trait a tenth of the rest.
+            var sim = Sim(pelt, "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam"), 15f);
+            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * (1f - 15f / 115f) * 0.9f).Within(1e-2));
+        }
+
+        [Test]
+        public void LionsPelt_BeastForm_RaisesStrengthAndRunSpeedForTenSeconds()
+        {
+            var sim = Sim(PrototypeContent.Build("columbia_lions_pelt"), "T3", "steady", "slam", "cleave", "charge");
+            Assert.That(sim.ArtifactSkillBar[0], Is.EqualTo("columbia_lions_pelt"));
+            var speed = sim.PlayerRunSpeed;
+            Assert.That(sim.PlayerStrength, Is.EqualTo(40f));
+            Assert.That(sim.StatBuffRemaining, Is.Zero);
+
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            Assert.That(sim.PlayerStrength, Is.EqualTo(52f).Within(1e-3));
+            Assert.That(sim.PlayerRunSpeed, Is.EqualTo(speed * 1.2f).Within(1e-3));
+            Assert.That(sim.PlayerIntelligence, Is.EqualTo(40f), "only Strength and speed");
+            Assert.That(sim.StatBuffRemaining, Is.EqualTo(10f).Within(0.1f));
+            Assert.That(sim.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.GreaterThan(40f));
+            Assert.That(sim.GcdRemaining, Is.Zero);
+
+            // A second press while it is on cooldown does nothing.
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            Assert.That(sim.Events.Count(e => e.Type == CombatEventType.AbilityUsed && e.Id == "columbia_lions_pelt"), Is.EqualTo(1));
+
+            RunFor(sim, 10.2f);
+            Assert.That(sim.PlayerStrength, Is.EqualTo(40f));
+            Assert.That(sim.PlayerRunSpeed, Is.EqualTo(speed).Within(1e-3));
+            Assert.That(sim.StatBuffRemaining, Is.Zero);
+        }
+
+        [Test]
+        public void ManaBolt_FliesAfterTheGuardian_AndAlwaysLands()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            var mp = sim.PlayerMp;
+            // Cast from where she starts, out of melee; no aim is given.
+            Use(sim, Ability.ManaBolt);
+            Assert.That(sim.Projectiles.Single().Kind, Is.EqualTo(Ability.ManaBolt));
+            Assert.That(sim.PlayerMp, Is.EqualTo(mp - PlayerRules.ManaBoltManaCost).Within(0.1f));
+
+            RunUntil(sim, s => s.Projectiles.Count == 0, 3f);
+            // 60 + 1 × 40 Intelligence, magic, against T3's Res 10.
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "mana_bolt"), Is.EqualTo(100f * (1f - PlayerRules.Rating(10f))).Within(1e-2));
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SpellMissed), Is.False);
+            Assert.That(sim.CooldownRemaining(Ability.ManaBolt), Is.GreaterThan(0f).And.LessThanOrEqualTo(PlayerRules.ManaBoltCooldown));
+
+            Use(sim, Ability.ManaBolt);
+            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Does.StartWith("ManaBolt:"));
+        }
+
+        [Test]
+        public void ManaBolt_HasNoElement_ALoreTargetIgnoresIt()
+        {
+            // Aimed at a bookshelf, it still goes for the Book Keeper and burns nothing.
+            var sim = BookKeeper();
+            var shelf = sim.Guardian.LoreTargets[0].Id;
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.ManaBolt, SkillBarSlot.None, shelf));
+            RunUntil(sim, s => s.Projectiles.Count == 0, 3f);
+
+            Assert.That(sim.IsLoreSpent(shelf), Is.False);
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.LoreTriggered), Is.False);
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "mana_bolt"), Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void StaffOfAlmaMater_SteelBind_HoldsTheGuardianForTwoSecondsAndDealsLightDamage()
+        {
+            var staff = PrototypeContent.Build("staff_of_alma_mater");
+            Assert.That((staff.GearScore, staff.MaxMp), Is.EqualTo((4, 200f)), "Mythic: +45 Intelligence, +100 MP");
+            var sim = Sim(staff, "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Tell, 15f);
+
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+
+            Assert.That(sim.IsGuardianBound, Is.True);
+            Assert.That(sim.BindRemaining, Is.EqualTo(2f).Within(0.05f));
+            Assert.That(sim.Phase, Is.EqualTo(GuardianPhase.Tell), "a bind is not a stun: Slam goes on");
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.TellInterrupted), Is.False);
+            // 0.5 × 110.5 Intelligence, magic, against T3's Res 10.
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "staff_of_alma_mater"),
+                Is.EqualTo(0.5f * 110.5f * (1f - PlayerRules.Rating(10f))).Within(1e-2));
+            RunFor(sim, 2.1f);
+            Assert.That(sim.IsGuardianBound, Is.False);
+            Assert.That(sim.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.GreaterThan(20f));
+        }
+
+        [Test]
+        public void RangedWeapon_ChangesOnlyHowSheMoves_EveryAbilityAndAutoAttackStillWork()
+        {
+            Assert.That(PrototypeContent.Build("staff_of_alma_mater").IsRanged, Is.True);
+            Assert.That(PrototypeContent.GearedBuild.IsRanged, Is.False, "the Fang is a blade");
+            Assert.That(PrototypeContent.StarterBuild.IsRanged, Is.False);
+
+            var sim = Sim(PrototypeContent.Build("staff_of_alma_mater"), "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim);
+            foreach (var ability in new[] { Ability.DoubleStrike, Ability.Lunge, Ability.Evade, Ability.LightningBolt, Ability.FireBolt, Ability.ManaBolt })
+                Assert.That(sim.BlockReason(ability), Is.Null, ability.ToString());
+
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.None, null, toggleAutoAttack: true));
+            Assert.That(sim.AutoAttacking, Is.True);
+            RunFor(sim, 3f);
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "auto"), Is.True);
+        }
+
+        [Test]
+        public void RangedWeapon_StrikesSlower_EachBlowLandsAfterItsWindUp()
+        {
+            float[] AutoHits(PlayerBuild build)
+            {
+                var sim = Sim(build, "T3", "steady", "slam", "cleave", "charge");
+                Engage(sim);
+                sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.None, null, toggleAutoAttack: true));
+                // Stand still and swing; the Guardian's skills may knock her about, so only the first three blows are read.
+                RunUntil(sim, s => s.Events.Count(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "auto") >= 2, 12f);
+                return sim.Events.Where(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "auto").Select(e => e.Time).ToArray();
+            }
+
+            var blade = AutoHits(PrototypeContent.StarterBuild);
+            var staff = AutoHits(PrototypeContent.Build("staff_of_alma_mater"));
+            Assert.That(blade[1] - blade[0], Is.EqualTo(PlayerRules.AutoSwing).Within(0.1f));
+            Assert.That(staff[1] - staff[0], Is.EqualTo(PlayerRules.AutoSwing * PlayerRules.RangedSwingSlow).Within(0.1f), "35% longer between blows");
+            Assert.That(staff[0] - blade[0], Is.EqualTo(PlayerRules.RangedWindup).Within(0.06f), "the first lands after the wind-up");
+
+            // Double Strike: both hits later, and further apart.
+            var sim2 = Sim(PrototypeContent.Build("staff_of_alma_mater"), "T3", "steady", "slam", "cleave", "charge");
+            Engage(sim2);
+            var cast = sim2.Time;
+            Use(sim2, Ability.DoubleStrike);
+            Assert.That(sim2.Events.Any(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike"), Is.False, "not yet: the staff is still coming down");
+            RunUntil(sim2, s => s.Events.Count(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike") == 2, 2f);
+            var hits = sim2.Events.Where(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "double_strike").Select(e => e.Time).ToArray();
+            Assert.That(hits[0] - cast, Is.EqualTo(PlayerRules.RangedWindup).Within(0.06f));
+            Assert.That(hits[1] - hits[0], Is.EqualTo(PlayerRules.DoubleStrikeInterval * PlayerRules.RangedSwingSlow).Within(Dt * 1.5f));
+        }
+
+        [Test]
+        public void Bind_HoldsTheGuardianInPlace_ButItStillUsesSkillsThatDoNotMoveIt()
+        {
+            // She starts out of its reach, so an unbound Guardian walks toward her.
+            var free = Sim(PrototypeContent.StarterBuild, "T3", "steady", "charge", "slam", "cleave");
+            var start = free.GuardianPosition;
+            RunFor(free, 1.5f);
+            Assert.That(Vec2.Distance(free.GuardianPosition, start), Is.GreaterThan(1f), "unbound, it chases");
+
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "charge", "slam", "cleave");
+            sim.ApplyGuardianStatus(GuardianStatus.Bind, 12f);
+            Assert.That(sim.Phase, Is.Not.EqualTo(GuardianPhase.Incapacitated));
+            RunFor(sim, 11.5f);
+
+            Assert.That(Vec2.Distance(sim.GuardianPosition, start), Is.LessThan(1e-3f), "bound, it neither walks nor charges");
+            var used = sim.Events.Where(e => e.Type == CombatEventType.TellStarted).Select(e => e.Id).ToArray();
+            Assert.That(used, Is.Not.Empty, "it still attacks");
+            Assert.That(used, Has.No.Member("charge"), "but not with the skill that would carry it across the floor");
+
+            RunFor(sim, 12f);
+            Assert.That(sim.Events.Where(e => e.Type == CombatEventType.TellStarted).Select(e => e.Id), Has.Member("charge"), "free again, Charge is back");
+        }
+
+        [Test]
+        public void Bind_BreaksOffACharge_AndAnImmuneGuardianResistsIt()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "charge", "slam", "cleave");
+            RunUntil(sim, s => s.Phase == GuardianPhase.Tell && s.CurrentSkill.Id == "charge", 15f);
+            sim.ApplyGuardianStatus(GuardianStatus.Bind, 2f);
+
+            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.TellInterrupted).Id, Is.EqualTo("charge"));
+            Assert.That(sim.Phase, Is.EqualTo(GuardianPhase.Idle));
+            Assert.That(sim.ActiveTelegraphs, Is.Empty);
+
+            var immune = new GuardianProfile { Id = "rooted_oak", Name = "Rooted Oak", Type = CreatureType.Elemental, Immunities = new[] { GuardianStatus.Bind } };
+            var oak = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1, immune);
+            oak.ApplyGuardianStatus(GuardianStatus.Bind, 2f);
+            Assert.That(oak.IsGuardianBound, Is.False);
+            Assert.That(oak.Events.Last().Type, Is.EqualTo(CombatEventType.StatusResisted));
+        }
+
+        [Test]
+        public void BlueRobe_SurvivesOneKillingBlowPerFight()
+        {
+            // 200 HP (the Robe's); Slam hits for 250 × (1 − 8/108) ≈ 231, so each Slam would kill.
             var frail = new BaseStats { Hp = 0f, Mp = 100f, Strength = 40f, Intelligence = 40f };
-            var sim = Sim(new PlayerBuild(frail, new[] { PrototypeContent.Artifact("columbia_lions_pelt") }), "T5", "steady", "slam", "cleave", "charge");
+            var sim = Sim(new PlayerBuild(frail, new[] { PrototypeContent.Artifact("columbia_blue_robe") }), "T5", "steady", "slam", "cleave", "charge");
             Engage(sim);
 
             RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.SurvivedLethal), 15f);
@@ -983,7 +1177,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunFor(sim, 20f);
             Assert.That(sim.Outcome, Is.EqualTo(CombatOutcome.Loss));
-            Assert.That(sim.Events.Count(e => e.Type == CombatEventType.SurvivedLethal), Is.EqualTo(1));
+            Assert.That(sim.Events.Where(e => e.Type == CombatEventType.SurvivedLethal).Select(e => e.Id), Is.EqualTo(new[] { "columbia_blue_robe" }));
         }
 
         [Test]

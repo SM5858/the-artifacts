@@ -59,24 +59,27 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 | R | Ultimate Slash **[DECIDED 2026-11-28; replaced Overpower]** | 30 s | Only while the Guardian is open (it glows green: recovering from a skill, or the Book Keeper's fear) and within 8 m of its body. She blinks around it and strikes 12 times, 0.09 s apart (about 1 s), 1.0 × Strength each (12 × in all; Overpower was 8 ×); untouchable meanwhile; every hit counts as in an opening (+50% crit) and staggers 0.3 s. | situational burst |
 | T | Lightning Bolt **[reworked 2026-11-28; centred on the player the same day]** | 6 s | Magic: 100 + 1.25 × Intelligence to everything within 7 m of the player, instantly (electricity bursts out from her; no aim); costs 20 MP. Weaker than Fire Bolt; needs her within 7 m of the Guardian's body. Sets off lightning lore targets in the circle. | wide, close |
 | F | Fire Bolt **[reworked 2026-11-28]** | 8 s | Magic: 180 + 2.5 × Intelligence. A fireball (0.9 m radius) flies straight along the aimed line at 26 m/s up to 25 m and hits the first thing in its path, so a bad aim misses; costs 30 MP. Aimed at a bookshelf it flies to the shelf (GDD 6.7). | strong, skill shot |
+| 1 | Mana Bolt **[DECIDED 2026-11-30 by the student; numbers proposed]** | 3 s | Magic: 60 + 1.0 × Intelligence. A bolt of plain mana flies after the Guardian at 30 m/s from up to 25 m: no aim, it follows its target and always lands (a structure in the way stops it). No element, so lore targets ignore it; no stagger; costs 10 MP. The basic ranged attack, for a caster between her other spells. | weak, sure |
 | Right-click (or Ctrl+click on a trackpad) | Move | — | Run to the clicked point (hold to steer); walk out of telegraphed areas | evade |
 
 **Artifact skill bar [DECIDED 2026-11-20]** (replaces the per-slot keys of 2026-11-17). A skill granted by an equipped artifact (GDD Section 6.6) sits in one of **six bar slots on keys 1, 2, 3, 4, C, V**. The player chooses which artifact skill goes in which slot (in the sandbox: click two slots to swap them); by default the skills fill the bar in equip order. With more than six artifact skills equipped, only the six on the bar can be used, so choosing them is part of the build. An empty slot does nothing. Equipment skills cost no MP and neither need nor trigger the GCD **[DECIDED 2026-11-19]**, so a defensive one can be used in reaction to a tell.
+
+**Skill buttons [DECIDED 2026-11-30 by the student]:** there are twelve skill buttons, Q W E R T F and 1 2 3 4 C V, and the player chooses which skill each one casts: her six abilities and her equipped artifacts' skills share them. By default the abilities are on Q W E R T F and artifact skills start at 1. On campus the skill window (K) shows the buttons; dragging a skill onto a button puts it there for the next fight, and the skill that was on that button takes the one it came from, so no skill is ever left without a button. The layout is saved with the account. Rearranging the bar during a fight (clicking two slots) is gone. The auto-attack toggle stays on A.
 
 ### 3.3 Test builds
 
 | | Starter | Geared |
 |---|---|---|
-| HP | 1000 | 1200 |
+| HP | 1000 | 1400 |
 | MP | 100 | 130 |
-| Strength | 40 | 55 |
+| Strength | 40 | 60 |
 | Intelligence | 40 | 40 |
-| Def | 0 (0%) | 6 (5.7%) |
-| Res | 0 (0%) | 17 (14.5%) |
-| Precision | 0 (0%) | 10 (9.1% crit) |
+| Def | 0 (0%) | 8 (7.4%) |
+| Res | 0 (0%) | 24 (19.4%) |
+| Precision | 0 (0%) | 12 (10.7% crit) |
 | Agility, Speed | 0 | 0 |
 | Artifacts | none | Wreath of Alma Mater, Columbia Lion's Fang, Columbia Blue Robe (Section 5.3) |
-| Gear score | 0 | 6 |
+| Gear score | 0 | 7 (6 until 2026-11-30, when the Wreath became an Heirloom) |
 | Expected DPS (ideal / realistic 70% uptime) | 54 / 38 | recompute in Q15 |
 
 **Starter gear [DECIDED 2026-11-30 by the student] (GDD 6.6):** every account owns three **Standard general items** from the start (5 points each, no trait), so nobody has to fight bare-handed before the full game's tutorial exists to hand them out. They are **owned, not worn**: the player puts them on from the equipment page.
@@ -179,21 +182,27 @@ Enrage is a **per-Guardian property, off by default.** The prototype's open Guar
 |---|---|---|---|
 | Alma Mater | Owl hidden in the robe | first at 12 s, then every 15 s, out 3 s | ×2 damage |
 
+**Ranged weapons [DECIDED 2026-11-30 by the student]:** a weapon can be marked ranged (the Staff of Alma Mater). Every ability and the auto-attack still work with it, but it is a big weapon and her blows with it are slower: the time between blows is 1.35× a blade's (auto-attack every 2.7 s instead of 2.0 s; Double Strike's hits 0.34 s apart instead of 0.25 s; Ultimate Slash's twelve blows 0.12 s apart instead of 0.09 s), and a blow lands 0.3 s after its swing begins (an auto-attack, which misses if the Guardian has left her reach by then, and Double Strike's first hit) instead of at once. Lunge's leap and spells are unchanged. Her movement follows (PC presentation): she carries it upright, casts by levelling it at the foe instead of thrusting her left hand, and strikes with a larger overhead swing that takes 1.35× as long. The staff's head glows.
+
+**Bind [DECIDED 2026-11-30 by the student]:** a fourth status the player can put on a Guardian, beside Stun, Petrify and Fear, and unlike them not a loss of its turn. A bound Guardian is held where it stands: it cannot walk after the player and cannot use a skill that carries it across the floor (Charge; one it is winding up is broken off, and its strategy takes another of its skills instead), but it still turns to face her and uses every other skill, ranged or around itself. A Guardian can be immune to it, like any status. The Staff of Alma Mater's Steel Bind applies it (5.3).
+
 **Status immunities [DECIDED 2026-11-18]** work the same way: a per-Guardian property that fits its identity (for example, a Lich immune to fear, a Golem immune to petrify), never part of the adaptive setup. The prototype Guardian has none.
 
 ### 4.6 Tuning range by challenger strength (open Guardian)
 
 Challenger strength is the **gear score**: the sum of equipped artifact rarity points (Relic 1, Heirloom 2, Treasure 3, Mythic 4).
 
-| Gear score | Allowed tiers | Allowed skills | Skill count | Allowed strategies |
+**Who decides what [DECIDED 2026-11-30 by the student]:** the engine sets how hard the fight is from the gear score (the tier, how many skills, which strategies may be used); the agent chooses only which skills, from the whole pool of eight, and which of the allowed strategies. Until then the agent also chose the tier inside a three-tier band (0–2: T1–T3; 3–5: T2–T4; 6+: T3–T5) and 3–4 skills; in the live trials it nearly always took the band's lowest tier, and sometimes a different one for the same build.
+
+| Gear score | Tier (engine) | Skill count (engine) | Allowed strategies (engine) | The agent chooses |
 |---|---|---|---|---|
-| 0–2 | T1–T3 | all | 3–4 | all |
-| 3–5 | T2–T4 | all | 3–4 | all |
-| 6+ | T3–T5 | all | 3–4 | all |
+| 0–2 | T1 | 4 | Steady | 4 of the 8 skills |
+| 3–5 | T2 | 4 | Steady, Reactive | 4 of the 8 skills, and the strategy |
+| 6+ | T3 | 5 | all four | 5 of the 8 skills, and the strategy |
 
-Bands overlap at their edges, and a geared player can never get a weaker tier than a starter's best case (T3), except after easing.
+T4 and T5 are not reached by an open Guardian now; they remain for the scripted Custom mode and the gated variant. The scripted baseline (4.4: T3, three skills, Steady) is unchanged and is still the fallback; it is used as it is and is not one of the setups the agent could choose.
 
-**Easing [DECIDED 2026-11-20] (GDD 6.4):** after 10 failed attempts on a Guardian whose best reward is Heirloom or lower (50 when its pool has a Treasure or Mythic), the band gains the one tier below it (0–2 stays T1–T3; 3–5 becomes T1–T4; 6+ becomes T2–T5). One step only; the scripted baseline never eases.
+**Easing [DECIDED 2026-11-20] (GDD 6.4):** after 10 failed attempts on a Guardian whose best reward is Heirloom or lower (50 when its pool has a Treasure or Mythic), the engine lowers the tier by one (0–2 stays T1; 3–5 becomes T1; 6+ becomes T2), with that tier's skill count and strategies. One step only; the scripted baseline never eases. (Before 2026-11-30 the band gained the tier below and the agent was asked to pick it.)
 **Gated variant (stretch):** allowed tiers T4–T5 for every gear score.
 
 ### 4.7 Expected outcomes (bot simulation, 2026-11-19)
@@ -285,14 +294,14 @@ Every artifact has a **trait**, which general items never have (GDD Section 6.6)
 
 | Landmark (Guardian) | Artifact | Slot | Grade | Stats | Trait (tooltip) |
 |---|---|---|---|---|---|
-| Alma Mater statue (Alma Mater) | Wreath of Alma Mater | helm | Relic | +150 HP, +10 Res | Max MP +30% |
-| | Staff of Alma Mater | right hand | Relic | +25 Intelligence | Intelligence +30% |
+| Alma Mater statue (Alma Mater) | Wreath of Alma Mater | helm | Heirloom (a Relic with +150 HP, +10 Res until 2026-11-30; raised by the student) | +200 HP, +12 Res | Max MP +30% |
+| | Staff of Alma Mater | right hand | Mythic (a Relic with +25 Intelligence until 2026-11-30; raised by the student as the game's ranged weapon) | +45 Intelligence, +100 MP | Intelligence +30%. Skill **Steel Bind**: steel vines rise from the floor and coil round the Guardian, binding it for 2 s (the status **Bind**, below) and dealing light magic damage (0.5 × Intelligence), 25 s cooldown (the stats, damage and cooldown are proposed) |
 | Columbia Lion statue (Columbia Lion) | Columbia Lion's Fang | right hand (dagger) | Heirloom | +20 Strength, +12 Precision | 20% more damage to Beasts |
-| | Columbia Lion's Pelt | helm | Mythic | +200 HP, +15 Def, +10 Speed | Once per fight, survive a killing blow at 1 HP |
+| | Columbia Lion's Pelt | helm | Mythic | +200 HP, +15 Def, +10 Speed | Take 10% less damage. Skill **Beast Form**: Strength +30% and run 20% faster for 10 s, 45 s cooldown (changed 2026-11-30 by the student, who set the 10% and the 10 s; the two stats, their amounts and the cooldown are proposed. Its first trait, surviving a killing blow, went to the Robe) |
 | Columbia bookstore (Book Keeper) | Columbia Blue Mortarboard | helm | Relic | +25 Precision | 20% more damage to Undead |
-| | Columbia Blue Robe | armor | Treasure | +200 HP, +8 Def, +12 Res | Skill: take 30% less damage for 4 s (25 s cooldown) |
+| | Columbia Blue Robe | armor | Treasure | +200 HP, +8 Def, +12 Res | Once per fight, survive a killing blow at 1 HP (changed 2026-11-30 by the student from the skill "take 30% less damage for 4 s", which did little in a fight won by not being hit; this was the Pelt's trait until the same day) |
 
-Stats meet the grade budgets of GDD 6.6 (Relic 25, Heirloom 32, Treasure 40, Mythic 55 points), raised for the monthly balance rule. With the per-landmark roll (5.1), a win gives: Alma Mater, always a Relic (either artifact); Columbia Lion, Fang 86% / Pelt 14%; Book Keeper, Mortarboard 77% / Robe 23%. A first win gives the Fang or Pelt at the Lion (unchanged), the Robe at the bookstore, and a Relic at Alma Mater. Since Alma Mater became Undead (2026-11-20), the Mortarboard's Undead bonus pays off at Alma Mater, not at the bookstore where it drops.
+Stats meet the grade budgets of GDD 6.6 (Relic 25, Heirloom 32, Treasure 40, Mythic 55 points), raised for the monthly balance rule. With the per-landmark roll (5.1), a win gives: Alma Mater, Wreath 86% / Staff 14%; Columbia Lion, Fang 86% / Pelt 14%; Book Keeper, Mortarboard 77% / Robe 23%. A first win gives the Fang or Pelt at the Lion (unchanged), the Robe at the bookstore, and the Wreath or the Staff at Alma Mater (86% / 14%; before 2026-11-30 both were Relics). Since Alma Mater became Undead (2026-11-20), the Mortarboard's Undead bonus pays off at Alma Mater, not at the bookstore where it drops.
 
 The geared test build wears one artifact from each landmark: **Wreath of Alma Mater, Columbia Lion's Fang, Columbia Blue Robe.** The eight earlier placeholder artifacts were removed; the trait mechanics they used stay covered by test-only fixtures.
 

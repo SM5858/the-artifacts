@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt }
 
     /// <summary>
     /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
@@ -151,10 +151,15 @@ namespace TheArtifacts.Core.Combat
         public override string ToString() => $"{Time,7:0.00}s {Type} {Id} {Amount:0.#}";
     }
 
-    /// <summary>A Fire Bolt in flight (Combat Spec 3.2): it moves in a straight line and hits the first thing in its path.</summary>
+    /// <summary>
+    /// A bolt in flight (Combat Spec 3.2). A Fire Bolt moves in a straight line and hits the first thing in its path; a
+    /// Mana Bolt turns after the Guardian and always reaches it.
+    /// </summary>
     public sealed class SpellProjectile
     {
         public int Id { get; internal set; }
+        /// <summary>FireBolt or ManaBolt.</summary>
+        public Ability Kind { get; internal set; } = Ability.FireBolt;
         public Vec2 Position { get; internal set; }
         public Vec2 Direction { get; internal set; }
         internal float Travelled;
@@ -195,6 +200,15 @@ namespace TheArtifacts.Core.Combat
         public Vec2 PlayerPosition { get; private set; }
         public float PlayerHp { get; private set; }
         public float PlayerMaxHp => Build.MaxHp;
+        /// <summary>Her stats now: the build's, times any timed buff (a trait's StatBuff, such as the Pelt's Beast Form).</summary>
+        public float PlayerStrength => Stat(StatKind.Strength);
+        public float PlayerIntelligence => Stat(StatKind.Intelligence);
+        public float PlayerRunSpeed => Build.RunSpeed * StatMultiplier(StatKind.Speed);
+        /// <summary>Seconds of timed stat buff left (the longest), 0 with none.</summary>
+        public float StatBuffRemaining => _statBuffs.Count == 0 ? 0f : Math.Max(0f, _statBuffs.Max(b => b.End) - Time);
+        float StatMultiplier(StatKind stat) => _statBuffs.Where(b => b.Stat == stat).Aggregate(1f, (m, b) => m * b.Multiplier);
+        float Stat(StatKind stat) => Build[stat] * (stat == StatKind.Speed ? 1f : StatMultiplier(stat));
+        float CooldownReduction => PlayerRules.Rating(Stat(StatKind.Agility));
         public float PlayerMp { get; private set; }
         public float PlayerMaxMp => Build.MaxMp;
         public float GcdRemaining { get; private set; }
@@ -231,6 +245,10 @@ namespace TheArtifacts.Core.Combat
         public GuardianSkillDef CurrentSkill { get; private set; }
         public bool IsFuryActive => Time < _furyEnd;
         public GuardianStatus? ActiveStatus { get; private set; }
+        /// <summary>Seconds the Guardian is still bound in place (GuardianStatus.Bind): it cannot walk or charge.</summary>
+        public float BindRemaining => Math.Max(0f, _bindEnd - Time);
+        public bool IsGuardianBound => Time < _bindEnd;
+        float _bindEnd = float.NegativeInfinity;
         public GuardianProfile Guardian { get; }
         /// <summary>A hit has the Guardian reeling: it does not chase, auto-attack, or start a skill.</summary>
         public float StaggerRemaining { get; private set; }
@@ -260,7 +278,7 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f }, { Ability.Evade, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.ManaBolt, 0f },
         };
         float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
         Vec2 _knockDir;
@@ -269,10 +287,15 @@ namespace TheArtifacts.Core.Combat
         int _nextProjectileId, _blinkCount;
         readonly List<SpellProjectile> _projectiles = new List<SpellProjectile>();
         float _playerAutoTimer;
+        /// <summary>When a ranged weapon's auto-attack swing, already begun, will land; negative when none is in the air.</summary>
+        float _autoHitAt = -1f;
+        /// <summary>A time between blows, stretched for a ranged weapon (PlayerRules.RangedSwingSlow).</summary>
+        float SwingTime(float seconds) => Build.IsRanged ? seconds * PlayerRules.RangedSwingSlow : seconds;
         readonly Dictionary<string, float> _equipmentCooldowns = new Dictionary<string, float>();
         readonly string[] _skillBar;
         readonly List<(float Multiplier, float End)> _damageTakenBuffs = new List<(float, float)>();
         readonly HashSet<TraitPart> _usedOncePerFight = new HashSet<TraitPart>();
+        readonly List<(StatKind Stat, float Multiplier, float End)> _statBuffs = new List<(StatKind, float, float)>();
         readonly HashSet<string> _spentLore = new HashSet<string>();
         float _loreOpeningEnd = float.NegativeInfinity;
         /// <summary>This tick's aimed weak point, or null.</summary>
@@ -440,7 +463,7 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>Crit chance right now: the Precision rating, plus the opening bonus during an opening.</summary>
         public float CritChance =>
-            Math.Min(1f, Build.CritChance + (IsOpening || IsUltimateActive ? PlayerRules.OpeningCritBonus : 0f));
+            Math.Min(1f, PlayerRules.Rating(Stat(StatKind.Precision)) + (IsOpening || IsUltimateActive ? PlayerRules.OpeningCritBonus : 0f));
 
         /// <summary>This Guardian's lore target with the given id, or null.</summary>
         public LoreTarget FindLoreTarget(string id) => Guardian.LoreTargets.FirstOrDefault(t => t.Id == id);
@@ -511,6 +534,7 @@ namespace TheArtifacts.Core.Combat
             foreach (var key in _equipmentCooldowns.Keys.ToArray())
                 _equipmentCooldowns[key] = Math.Max(0f, _equipmentCooldowns[key] - dt);
             _damageTakenBuffs.RemoveAll(b => b.End <= Time);
+            _statBuffs.RemoveAll(b => b.End <= Time);
         }
 
         // ---------------- Equipment skills (Combat Spec 3.2, 5.4) ----------------
@@ -577,7 +601,7 @@ namespace TheArtifacts.Core.Combat
             var artifact = ArtifactAt(slot);
             var part = EquipmentSkill(artifact);
             foreach (var effect in part.Effects) ApplyTraitEffect(artifact, effect, 0f);
-            _equipmentCooldowns[artifact.Id] = part.Cooldown * (1f - Build.CooldownReduction);
+            _equipmentCooldowns[artifact.Id] = part.Cooldown * (1f - CooldownReduction);
             Emit(CombatEventType.AbilityUsed, artifact.Id, 0f);
         }
 
@@ -586,7 +610,7 @@ namespace TheArtifacts.Core.Combat
             if (move.LengthSquared < 1e-8f || IsRooted) return;
             var dir = move.LengthSquared > 1f ? move.Normalized() : move;
             var slow = SlowRemaining > 0f ? 1f - _slowFraction : 1f;
-            PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + dir * (Build.RunSpeed * slow * dt)));
+            PlayerPosition = KeepOutOfBody(ClampToArena(PlayerPosition + dir * (PlayerRunSpeed * slow * dt)));
         }
 
         /// <summary>Evade: a straight dash, ignoring movement input, that slides around the Guardian's body.</summary>
@@ -658,11 +682,14 @@ namespace TheArtifacts.Core.Combat
             return away.LengthSquared > 1e-8f ? GuardianPosition + away.Normalized() * r : GuardianPosition - GuardianFacing * r;
         }
 
-        static bool IsSpell(Ability ability) => ability == Ability.LightningBolt || ability == Ability.FireBolt;
+        static bool IsSpell(Ability ability) => ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.ManaBolt;
 
-        static (float ManaCost, float Range) SpellCost(Ability ability) => ability == Ability.FireBolt
-            ? (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange)
-            : (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange);
+        static (float ManaCost, float Range) SpellCost(Ability ability) => ability switch
+        {
+            Ability.FireBolt => (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange),
+            Ability.ManaBolt => (PlayerRules.ManaBoltManaCost, PlayerRules.ManaBoltRange),
+            _ => (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange),
+        };
 
         /// <summary>
         /// Why an ability cannot be used right now, or null if it can. A spell may target a lore target by id
@@ -671,6 +698,7 @@ namespace TheArtifacts.Core.Combat
         public string BlockReason(Ability ability, string target = null)
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
+            if (ability == Ability.ManaBolt) target = null;  // no element: it always goes for the Guardian
             if (CooldownRemaining(ability) > 0f) return "cooldown";
             if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
@@ -694,13 +722,14 @@ namespace TheArtifacts.Core.Combat
                 }
                 // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
                 else if (ability == Ability.LightningBolt && DistanceToGuardian > PlayerRules.LightningBoltRadius) return "range";
+                else if (ability == Ability.ManaBolt && DistanceToGuardian > PlayerRules.ManaBoltRange) return "range";
             }
             return null;
         }
 
         void TryUse(Ability ability, string target = null)
         {
-            if (!IsSpell(ability) || (target != null && FindWeakPoint(target) != null)) target = null;
+            if (!IsSpell(ability) || ability == Ability.ManaBolt || (target != null && FindWeakPoint(target) != null)) target = null;
             var reason = BlockReason(ability, target);
             if (reason != null)
             {
@@ -785,6 +814,15 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Lands the blows that are due.</summary>
         void LandStrikes()
         {
+            // A staff's auto-attack swing coming down: it hits only if the Guardian is still in reach.
+            if (_autoHitAt >= 0f && Time >= _autoHitAt - 1e-4f)
+            {
+                _autoHitAt = -1f;
+                if (InMeleeRange && !IsKnockedDown)
+                    DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
+                        stagger: PlayerRules.AutoStagger);
+                else Emit(CombatEventType.AbilityRejected, "AutoAttack:range", 0f);
+            }
             for (var i = 0; i < _strikes.Count;)
             {
                 if (_strikes[i].Time > Time + 1e-4f) { i++; continue; }
@@ -812,11 +850,11 @@ namespace TheArtifacts.Core.Combat
             switch (ability)
             {
                 case Ability.DoubleStrike:
-                    DamageGuardian(PlayerRules.DoubleStrikeCoefficient * Build.Strength, "double_strike", DamageType.Physical, canCrit: true,
+                    DamageGuardian(PlayerRules.DoubleStrikeCoefficient * PlayerStrength, "double_strike", DamageType.Physical, canCrit: true,
                         stagger: PlayerRules.DoubleStrikeStagger);
                     break;
                 case Ability.Lunge:
-                    DamageGuardian(PlayerRules.LungeCoefficient * Build.Strength, "lunge", DamageType.Physical, canCrit: true,
+                    DamageGuardian(PlayerRules.LungeCoefficient * PlayerStrength, "lunge", DamageType.Physical, canCrit: true,
                         stagger: PlayerRules.LungeStagger);
                     break;
             }
@@ -829,9 +867,11 @@ namespace TheArtifacts.Core.Combat
             switch (ability)
             {
                 case Ability.DoubleStrike:
-                    // The first hit now, the second a moment later; she holds her ground between them.
-                    Land(ability, _aimedWeakPoint);
-                    _strikes.Add((Time + PlayerRules.DoubleStrikeInterval, ability, _aimedWeakPoint));
+                    // The first hit now, the second a moment later; she holds her ground between them. With a ranged
+                    // weapon the first lands after its wind-up and the second follows more slowly.
+                    if (Build.IsRanged) _strikes.Add((Time + PlayerRules.RangedWindup, ability, _aimedWeakPoint));
+                    else Land(ability, _aimedWeakPoint);
+                    _strikes.Add(((Build.IsRanged ? Time + PlayerRules.RangedWindup : Time) + SwingTime(PlayerRules.DoubleStrikeInterval), ability, _aimedWeakPoint));
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.DoubleStrikeCooldown);
                     break;
 
@@ -850,7 +890,7 @@ namespace TheArtifacts.Core.Combat
                     // Twelve blinking strikes, the first at once.
                     _blinkCount = 0;
                     for (var i = 0; i < PlayerRules.UltimateSlashHits; i++)
-                        _strikes.Add((Time + i * PlayerRules.UltimateSlashInterval, ability, _aimedWeakPoint));
+                        _strikes.Add((Time + i * SwingTime(PlayerRules.UltimateSlashInterval), ability, _aimedWeakPoint));
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.UltimateSlashCooldown);
                     break;
 
@@ -864,6 +904,18 @@ namespace TheArtifacts.Core.Combat
                     PlayerMp -= PlayerRules.FireBoltManaCost;
                     LaunchFireBolt(target != null ? FindLoreTarget(target) : null);
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.FireBoltCooldown);
+                    break;
+
+                case Ability.ManaBolt:
+                    // A bolt of plain mana that flies after the Guardian: no aim, no element (lore targets ignore it).
+                    PlayerMp -= PlayerRules.ManaBoltManaCost;
+                    var toward = GuardianPosition - PlayerPosition;
+                    _projectiles.Add(new SpellProjectile
+                    {
+                        Id = ++_nextProjectileId, Kind = Ability.ManaBolt, Position = PlayerPosition, Aim = _aimedWeakPoint,
+                        Direction = toward.LengthSquared > 1e-6f ? toward.Normalized() : -GuardianFacing,
+                    });
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.ManaBoltCooldown);
                     break;
             }
 
@@ -895,7 +947,7 @@ namespace TheArtifacts.Core.Combat
             }
             if (Vec2.Distance(centre, GuardianPosition) <= PlayerRules.LightningBoltRadius + Guardian.BodyRadius)
             {
-                DamageGuardian(PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * Build.Intelligence,
+                DamageGuardian(PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * PlayerIntelligence,
                     "lightning_bolt", DamageType.Magic, canCrit: true, stagger: PlayerRules.SpellStagger);
                 hitSomething = true;
             }
@@ -913,12 +965,44 @@ namespace TheArtifacts.Core.Combat
             });
         }
 
+        /// <summary>A Mana Bolt's flight: it turns toward the Guardian every step and lands on its body; a structure in the way stops it.</summary>
+        bool UpdateManaBolt(SpellProjectile p, float dt)
+        {
+            var damage = PlayerRules.ManaBoltBaseDamage + PlayerRules.ManaBoltCoefficient * PlayerIntelligence;
+            var gap = GuardianPosition - p.Position;
+            var reach = Math.Max(0f, gap.Length - Guardian.BodyRadius);
+            if (gap.LengthSquared > 1e-6f) p.Direction = gap.Normalized();
+            var step = Math.Min(PlayerRules.ManaBoltSpeed * dt, reach);
+            var from = p.Position;
+            var to = from + p.Direction * step;
+            p.Travelled += step;
+            var wall = FirstObstacleOn(from, to, PlayerRules.ManaBoltRadius, out var wallAt);
+            if (wall != null)
+            {
+                p.Position = from + (to - from) * wallAt;
+                DamageObstacle(wall, damage);
+                return true;
+            }
+            p.Position = to;
+            if (reach - step > 1e-3f) return false;
+            var aimed = _aimedWeakPoint;
+            _aimedWeakPoint = p.Aim;
+            DamageGuardian(damage, "mana_bolt", DamageType.Magic, canCrit: true);
+            _aimedWeakPoint = aimed;
+            return true;
+        }
+
         /// <summary>Moves each fireball along its line; it hits the first thing it passes (the aimed lore target, or the Guardian).</summary>
         void UpdateProjectiles(float dt)
         {
             for (var i = _projectiles.Count - 1; i >= 0; i--)
             {
                 var p = _projectiles[i];
+                if (p.Kind == Ability.ManaBolt)
+                {
+                    if (UpdateManaBolt(p, dt)) _projectiles.RemoveAt(i);
+                    continue;
+                }
                 var step = Math.Min(PlayerRules.FireBoltSpeed * dt, PlayerRules.FireBoltRange - p.Travelled);
                 var from = p.Position;
                 var to = from + p.Direction * step;
@@ -930,7 +1014,7 @@ namespace TheArtifacts.Core.Combat
                 {
                     // A structure stands between: the bolt bursts on it (Combat Spec 4.12).
                     p.Position = from + (to - from) * wallAt;
-                    DamageObstacle(wall, PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * Build.Intelligence);
+                    DamageObstacle(wall, PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * PlayerIntelligence);
                     _projectiles.RemoveAt(i);
                     continue;
                 }
@@ -951,7 +1035,7 @@ namespace TheArtifacts.Core.Combat
                         to = GuardianPosition - p.Direction * Guardian.BodyRadius;
                         var aimed = _aimedWeakPoint;
                         _aimedWeakPoint = p.Aim;
-                        DamageGuardian(PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * Build.Intelligence,
+                        DamageGuardian(PlayerRules.FireBoltBaseDamage + PlayerRules.FireBoltCoefficient * PlayerIntelligence,
                             "fire_bolt", DamageType.Magic, canCrit: true, stagger: PlayerRules.SpellStagger);
                         _aimedWeakPoint = aimed;
                     }
@@ -986,7 +1070,7 @@ namespace TheArtifacts.Core.Combat
             PlayerPosition = ClampToArena(GuardianPosition + new Vec2((float)Math.Cos(angle), (float)Math.Sin(angle)) * r);
             var aimed = _aimedWeakPoint;
             _aimedWeakPoint = aim;
-            DamageGuardian(PlayerRules.UltimateSlashCoefficient * Build.Strength, "ultimate_slash", DamageType.Physical, canCrit: true,
+            DamageGuardian(PlayerRules.UltimateSlashCoefficient * PlayerStrength, "ultimate_slash", DamageType.Physical, canCrit: true,
                 stagger: PlayerRules.UltimateSlashStagger);
             _aimedWeakPoint = aimed;
         }
@@ -1008,7 +1092,7 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>The ability's cooldown (a trait may replace the base), shortened by Agility.</summary>
         float Cooldown(Ability ability, float baseCooldown) =>
-            (Build.Passive(TraitEffectKind.SetCooldown, ability)?.Value ?? baseCooldown) * (1f - Build.CooldownReduction);
+            (Build.Passive(TraitEffectKind.SetCooldown, ability)?.Value ?? baseCooldown) * (1f - CooldownReduction);
 
         /// <param name="standing">No movement input this tick: a swing that is due may dash in. While the player moves
         /// (dodging) or the Guardian is telegraphing a skill, auto-attack never pulls her in.</param>
@@ -1020,7 +1104,15 @@ namespace TheArtifacts.Core.Combat
                 if (standing && !IsRooted && !IsEvading && Phase != GuardianPhase.Tell && DistanceToGuardian <= PlayerRules.DashInRange) StartDash(Ability.None);
                 return;
             }
-            DamageGuardian(PlayerRules.AutoCoefficient * Build.Strength, "auto", DamageType.Physical, canCrit: true,
+            if (Build.IsRanged)
+            {
+                // The swing begins now and lands after its wind-up (LandStrikes); the next comes later than a blade's.
+                _autoHitAt = Time + PlayerRules.RangedWindup;
+                Emit(CombatEventType.AbilityUsed, "auto_swing", 0f);
+                _playerAutoTimer = SwingTime(PlayerRules.AutoSwing);
+                return;
+            }
+            DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
                 stagger: PlayerRules.AutoStagger);
             _playerAutoTimer = PlayerRules.AutoSwing;
         }
@@ -1070,7 +1162,7 @@ namespace TheArtifacts.Core.Combat
             Emit(CombatEventType.PlayerHealed, source, healed);
         }
 
-        /// <summary>Damage taken = base × (1 − Def or Res rating) × type traits, reduced by Guard (Combat Spec 2). Tiers do not scale damage.</summary>
+        /// <summary>Damage taken = base × (1 − Def or Res rating) × damage-taken traits, reduced by Guard (Combat Spec 2). Tiers do not scale damage.</summary>
         void DamagePlayer(float baseDamage, string source, DamageType type)
         {
             if (IsUntouchable)
@@ -1078,8 +1170,8 @@ namespace TheArtifacts.Core.Combat
                 Emit(CombatEventType.Evaded, source, 0f);
                 return;
             }
-            var reduction = type == DamageType.Physical ? Build.PhysicalReduction : Build.MagicReduction;
-            var amount = baseDamage * (1f - reduction) * _takenVsType;
+            var reduction = PlayerRules.Rating(Stat(type == DamageType.Physical ? StatKind.Def : StatKind.Res));
+            var amount = baseDamage * (1f - reduction) * _takenVsType * Build.DamageTaken;
             foreach (var buff in _damageTakenBuffs) amount *= buff.Multiplier;
             if (GuardRemaining > 0f)
             {
@@ -1144,6 +1236,14 @@ namespace TheArtifacts.Core.Combat
                 case TraitEffectKind.DamageTakenBuff:
                     _damageTakenBuffs.Add((1f + effect.Value, Time + effect.Duration));
                     break;
+                case TraitEffectKind.DealDamage:
+                    DamageGuardian(effect.Value * PlayerIntelligence, artifact.Id, DamageType.Magic);
+                    break;
+                case TraitEffectKind.StatBuff:
+                    // Casting it again while it runs restarts it; it does not stack with itself.
+                    _statBuffs.RemoveAll(b => b.Stat == effect.Stat);
+                    _statBuffs.Add((effect.Stat, effect.Value, Time + effect.Duration));
+                    break;
                 // SetCooldown and SetGuardDuration are passive and read where the rule applies.
             }
         }
@@ -1154,6 +1254,23 @@ namespace TheArtifacts.Core.Combat
             if (Guardian.Immunities.Contains(status))
             {
                 Emit(CombatEventType.StatusResisted, status.ToString(), 0f);
+                return;
+            }
+
+            if (status == GuardianStatus.Bind)
+            {
+                // Held in place, not stopped: only a skill that moves it (a charge) is broken off.
+                _bindEnd = Math.Max(_bindEnd, Time + duration);
+                if (Phase == GuardianPhase.Tell && Moves(CurrentSkill))
+                {
+                    Emit(CombatEventType.TellInterrupted, CurrentSkill.Id, 0f);
+                    _telegraphs.Clear();
+                    _queued.Clear();
+                    _pulsesLeft = 0;
+                    CurrentSkill = null;
+                    Phase = GuardianPhase.Idle;
+                }
+                Emit(CombatEventType.StatusApplied, status.ToString(), duration);
                 return;
             }
 
@@ -1202,12 +1319,22 @@ namespace TheArtifacts.Core.Combat
                             var others = Setup.SkillIds.Where(id => id != picks[0]).ToArray();
                             picks.Add(others[_rng.Next(others.Length)]);
                         }
+                        // Bound in place, it cannot use a skill that moves it: it takes another of its skills instead
+                        // (one not already picked), or lets that one go.
+                        if (IsGuardianBound)
+                            for (var n = picks.Count - 1; n >= 0; n--)
+                            {
+                                if (!Moves(PrototypeContent.Skill(picks[n]))) continue;
+                                var other = Setup.SkillIds.FirstOrDefault(id => !picks.Contains(id) && !Moves(PrototypeContent.Skill(id)));
+                                if (other != null) picks[n] = other;
+                                else picks.RemoveAt(n);
+                            }
                         foreach (var id in picks) _queued.Enqueue(PrototypeContent.Skill(id));
                         // Start-to-start cadence on a fixed schedule, so tick size does not drift it.
                         // If a skill ran past its slot, restart the cadence from now.
                         _nextSkillTime += _strategy.Interval;
                         if (_nextSkillTime < Time) _nextSkillTime = Time + _strategy.Interval;
-                        StartSkill(_queued.Dequeue());
+                        if (_queued.Count > 0) StartSkill(_queued.Dequeue());
                     }
                     else
                     {
@@ -1237,7 +1364,15 @@ namespace TheArtifacts.Core.Combat
                     break;
 
                 case GuardianPhase.ComboGap:
-                    if (Time >= _phaseEnd) StartSkill(_queued.Dequeue());
+                    if (Time < _phaseEnd) break;
+                    // A combo's second skill that would move it is dropped if it was bound meanwhile.
+                    if (IsGuardianBound && Moves(_queued.Peek()))
+                    {
+                        _queued.Clear();
+                        Phase = GuardianPhase.Idle;
+                        CurrentSkill = null;
+                    }
+                    else StartSkill(_queued.Dequeue());
                     break;
 
                 case GuardianPhase.Incapacitated:
@@ -1250,10 +1385,14 @@ namespace TheArtifacts.Core.Combat
             }
         }
 
+        /// <summary>A skill that carries the Guardian across the floor (Charge runs to the end of its line).</summary>
+        static bool Moves(GuardianSkillDef skill) => skill != null && skill.Shape == AreaShape.Line;
+
         void Chase(float dt)
         {
             var toPlayer = PlayerPosition - GuardianPosition;
             if (toPlayer.LengthSquared > 1e-8f) GuardianFacing = toPlayer.Normalized();
+            if (IsGuardianBound) return;  // it turns to face her, but cannot follow
             if (DistanceToGuardian <= GuardianRules.ChaseStopDistance) return;
             var target = PlayerPosition - GuardianFacing * (GuardianRules.ChaseStopDistance + Guardian.BodyRadius);
             GuardianPosition = Vec2.MoveTowards(GuardianPosition, target, GuardianRules.MoveSpeed * dt);

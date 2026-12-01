@@ -22,6 +22,18 @@ namespace TheArtifacts.Core.Combat
         public const float MaxStatMultiplierPerArtifact = 2f;
 
         public const float AutoSwing = 2.0f;
+        /// <summary>
+        /// A ranged weapon (a staff) is big and slow in the hand [DECIDED 2026-11-30 by the student]: the time between
+        /// her blows with it is this many times a blade's (auto-attack swings, Double Strike's two hits, Ultimate
+        /// Slash's blows), matching the larger, slower swing she is shown making.
+        /// </summary>
+        public const float RangedSwingSlow = 1.35f;
+        /// <summary>
+        /// And a blow with it does not land at once: this long passes between the start of the swing and the hit (an
+        /// auto-attack, and Double Strike's first hit). She can still move during an auto-attack's wind-up; if the
+        /// Guardian has left her reach when it lands, it misses.
+        /// </summary>
+        public const float RangedWindup = 0.3f;
         public const float AutoCoefficient = 1.5f;
 
         /// <summary>
@@ -115,6 +127,19 @@ namespace TheArtifacts.Core.Combat
         public const float FireBoltSpeed = 26f;
         /// <summary>The fireball's radius for hitting the Guardian's body.</summary>
         public const float FireBoltRadius = 0.9f;
+        /// <summary>
+        /// Mana Bolt [DECIDED 2026-11-30 by the student]: a basic ranged spell. A bolt of plain mana that flies after the
+        /// Guardian like a small fireball, but needs no aim (it follows its target and always lands) and has no element,
+        /// so lore targets ignore it. Weak, cheap and quick to cast again: what a caster throws between her other spells.
+        /// Damage = base + coefficient × Intelligence. The numbers are proposed.
+        /// </summary>
+        public const float ManaBoltCooldown = 3f;
+        public const float ManaBoltBaseDamage = 60f;
+        public const float ManaBoltCoefficient = 1f;
+        public const float ManaBoltManaCost = 10f;
+        public const float ManaBoltRange = 25f;
+        public const float ManaBoltSpeed = 30f;
+        public const float ManaBoltRadius = 0.5f;
         /// <summary>How close a spell must come to a lore target to hit it.</summary>
         public const float LoreHitRadius = 1.2f;
 
@@ -331,6 +356,12 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public GeneralGrade? General;
         public bool IsGeneral => General.HasValue;
+        /// <summary>
+        /// A weapon fought with from range (a staff) [DECIDED 2026-11-30 by the student]. It changes only how she moves:
+        /// she carries it upright, casts with it, and strikes with it in her own way; every ability and the auto-attack
+        /// work as with a blade.
+        /// </summary>
+        public bool Ranged;
         public float Hp, Mp, Strength, Intelligence, Agility, Def, Res, Precision, Speed;
         /// <summary>The artifact's trait (Combat Spec 5.4).</summary>
         public IReadOnlyList<TraitPart> Trait = new TraitPart[0];
@@ -367,6 +398,8 @@ namespace TheArtifacts.Core.Combat
         public float RunSpeed => PlayerRules.RunSpeed * (1f + this[StatKind.Speed] / 100f);
 
         public IReadOnlyList<ArtifactDef> Artifacts { get; }
+        /// <summary>She holds a ranged weapon (<see cref="ArtifactDef.Ranged"/>): her animations follow it; the rules do not change.</summary>
+        public bool IsRanged => Artifacts.Any(a => a.Ranged);
         public int GearScore => Artifacts.Sum(a => (int)a.Rarity);
 
         public PlayerBuild(BaseStats baseStats, IEnumerable<ArtifactDef> artifacts)
@@ -403,6 +436,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Product of (1 + Value) for passive effects of this kind that target <paramref name="type"/>.</summary>
         public float VersusType(TraitEffectKind kind, CreatureType type) =>
             PassiveEffects(Artifacts, kind).Where(e => e.Creature == type).Aggregate(1f, (m, e) => m * (1f + e.Value));
+
+        /// <summary>Product of (1 + Value) for passive effects on all damage taken (1 with none).</summary>
+        public float DamageTaken =>
+            PassiveEffects(Artifacts, TraitEffectKind.DamageTaken).Aggregate(1f, (m, e) => m * (1f + e.Value));
 
         /// <summary>Every trait part from equipped artifacts, with the artifact it came from.</summary>
         public IEnumerable<(ArtifactDef Artifact, TraitPart Part)> TraitParts =>
@@ -474,35 +511,61 @@ namespace TheArtifacts.Core.Combat
         public static readonly IReadOnlyList<ArtifactDef> Artifacts = new[]
         {
             // Alma Mater statue
+            // Heirloom since 2026-11-30 (the student; it was a Relic with +150 HP, +10 Res): its stats rise to the
+            // Heirloom budget of 32 points.
             new ArtifactDef { Id = "wreath_of_alma_mater", Name = "Wreath of Alma Mater", Description = "Max MP +30%",
-                Slot = ArtifactSlot.Helm, Rarity = Rarity.Relic, Hp = 150f, Res = 10f,
+                Slot = ArtifactSlot.Helm, Rarity = Rarity.Heirloom, Hp = 200f, Res = 12f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Mp, Value = 1.3f }) } },
-            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater", Description = "Intelligence +30%",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Relic, Intelligence = 25f,
-                Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }) } },
+            // Mythic since 2026-11-30 (the student; it was a Relic with +25 Intelligence): the game's ranged weapon. Its
+            // stats rise to the Mythic budget of 55 points, it keeps Intelligence +30%, and it gains the skill Steel Bind:
+            // the Guardian is bound in steel for 2 s (GuardianStatus.Bind: it cannot walk or charge, but still uses its
+            // other skills) and takes light damage (0.5 × Intelligence, magic). The stats, the damage and the cooldown are
+            // proposed.
+            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater",
+                Description = "Intelligence +30%. Skill: Steel Bind, steel vines hold the Guardian in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true,
+                Trait = new[]
+                {
+                    Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }),
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 25f, Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.DealDamage, Value = 0.5f },
+                        new TraitEffect { Kind = TraitEffectKind.ApplyStatus, Status = GuardianStatus.Bind, Value = 2f },
+                    } },
+                } },
 
             // Columbia Lion statue
             new ArtifactDef { Id = "columbia_lions_fang", Name = "Columbia Lion's Fang", Description = "20% more damage to Beasts",
                 Slot = ArtifactSlot.RightHand, Rarity = Rarity.Heirloom, Strength = 20f, Precision = 12f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Beast, Value = 0.2f }) } },
-            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Columbia Lion's Pelt", Description = "Once per fight, survive a killing blow at 1 HP",
+            // The Pelt's trait [DECIDED 2026-11-30 by the student]: 10% less damage, always, and the skill Beast Form,
+            // which raises her stats for 10 s (which stats and by how much: Strength +30% and run speed +20%, 45 s
+            // cooldown, proposed). Its first trait (survive a killing blow once) went to the Columbia Blue Robe.
+            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Columbia Lion's Pelt",
+                Description = "Take 10% less damage. Skill: Beast Form, Strength +30% and run 20% faster for 10 s (45 s cooldown)",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Mythic, Hp = 200f, Def = 15f, Speed = 10f,
                 Trait = new[]
                 {
-                    new TraitPart { Mode = TraitMode.Triggered, Trigger = TraitTrigger.LethalDamage, OncePerFight = true,
-                        Effects = new[] { new TraitEffect { Kind = TraitEffectKind.SurviveAtOneHp } } },
+                    Passive(new TraitEffect { Kind = TraitEffectKind.DamageTaken, Value = -0.1f }),
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 45f, Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.StatBuff, Stat = StatKind.Strength, Value = 1.3f, Duration = 10f },
+                        new TraitEffect { Kind = TraitEffectKind.StatBuff, Stat = StatKind.Speed, Value = 1.2f, Duration = 10f },
+                    } },
                 } },
 
             // Columbia bookstore
             new ArtifactDef { Id = "columbia_blue_mortarboard", Name = "Columbia Blue Mortarboard", Description = "20% more damage to Undead",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Relic, Precision = 25f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Undead, Value = 0.2f }) } },
-            new ArtifactDef { Id = "columbia_blue_robe", Name = "Columbia Blue Robe", Description = "Skill: take 30% less damage for 4 s (25 s cooldown)",
+            // The Robe's trait [DECIDED 2026-11-30 by the student]: it was an equipment skill (30% less damage for 4 s),
+            // which did little in a fight won by not being hit; it now saves her once (the Lion's Pelt's first trait).
+            new ArtifactDef { Id = "columbia_blue_robe", Name = "Columbia Blue Robe", Description = "Once per fight, survive a killing blow at 1 HP",
                 Slot = ArtifactSlot.Armor, Rarity = Rarity.Treasure, Hp = 200f, Def = 8f, Res = 12f,
                 Trait = new[]
                 {
-                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 25f,
-                        Effects = new[] { new TraitEffect { Kind = TraitEffectKind.DamageTakenBuff, Value = -0.3f, Duration = 4f } } },
+                    new TraitPart { Mode = TraitMode.Triggered, Trigger = TraitTrigger.LethalDamage, OncePerFight = true,
+                        Effects = new[] { new TraitEffect { Kind = TraitEffectKind.SurviveAtOneHp } } },
                 } },
         };
 
@@ -617,24 +680,38 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Scripted baseline and fallback (Combat Spec 4.4).</summary>
         public static GuardianSetup DefaultSetup => new GuardianSetup("T3", new[] { "cleave", "slam", "charge" }, "steady");
 
-        public const int MinSkills = 3;
-        public const int MaxSkills = 4;
+        /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
+        public const int MinSkills = 4;
+        public const int MaxSkills = 5;
+
+        // Open Guardian tuning (Combat Spec 4.6) [DECIDED 2026-11-30 by the student]: the engine sets how hard the fight
+        // is from the challenger's gear score (the stat tier, how many skills, which strategies may be used), and the
+        // agent chooses only what takes judgement: which skills from the pool, and the strategy among those allowed.
 
         /// <summary>
-        /// Open Guardian tuning range by gear score (Combat Spec 4.6). When easing is unlocked (<see cref="IsEased"/>),
-        /// the range gains the one tier below it, if there is one: easing is a single step.
+        /// The stat tier a challenger of this gear score fights: T1 up to 2, T2 up to 5, T3 from 6. When easing is
+        /// unlocked (<see cref="IsEased"/>) it is the tier below, if there is one: easing is a single step.
         /// </summary>
+        public static string TierFor(int gearScore, bool eased = false)
+        {
+            var index = gearScore <= 2 ? 0 : gearScore <= 5 ? 1 : 2;
+            if (eased && index > 0) index--;
+            return Tiers[index].Id;
+        }
+
+        /// <summary>How many skills the Guardian brings at a tier: 4 up to T2, 5 from T3 (of the pool's 8).</summary>
+        public static int SkillCountFor(string tier) => tier == "T1" || tier == "T2" ? 4 : 5;
+
+        /// <summary>The strategies allowed at a tier: Steady alone at T1, Steady or Reactive at T2, all four from T3.</summary>
+        public static IReadOnlyList<string> StrategiesFor(string tier) =>
+            tier == "T1" ? new[] { "steady" } : tier == "T2" ? new[] { "steady", "reactive" } : StrategyIds;
+
+        /// <summary>What the agent may choose for this challenger: the one tier the engine set, with its skill count and strategies.</summary>
         public static AllowedSetupSpace AllowedSpaceFor(int gearScore, bool eased = false)
         {
-            string[] tiers = gearScore <= 2 ? new[] { "T1", "T2", "T3" }
-                : gearScore <= 5 ? new[] { "T2", "T3", "T4" }
-                : new[] { "T3", "T4", "T5" };
-            if (eased)
-            {
-                var lowest = Tiers.ToList().FindIndex(t => t.Id == tiers[0]);
-                if (lowest > 0) tiers = new[] { Tiers[lowest - 1].Id }.Concat(tiers).ToArray();
-            }
-            return new AllowedSetupSpace(tiers, Skills.Select(s => s.Id), StrategyIds, MinSkills, MaxSkills);
+            var tier = TierFor(gearScore, eased);
+            var count = SkillCountFor(tier);
+            return new AllowedSetupSpace(new[] { tier }, Skills.Select(s => s.Id), StrategiesFor(tier), count, count);
         }
 
         /// <summary>Failed attempts before easing unlocks on a Guardian whose best reward is Heirloom or lower.</summary>

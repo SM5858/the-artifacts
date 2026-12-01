@@ -48,6 +48,15 @@ namespace TheArtifacts.Core.Combat
         DamageTakenVsType,
         /// <summary>For Duration seconds, damage taken × (1 + Value); negative reduces.</summary>
         DamageTakenBuff,
+        /// <summary>Passive: all damage taken × (1 + Value), from any Guardian; negative reduces.</summary>
+        DamageTaken,
+        /// <summary>Deal Value × Intelligence magic damage to the Guardian.</summary>
+        DealDamage,
+        /// <summary>
+        /// For Duration seconds, <see cref="TraitEffect.Stat"/> × Value. Strength, Intelligence, Agility, Def, Res and
+        /// Precision are multiplied as stats; Speed multiplies her run speed itself; HP and MP are not buffed.
+        /// </summary>
+        StatBuff,
         /// <summary>With <see cref="TraitTrigger.LethalDamage"/>: the player is left at 1 HP instead of dying.</summary>
         SurviveAtOneHp,
     }
@@ -57,8 +66,12 @@ namespace TheArtifacts.Core.Combat
     /// <summary>Guardian and field-monster families that conditional traits target. The full list is open.</summary>
     public enum CreatureType { Construct, Beast, Elemental, Undead }
 
-    /// <summary>Statuses the player can put on a Guardian. Each interrupts a tell; a Guardian may be immune.</summary>
-    public enum GuardianStatus { Stun, Petrify, Fear }
+    /// <summary>
+    /// Statuses the player can put on a Guardian; a Guardian may be immune. Stun, Petrify and Fear interrupt its tell
+    /// and leave it unable to act. Bind [DECIDED 2026-11-30 by the student] only holds it where it stands: it cannot
+    /// walk or charge, but it still turns and uses its other skills.
+    /// </summary>
+    public enum GuardianStatus { Stun, Petrify, Fear, Bind }
 
     /// <summary>Per-Guardian identity, fixed for the Guardian and never part of the adaptive setup (Combat Spec 4.5).</summary>
     public sealed class GuardianProfile

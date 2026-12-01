@@ -53,7 +53,7 @@ namespace TheArtifacts.Core.Tests.Combat
             const float reactionTime = 0.6f;
             var skillSets = new[] { ("physical", DefaultSkills), ("mixed", new[] { "slam", "rings", "embers" }) };
             var builds = new[] { ("starter", PrototypeContent.StarterBuild), ("geared", PrototypeContent.GearedBuild) };
-            TestContext.WriteLine("REPORT|miss|guardian|skills|build|tier|outcome|seconds|hp_left|max_hp|telegraph_hits|bolt_share|robe_uses|crits|lore|fears|weak_hits");
+            TestContext.WriteLine("REPORT|miss|guardian|skills|build|tier|outcome|seconds|hp_left|max_hp|telegraph_hits|bolt_share|robe_saves|crits|lore|fears|weak_hits");
             foreach (var guardian in PrototypeContent.Guardians)
             foreach (var knowsLore in guardian.LoreTargets.Count > 0 || guardian.WeakPoints.Count > 0 ? new[] { false, true } : new[] { false })
             foreach (var (setName, skills) in skillSets)
@@ -67,7 +67,7 @@ namespace TheArtifacts.Core.Tests.Combat
                     sim.Outcome, sim.Time.ToString("0"), sim.PlayerHp.ToString("0"), sim.PlayerMaxHp.ToString("0"),
                     sim.Events.Count(e => e.Type == CombatEventType.SkillHit),
                     dealt > 0f ? (bolt / dealt).ToString("0.00") : "0",
-                    sim.Events.Count(e => e.Type == CombatEventType.AbilityUsed && e.Id == "columbia_blue_robe"),
+                    sim.Events.Count(e => e.Type == CombatEventType.SurvivedLethal && e.Id == "columbia_blue_robe"),
                     sim.Events.Count(e => e.Type == CombatEventType.CriticalHit),
                     knowsLore ? 1 : 0,
                     sim.Events.Count(e => e.Type == CombatEventType.LoreTriggered),

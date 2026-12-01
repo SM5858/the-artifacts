@@ -4,7 +4,7 @@ namespace TheArtifacts.Core.Tests.Combat
 {
     /// <summary>
     /// Test-only artifacts that exercise trait parts the Columbia set does not use
-    /// (cooldown override, heal on ability, reset on ability, Guard duration, reflect).
+    /// (an equipment skill, cooldown override, heal on ability, reset on ability, Guard duration, reflect).
     /// </summary>
     static class TestArtifacts
     {
@@ -37,6 +37,14 @@ namespace TheArtifacts.Core.Tests.Combat
                 new TraitPart { Mode = TraitMode.Triggered, Trigger = TraitTrigger.DamageBlocked,
                     Effects = new[] { new TraitEffect { Kind = TraitEffectKind.ReflectPercent, Value = 0.3f } } },
             },
+        };
+
+        /// <summary>The Columbia Blue Robe as it was until 2026-11-30: an equipment skill, which no Columbia artifact has now.</summary>
+        public static readonly ArtifactDef WardCloak = new ArtifactDef
+        {
+            Id = "ward_cloak", Name = "Ward Cloak", Slot = ArtifactSlot.Armor, Rarity = Rarity.Treasure, Hp = 200f, Def = 8f, Res = 12f,
+            Trait = new[] { new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 25f,
+                Effects = new[] { new TraitEffect { Kind = TraitEffectKind.DamageTakenBuff, Value = -0.3f, Duration = 4f } } } },
         };
 
         public static PlayerBuild With(params ArtifactDef[] artifacts) => new PlayerBuild(PrototypeContent.Base, artifacts);
