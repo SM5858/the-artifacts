@@ -22,7 +22,10 @@ namespace TheArtifacts.PC.Editor
         public const string PlayerModelPath = "Assets/_Project/Art/Models/Player/player.fbx";
         /// <summary>Worn artifacts (tools/blender/prepare_artifact.py), one FBX per artifact id, posed in the player's rest space.</summary>
         public const string ArtifactModelsRoot = "Assets/_Project/Art/Models/Artifacts";
-        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "staff_of_alma_mater", "columbia_lions_pelt" };
+        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "staff_of_alma_mater", "columbia_lions_pelt",
+            // The Origin Sage's staff and sword: the player's (a boss reward), and his own at his size, posed in his
+            // hands (CombatSandbox.GuardianWeapons; they wear the player's items' materials).
+            "sage_staff", "sage_sword", "boss_sage_staff", "boss_sage_sword" };
         /// <summary>
         /// Items imported with a skeleton: the cape has its own bones (tools/blender/make_cape.py), and clothing is
         /// skinned to the player's (tools/blender/prepare_clothing.py); the rest are rigid meshes.
@@ -36,6 +39,7 @@ namespace TheArtifacts.PC.Editor
             // Generated Guardian models' own texture sets (UV-mapped, so no tiling): tools/blender/prepare_generated.py.
             ("AlmaMater", 1f), ("ColumbiaLion", 1f), ("BookKeeper", 1f), ("Player", 1f),
             ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
+            ("OriginSage", 1f), ("SageStaff", 1f), ("SageSword", 1f),
         };
 
         [MenuItem("The Artifacts/Build Sandbox Materials")]
@@ -51,14 +55,16 @@ namespace TheArtifacts.PC.Editor
             }
             art.Arena = MaterialAt("StoneFloor");
             art.Bookshelf = MaterialAt("OakWood");
-            foreach (var id in new[] { "alma_mater", "columbia_lion", "book_keeper" }) EnsureImport($"{GuardianModelsRoot}/{id}.fbx");
+            foreach (var id in new[] { "alma_mater", "columbia_lion", "book_keeper", "origin_sage" }) EnsureImport($"{GuardianModelsRoot}/{id}.fbx");
             EnsureImport(PlayerModelPath);
             art.Guardians = new[]
             {
                 new SandboxArt.GuardianMaterial { GuardianId = "alma_mater", Material = MaterialAt("AlmaMater"), Model = ModelAt("alma_mater") },
                 new SandboxArt.GuardianMaterial { GuardianId = "columbia_lion", Material = MaterialAt("ColumbiaLion"), Model = ModelAt("columbia_lion") },
                 new SandboxArt.GuardianMaterial { GuardianId = "book_keeper", Material = MaterialAt("BookKeeper"), Model = ModelAt("book_keeper") },
+                new SandboxArt.GuardianMaterial { GuardianId = "origin_sage", Material = MaterialAt("OriginSage"), Model = ModelAt("origin_sage") },
             };
+            for (var i = 0; i < art.Guardians.Length; i++) art.Guardians[i].Clips = BuildGuardianClips(art.Guardians[i].GuardianId);
             art.PlayerModel = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerModelPath);
             art.Player = MaterialAt("Player");
             art.Artifacts = ArtifactModelIds.Select(id =>
@@ -123,6 +129,100 @@ namespace TheArtifacts.PC.Editor
             EditorUtility.SetDirty(set);
             Debug.Log($"Player clips set from {DualSwordClips} ({(set.Usable ? "in use" : "idle or run missing: not used")}).");
             return set;
+        }
+
+        /// <summary>
+        /// Two more bought animation sets (Unity Asset Store), kept out of git in Assets/ThirdParty like the player's:
+        /// "Mage Animation Pack" (Studio9CG; humanoid .anim clips) for the lich and the Origin Sage, and "Giant Golem
+        /// AnimSet" (wemakethegame; humanoid FBX clips, the in-place ones) for the Book Keeper.
+        /// </summary>
+        public const string MageClips = "Assets/ThirdParty/MageAnimationPack/Animation/Humanoid";
+        public const string GolemClips = "Assets/ThirdParty/Gient_Golem_AnimSet/Animation/Humanoid/Inplace";
+
+        // (skill id, clip, seconds into the clip when its blow lands). The moments were measured in a throwaway Unity
+        // project as when a hand moves fastest in the clip played on that Guardian (2026-12-01); "*" is any other skill.
+        static readonly (string Skill, string Clip, float Impact)[] MageSkills =
+        {
+            ("cleave", "Combo_Attack_01_01", 0.18f), ("frost", "Combo_Attack_01_02", 0.12f), ("slam", "Skill_03", 0.32f),
+            ("charge", "Run_Attack_01", 0.28f), ("rings", "Ultimate_Attack_All", 0.47f), ("embers", "Attack_01_01", 0.70f),
+            ("fury", "Buff", 0.70f), ("bind", "Attack_02_01", 1.07f), ("holy_arrow", "Combo_Attack_02_01", 0.17f),
+            ("judgement", "Skill_05", 0.33f), ("*", "Skill_04", 0.38f),
+        };
+        static readonly (string Skill, string Clip, float Impact)[] GolemSkills =
+        {
+            ("cleave", "attack03", 1.67f), ("frost", "attack01", 1.85f), ("slam", "attack_ground01", 1.85f),
+            ("charge", "attack_DashAtk", 2.25f), ("rings", "attack_whirlwind", 1.08f), ("embers", "attack_throwstone", 4.95f),
+            ("fury", "attack_foot_left", 1.68f), ("bind", "attack_ground02", 1.00f), ("*", "attack04", 1.32f),
+        };
+
+        /// <summary>
+        /// The clip set for a Guardian that stands like a person, filled from its pack when the pack is in the project
+        /// (the lion has none: it is a quadruped, moved by code). Each clip used is first set to play in place. Without
+        /// the pack the set is left as it is: its clips are then missing and the Guardian moves by code.
+        /// </summary>
+        static GuardianClipSet BuildGuardianClips(string guardianId)
+        {
+            var golem = guardianId == "book_keeper";
+            if (!golem && guardianId != "alma_mater" && guardianId != "origin_sage") return null;
+            var path = $"Assets/_Project/Art/GuardianClips_{guardianId}.asset";
+            var set = AssetDatabase.LoadAssetAtPath<GuardianClipSet>(path);
+            var folder = golem ? GolemClips : MageClips;
+            if (!AssetDatabase.IsValidFolder(folder)) return set;
+            if (set == null)
+            {
+                set = ScriptableObject.CreateInstance<GuardianClipSet>();
+                AssetDatabase.CreateAsset(set, path);
+            }
+
+            AnimationClip Clip(string name, bool loop = false)
+            {
+                AnimationClip clip = null;
+                if (golem)
+                {
+                    var fbx = $"{folder}/{name}_inplace.fbx";
+                    InPlace(fbx, loop);
+                    clip = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>().FirstOrDefault(c => !c.name.StartsWith("__preview__"));
+                }
+                else
+                {
+                    // The Mage pack's clips are .anim files in folders by kind: found by name.
+                    clip = AssetDatabase.FindAssets($"{name} t:AnimationClip", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath)
+                        .Select(AssetDatabase.LoadAssetAtPath<AnimationClip>).FirstOrDefault(c => c != null && c.name == name);
+                    if (clip != null) InPlace(clip, loop);
+                }
+                if (clip == null) Debug.LogWarning($"Guardian clip not found for {guardianId}: {name} in {folder}");
+                return clip;
+            }
+
+            set.Idle = Clip(golem ? "idle" : "Idle_Combat", loop: true);
+            set.Move = Clip(golem ? "move_walk_front" : "Walk_Combat_F_0_Loop", loop: true);
+            set.MoveClipSpeed = 0f;
+            set.Skills = (golem ? GolemSkills : MageSkills)
+                .Select(s => new GuardianClipSet.SkillClip { SkillId = s.Skill, Clip = Clip(s.Clip), Impact = s.Impact })
+                .Where(s => s.Clip != null).ToArray();
+            set.Auto = Clip(golem ? "attack02" : "Attack_02_02");
+            set.AutoImpact = golem ? 1.98f : 0.30f;
+            set.Hit = Clip(golem ? "hit_front" : "Hit_Combat_F");
+            set.Death = Clip(golem ? "dead01" : "Hit_Combat_Death");
+            EditorUtility.SetDirty(set);
+            Debug.Log($"Guardian clips for {guardianId} set from {folder} ({(set.Usable ? "in use" : "idle or move missing: not used")}, {set.Skills.Length} skills).");
+            return set;
+        }
+
+        /// <summary>The same for a clip that is its own .anim file: its settings are in the clip.</summary>
+        static void InPlace(AnimationClip clip, bool loop)
+        {
+            var s = AnimationUtility.GetAnimationClipSettings(clip);
+            if (s.loopTime == loop && s.loopBlendOrientation && s.keepOriginalOrientation && s.loopBlendPositionY && s.keepOriginalPositionY && !s.loopBlendPositionXZ)
+                return;
+            s.loopTime = loop;
+            s.loopBlendOrientation = true;
+            s.keepOriginalOrientation = true;
+            s.loopBlendPositionY = true;
+            s.keepOriginalPositionY = true;
+            s.loopBlendPositionXZ = false;
+            AnimationUtility.SetAnimationClipSettings(clip, s);
+            EditorUtility.SetDirty(clip);
         }
 
         /// <summary>

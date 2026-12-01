@@ -67,8 +67,24 @@ namespace TheArtifacts.PC.Combat
                 if (!_balls.TryGetValue(p.Id, out var ball))
                 {
                     var mana = p.Kind == Ability.ManaBolt;
+                    var holy = p.Skill != null;
                     if (mana) _manaBolts.Add(p.Id);
-                    ball = (mana ? BoltInFlight(at, ManaCore, ManaEdge, 0.55f) : BoltInFlight(at, FireCore, FireEdge, 1f), at);
+                    if (holy)
+                    {
+                        // A held item's shot (Holy Arrow) is loosed: a flash at her hand, a ring on the floor.
+                        _holyBolts.Add(p.Id);
+                        Burst(at, 0.4f, 3.2f, 0.22f, Color.white, 10f);
+                        Ring(new Vector3(at.x, 0.12f, at.z), 0.4f, 3.5f, 0.35f, HolyGold);
+                    }
+                    ball = (holy ? BoltInFlight(at, Color.white, HolyGold, 1.5f)
+                        : mana ? BoltInFlight(at, ManaCore, ManaEdge, 0.55f) : BoltInFlight(at, FireCore, FireEdge, 1f), at);
+                }
+                if (_holyBolts.Contains(p.Id))
+                {
+                    // It leaves a wake of light and sparks behind it.
+                    Burst(at, 0.9f, 0.1f, 0.22f, HolyGold, 0f);
+                    for (var k = 0; k < 2; k++)
+                        Spark(at, Random.onUnitSphere * Random.Range(1.5f, 4f), Random.Range(0.25f, 0.5f), k == 0 ? Color.white : HolyGold, 0.2f);
                 }
                 ball.Go.transform.position = at;
                 ball.Go.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(Time.time * 40f + p.Id));
@@ -80,7 +96,8 @@ namespace TheArtifacts.PC.Combat
                 var (go, last) = _balls[id];
                 var onGuardian = Vector3.Distance(new Vector3(last.x, 0f, last.z), TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f))
                                  <= sim.Guardian.BodyRadius + PlayerRules.FireBoltRadius + 1f;
-                if (_manaBolts.Remove(id))
+                if (_holyBolts.Remove(id)) HolyBlast(last, onGuardian ? 1f : 0.5f);
+                else if (_manaBolts.Remove(id))
                 {
                     // A Mana Bolt ends in a small pale flash, not a fireball's blast.
                     Burst(last, 0.3f, 1.6f, 0.15f, Color.white, 0f);
@@ -109,6 +126,140 @@ namespace TheArtifacts.PC.Combat
             UpdateVines(sim);
             UpdateAim(sim, player, aiming, aimPoint);
             UpdateStatusRing(sim, player);
+            // Her strikes on their way down (Judgement): a sword of light for each, falling onto its marked spot.
+            foreach (var strike in sim.PlayerStrikes)
+            {
+                if (!_seenStrikes.Add(strike.Id)) continue;
+                var spot = TelegraphMeshes.ToWorld(strike.Position, 0f);
+                if (strike.SkillId != "judgement")
+                {
+                    // Another held item's strike (Steel Bind): its spot is marked; what it does shows when it lands.
+                    Ring(new Vector3(spot.x, 0.12f, spot.z), strike.Radius, strike.Radius * 0.3f, Mathf.Max(0.05f, strike.HitTime - sim.Time), new Color(0.7f, 0.74f, 0.8f));
+                    continue;
+                }
+                if (sim.PlayerStrikes.Count == 1 && sim.IsWielding)
+                {
+                    // The first of them: the sky opens over the Guardian.
+                    Burst(spot + Vector3.up * SwordDrop, 2f, 14f, 0.6f, HolyGold, 20f);
+                    Ring(new Vector3(spot.x, 0.12f, spot.z), 0.5f, strike.Radius * 2.5f, 0.6f, Color.white);
+                }
+                FallingSword(spot, 2.4f, strike.HitTime - sim.Time, strike.Radius);
+            }
+            UpdateSwords();
+        }
+
+        readonly HashSet<int> _holyBolts = new HashSet<int>(), _seenStrikes = new HashSet<int>();
+
+        /// <summary>Where a Holy Arrow ends: a white-gold blast, a pillar of light, shockwaves and a shower of sparks.</summary>
+        void HolyBlast(Vector3 at, float size)
+        {
+            Burst(at, 1f * size, 7f * size, 0.25f, Color.white, 0f);
+            Burst(at, 2f * size, 11f * size, 0.7f, HolyGold, 22f * size);
+            for (var k = 1; k <= 7; k++)
+                Burst(at + Vector3.up * (1.5f * k * size), 1.6f * size, 0.2f, 0.35f + 0.05f * k, k % 2 == 0 ? Color.white : HolyGold, 0f);
+            Ring(new Vector3(at.x, 0.12f, at.z), 1f, 10f * size, 0.6f, HolyGold);
+            Ring(new Vector3(at.x, 0.12f, at.z), 0.5f, 6f * size, 0.45f, Color.white);
+            for (var i = 0; i < (int)(40 * size); i++)
+            {
+                var dir = Random.onUnitSphere;
+                dir.y = Mathf.Abs(dir.y) + 0.2f;
+                Spark(at, dir.normalized * Random.Range(6f, 15f), Random.Range(0.5f, 1f), i % 2 == 0 ? HolyGold : Color.white, 0.3f);
+            }
+        }
+
+        // ---------------- Holy Arrow and Judgement (the Origin Sage's staff and sword; he uses them too) ----------------
+
+        static readonly Color HolyGold = new Color(1f, 0.92f, 0.6f);
+        readonly List<(Transform T, Material M, Vector3 From, Vector3 To, float Start, float Scale, bool Landed)> _swords =
+            new List<(Transform, Material, Vector3, Vector3, float, float, bool)>();
+        const float SwordFall = 0.22f, SwordStay = 0.35f, SwordDrop = 16f;
+
+        /// <summary>Holy Arrow: a shaft of white-gold light from one point to another, at once, and a burst where it ends.</summary>
+        public void HolyArrow(Vector3 from, Vector3 to, float width = 1f)
+        {
+            Burst(from, 0.3f * width, 1.8f * width, 0.2f, Color.white, 6f);
+            var steps = Mathf.Clamp((int)(Vector3.Distance(from, to) / (0.9f * width)), 3, 40);
+            for (var i = 1; i <= steps; i++)
+            {
+                var at = Vector3.Lerp(from, to, i / (float)steps);
+                // The shaft fades from its tail to its head, so it reads as flying.
+                Burst(at, 0.7f * width, 0.1f, 0.12f + 0.25f * i / steps, i % 2 == 0 ? Color.white : HolyGold, 0f);
+            }
+            Burst(to, 0.6f * width, 4f * width, 0.4f, HolyGold, 14f);
+            Ring(new Vector3(to.x, 0.12f, to.z), 0.4f * width, 3.5f * width, 0.45f, HolyGold);
+            for (var i = 0; i < 14; i++)
+                Spark(to, Random.onUnitSphere * Random.Range(3f, 9f), Random.Range(0.3f, 0.6f), i % 2 == 0 ? HolyGold : Color.white, 0.22f * width);
+        }
+
+        /// <summary>
+        /// Judgement: a sword of light drops from the sky, point first, onto a place on the floor, landing
+        /// <paramref name="delay"/> seconds from now; it bursts where it lands, stands a moment and fades.
+        /// </summary>
+        /// <param name="mark">Metres: a ring this wide closes on the spot while the sword is on its way (0 for none).</param>
+        public void FallingSword(Vector3 floor, float scale, float delay = 0f, float mark = 0f)
+        {
+            if (_flat == null) return;
+            if (mark > 0f && delay > 0.05f) Ring(new Vector3(floor.x, 0.12f, floor.z), mark, mark * 0.3f, delay, HolyGold);
+            var m = new Material(_flat);
+            m.SetColor("_BaseColor", HolyGold * 1.6f);
+            var sword = new GameObject("Sword of Light").transform;
+            sword.SetParent(_parent, false);
+            // Point down: the blade below the guard, the hilt above it (metres, before scale).
+            foreach (var (name, at, size) in new[]
+                     {
+                         ("Blade", new Vector3(0f, 1.3f, 0f), new Vector3(0.16f, 2.6f, 0.04f)),
+                         ("Guard", new Vector3(0f, 2.65f, 0f), new Vector3(0.9f, 0.12f, 0.1f)),
+                         ("Hilt", new Vector3(0f, 3.0f, 0f), new Vector3(0.1f, 0.6f, 0.08f)),
+                     })
+            {
+                var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                part.name = name;
+                Object.Destroy(part.GetComponent<Collider>());
+                part.transform.SetParent(sword, false);
+                part.transform.localPosition = at;
+                part.transform.localScale = size;
+                var r = part.GetComponent<Renderer>();
+                r.sharedMaterial = m;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            sword.localScale = Vector3.one * scale;
+            sword.rotation = Quaternion.Euler(0f, Random.Range(0f, 180f), 0f);
+            var to = new Vector3(floor.x, 0.02f, floor.z);
+            sword.position = to + Vector3.up * SwordDrop;
+            sword.gameObject.SetActive(false);
+            _swords.Add((sword, m, to + Vector3.up * SwordDrop, to, Time.time + Mathf.Max(0f, delay - SwordFall), scale, false));
+        }
+
+        void UpdateSwords()
+        {
+            for (var i = _swords.Count - 1; i >= 0; i--)
+            {
+                var s = _swords[i];
+                var t = Time.time - s.Start;
+                if (t < 0f) continue;
+                s.T.gameObject.SetActive(true);
+                if (t < SwordFall) { s.T.position = Vector3.Lerp(s.From, s.To, t / SwordFall); continue; }
+                s.T.position = s.To;
+                if (!s.Landed)
+                {
+                    Burst(s.To + Vector3.up * 0.3f, 0.5f * s.Scale, 3.2f * s.Scale, 0.3f, HolyGold, 12f);
+                    Burst(s.To + Vector3.up * 0.3f, 0.3f * s.Scale, 1.6f * s.Scale, 0.15f, Color.white, 0f);
+                    // A shaft of light stands over it for a moment.
+                    for (var k = 1; k <= 5; k++)
+                        Burst(s.To + Vector3.up * (1.3f * k * s.Scale), 0.7f * s.Scale, 0.1f, 0.25f + 0.04f * k, k % 2 == 0 ? Color.white : HolyGold, 0f);
+                    Ring(new Vector3(s.To.x, 0.12f, s.To.z), 0.3f * s.Scale, 2.8f * s.Scale, 0.4f, HolyGold);
+                    for (var k = 0; k < 12; k++)
+                        Spark(s.To + Vector3.up * 0.2f, (Random.onUnitSphere + Vector3.up) * Random.Range(2f, 6f), Random.Range(0.25f, 0.5f), Color.white, 0.18f * s.Scale);
+                    _swords[i] = (s.T, s.M, s.From, s.To, s.Start, s.Scale, true);
+                }
+                var fade = 1f - Mathf.Clamp01((t - SwordFall) / SwordStay);
+                s.M.SetColor("_BaseColor", HolyGold * (1.6f * fade));
+                s.T.localScale = new Vector3(fade, 1f, fade) * s.Scale;
+                if (fade > 0f) continue;
+                Object.Destroy(s.T.gameObject);
+                Object.Destroy(s.M);
+                _swords.RemoveAt(i);
+            }
         }
 
         public void Reset()
@@ -118,6 +269,10 @@ namespace TheArtifacts.PC.Combat
             _manaBolts.Clear();
             _vinesFrom = _vinesUntil = -100f;
             foreach (var vine in _vines) vine.enabled = false;
+            foreach (var s in _swords) { Object.Destroy(s.T.gameObject); Object.Destroy(s.M); }
+            _swords.Clear();
+            _holyBolts.Clear();
+            _seenStrikes.Clear();
             foreach (var b in _bursts) Object.Destroy(b.Go);
             _bursts.Clear();
             foreach (var s in _strikes)

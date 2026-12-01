@@ -29,7 +29,8 @@ namespace TheArtifacts.PC.Game
             else await account.SignInAsync(username, password);
             Profile = await account.LoadProfileAsync();
             Account = account;
-            if (Progress.GrantStarterGear(Profile)) await SaveAsync();
+            // (| not ||: both run.) A save from before the boss existed may already have beaten the other Guardians.
+            if (Progress.GrantStarterGear(Profile) | Progress.OpenBoss(Profile)) await SaveAsync();
             // Logged so a check-in that never reached the PC (GDD 7, handoff failure) can be found.
             Debug.Log($"profile_loaded user={account.Username} online={account.IsOnline} " +
                       $"unlocked=[{string.Join(",", Profile.UnlockedGuardians)}] visits={Profile.Visits.Count} " +

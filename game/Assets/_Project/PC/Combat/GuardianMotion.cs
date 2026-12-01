@@ -21,7 +21,7 @@ namespace TheArtifacts.PC.Combat
     /// </summary>
     public sealed class GuardianMotion
     {
-        enum Body { Lich, Lion, Golem, Other }
+        enum Body { Lich, Lion, Golem, Sage, Other }
 
         readonly Transform _root, _frame;
         readonly Vector3 _rootPosition;
@@ -58,6 +58,7 @@ namespace TheArtifacts.PC.Combat
                 "alma_mater" => (Body.Lich, 12f, 1.2f),
                 "columbia_lion" => (Body.Lion, 22f, 1.5f),
                 "book_keeper" => (Body.Golem, 7f, 2.4f),
+                "origin_sage" => (Body.Sage, 7f, 1.2f),
                 _ => (Body.Other, 10f, 2f),
             };
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
@@ -124,15 +125,143 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>A skill landed or an auto-attack swung: lunge and slam (weight 0–1).</summary>
-        public void Strike(float weight = 1f) => _strike = Mathf.Max(_strike, weight);
+        public void Strike(float weight = 1f)
+        {
+            _strike = Mathf.Max(_strike, weight);
+            if (_clips == null) return;
+            if (_clipTelling && _clipNow.Clip != null)
+            {
+                // The skill landed: its clip, wound up to the blow by the tell, runs on from there. (A skill of several
+                // blows, such as Embers, runs on from its first.)
+                if (!_clipStruck) { _clips.Scrub(_clipNow.Impact); _clips.Resume(); }
+                _clipStruck = true;
+            }
+            else if (weight < 1f && !_clipTelling && _clipSet.Auto != null)
+            {
+                // Its own blow has no tell: the clip is joined a moment before the blow.
+                _clips.Play(_clipSet.Auto, 0.1f);
+                _clips.Scrub(Mathf.Max(0f, _clipSet.AutoImpact - 0.25f));
+                _clips.Resume(1.3f);
+            }
+        }
 
         /// <summary>The player hit it: a short jolt back.</summary>
-        public void Flinch() => _flinch = 1f;
+        public void Flinch()
+        {
+            _flinch = 1f;
+            if (_clips != null && !_clips.Playing && _clipSet.Hit != null && _death <= 0f) _clips.Play(_clipSet.Hit, 0.08f);
+        }
+
+        // ---------------- Moved by humanoid clips (a bought pack's) instead of by the code below ----------------
+
+        PlayerClipPlayer _clips;
+        GuardianClipSet _clipSet;
+        Quaternion _clipTurn = Quaternion.identity;
+        GuardianClipSet.SkillClip _clipNow;
+        bool _clipTelling, _clipStruck, _clipFell;
+        /// <summary>The hips' and each finger bone's rest pose, for what the clips do not move or move too much.</summary>
+        Quaternion _hipsRestInFrame;
+        readonly List<(Transform T, Quaternion Curled)> _fists = new List<(Transform, Quaternion)>();
+
+        public bool UsingClips => _clips != null;
+
+        /// <summary>
+        /// From now on its body is moved by these clips: an idle and a move clip blended by its speed, each skill's clip
+        /// wound up by the tell so that its blow lands when the skill does, a clip for its own blow, for a hit taken and
+        /// for its fall. The code still lifts a hovering body, trails its robe and closes its fists on its weapons.
+        /// Call with the model in its rest pose. Null goes back to the code.
+        /// </summary>
+        public void UseClips(PlayerClipPlayer player, GuardianClipSet set)
+        {
+            _clips?.Dispose();
+            _clips = player;
+            _clipSet = player != null ? set : null;
+            _clipNow = default;
+            _clipTelling = _clipStruck = _clipFell = false;
+            // Humanoid clips face it the other way from its rest pose (PlayerHumanoid.FacesBack): the model is turned to match.
+            _clipTurn = player != null && PlayerHumanoid.FacesBack(_root.gameObject) ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            _fists.Clear();
+            if (player == null) return;
+            if (_bones.TryGetValue("Hips", out var hips)) _hipsRestInFrame = Quaternion.Inverse(_frame.rotation) * hips.T.rotation;
+            // Fists (the Sage's, on his staff and sword): the fingers curl about the axis that pointed forward at rest.
+            if (_body == Body.Sage)
+                foreach (var (bone, angle) in new[] { ("Fingers_R", -75f), ("Fingers_L", 75f) })
+                    if (_bones.TryGetValue(bone, out var f))
+                        _fists.Add((f.T, Quaternion.AngleAxis(angle, f.T.parent.InverseTransformDirection(_frame.forward)) * f.RestRotation));
+        }
+
+        void ClipUpdate(CombatSim sim, float windup, float dt, bool ongoing)
+        {
+            if (sim.Outcome == CombatOutcome.Win)
+            {
+                if (!_clipFell && _clipSet.Death != null) _clips.Play(_clipSet.Death, 0.2f, 1f, hold: true);
+                _clipFell = true;
+            }
+            else
+            {
+                _clipFell = false;
+                var telling = ongoing && sim.Phase == GuardianPhase.Tell && sim.CurrentSkill != null;
+                if (telling && !_clipTelling)
+                {
+                    _clipNow = _clipSet.For(sim.CurrentSkill.Id);
+                    _clipStruck = false;
+                    if (_clipNow.Clip != null) _clips.Play(_clipNow.Clip, 0.15f);
+                }
+                // The tell winds the clip up to its blow; an interrupted tell (a stun) lets the clip go.
+                if (telling && !_clipStruck && _clipNow.Clip != null) _clips.Scrub(_clipNow.Impact * windup);
+                if (!telling && _clipTelling && !_clipStruck) _clips.Stop();
+                _clipTelling = telling;
+            }
+            _clips.Tick(dt, _moving, _clipSet.MoveClipSpeed > 0.1f ? Mathf.Max(0.4f, _speed / _clipSet.MoveClipSpeed) : 1f);
+        }
+
+        /// <summary>What the code still does to a body the clips move.</summary>
+        void ClipPose()
+        {
+            var robed = _body == Body.Lich || _body == Body.Sage;
+            var rise = _body == Body.Lich ? 0.5f + 0.06f * Mathf.Sin(_time * 1.2f) : _body == Body.Sage ? 0.25f + 0.08f * Mathf.Sin(_time * 0.9f) : 0f;
+            if (_clipFell) rise = Mathf.Max(0f, rise - _death);
+            var metres = 1f / Mathf.Max(0.01f, _frame.localScale.y);
+            _root.localPosition = _rootPosition + new Vector3(0f, rise, 0f) * metres;
+            _root.localRotation = _rootRotation * _clipTurn;
+            if (robed && _bones.TryGetValue("Hips", out var hips) && _bones.TryGetValue("Spine", out var spine))
+            {
+                // A robe has no legs to lean on: a clip that tips the hips would tip the whole robe like a bell. The
+                // hips keep most of their upright rest pose, and the back takes the clip's lean (until it falls).
+                var back = spine.T.rotation;
+                hips.T.rotation = Quaternion.Slerp(_frame.rotation * _hipsRestInFrame, hips.T.rotation, _clipFell ? Mathf.Lerp(0.3f, 1f, _death) : 0.3f);
+                spine.T.rotation = back;
+                RobeTrail(0f, 0f, _time);
+            }
+            foreach (var (t, curled) in _fists) t.localRotation = curled;
+        }
+
+        /// <summary>
+        /// Puts it once in the pose it stands in when nothing happens (a statue on campus): the Sage's arms come down
+        /// from his T-pose with the staff upright. The model's root is left where it was.
+        /// </summary>
+        public void PoseOnce()
+        {
+            var (position, rotation) = (_root.localPosition, _root.localRotation);
+            _dt = 10f;  // bones reach their pose at once
+            var p = new Pose { Fury = 1f };
+            switch (_body)
+            {
+                case Body.Lich: Lich(p); break;
+                case Body.Lion: Lion(p); break;
+                case Body.Golem: Golem(p); break;
+                case Body.Sage: Sage(p); break;
+            }
+            _root.localPosition = position;
+            _root.localRotation = rotation;
+        }
 
         public void Reset()
         {
             _time = _walkPhase = _speed = _moving = _windup = _slump = _tremble = _strike = _flinch = _death = 0f;
             _lastPosition = null;
+            _clips?.Stop();
+            _clipTelling = _clipStruck = _clipFell = false;
             _velocity = Vec2.Zero;
             _localVelocity = Vector3.zero;
             for (var i = 0; i < _drag.Length; i++) _drag[i] = _dragRate[i] = Vector2.zero;
@@ -182,11 +311,18 @@ namespace TheArtifacts.PC.Combat
             };
             p.Breath = Mathf.Sin(_time * Mathf.PI * 2f * 0.3f * p.Fury);
 
+            if (_clips != null)
+            {
+                ClipUpdate(sim, windup, dt, ongoing);
+                ClipPose();
+                return;
+            }
             switch (_body)
             {
                 case Body.Lich: Lich(p); break;
                 case Body.Lion: Lion(p); break;
                 case Body.Golem: Golem(p); break;
+                case Body.Sage: Sage(p); break;
                 default: Root(p, Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.06f * _moving, 0f, 0f); break;
             }
         }
@@ -230,9 +366,51 @@ namespace TheArtifacts.PC.Combat
             Turn("LowerArm_L", -45f * cast - 25f * s - 60f * tr + 8f * drift * idle);
             Turn("Hand_L", -35f * cast + 12f * Mathf.Sin(t * 10f) * cast);
 
-            // The robe swings like cloth through three joints: it trails when she glides or lunges, and sways gently.
-            // Her legs under the robe drag behind as she glides: the robe trails against her motion, each joint a
-            // little later than the one above, and swings past and settles when she stops or turns.
+            RobeTrail(s, w, t);
+        }
+
+        /// <summary>
+        /// The Origin Sage: seven metres of robe, unhurried. His model rests in a T-pose, so every frame starts by
+        /// lowering his arms to his sides with the forearms out in front, the staff upright in his right fist and the
+        /// sword low in his left (the weapons were posed in Blender for exactly these angles:
+        /// tools/blender/rig_guardians.py). In a tell the staff rises and the sword draws back; when the skill lands
+        /// the staff comes down and the sword sweeps across.
+        /// </summary>
+        void Sage(Pose p)
+        {
+            float w = _windup, s = p.Strike, sl = _slump, tr = _tremble, d = p.Death, t = _time;
+            Root(p, 0.25f + 0.08f * Mathf.Sin(t * 0.9f) - 0.2f * sl - 0.25f * d + 0.3f * w, 5f * s + 6f * sl, 0f);
+
+            var idle = (1f - w) * (1f - s) * (1f - tr);
+            var look = (Mathf.PerlinNoise(t * 0.3f, 1.7f) - 0.5f) * 50f * (1f - w);
+            var drift = Mathf.Sin(t * 0.8f * p.Fury);
+            Turn("Hips", 4f * sl);
+            Spread(new[] { "Spine", "Spine2", "Chest" }, p.Breath * 4f - 18f * w + 30f * s + 18f * sl - 15f * _flinch + 20f * d,
+                18f * w - 14f * s + look * 0.35f, p.Shake);
+            Turn("Neck", 5f * sl - 5f * w + 5f * s, look * 0.3f);
+            Turn("Head", -10f * w + 10f * s + 14f * sl + 18f * d, look * 0.35f + p.Shake * 1.5f, 5f * Mathf.Sin(t * 0.4f));
+
+            // The staff arm (his right). Roll -62 lowers it from the T-pose; the tell lifts it high, the blow drives it down.
+            Turn("UpperArm_R", -25f * w * (1f - s) + 30f * s - 12f * tr, 0f, -62f + 80f * w * (1f - s) + 4f * drift * idle - 8f * sl);
+            Turn("LowerArm_R", -75f + 30f * w * (1f - s) - 15f * s + 5f * drift * idle + 20f * sl);
+            Turn("Hand_R", 0f, 0f, -80f);
+            Turn("Fingers_R", 0f, 0f, -75f);
+            // The sword arm (his left). Roll +62 lowers it; it draws back and out in the tell and cuts across on the blow.
+            Turn("UpperArm_L", -20f * s - 12f * tr, -40f * w * (1f - s) + 75f * s, 62f - 30f * w - 4f * drift * idle + 8f * sl);
+            Turn("LowerArm_L", -75f + 15f * w - 25f * s - 5f * drift * idle + 20f * sl, 30f * s);
+            Turn("Hand_L", 0f, 0f, 80f);
+            Turn("Fingers_L", 0f, 0f, 75f);
+
+            RobeTrail(s, w, t);
+        }
+
+        /// <summary>
+        /// A robe that hangs to the floor (bones Robe1..3), on a body that glides rather than walks: it swings like
+        /// cloth through three joints. It trails against the motion, each joint a little later than the one above,
+        /// and swings past and settles when the body stops or turns.
+        /// </summary>
+        void RobeTrail(float s, float w, float t)
+        {
             var lag = Mathf.Min(_dt, 0.05f);
             var pull = new Vector2(-_localVelocity.x * 3f, _localVelocity.z * 3.5f);
             pull = Vector2.ClampMagnitude(pull, 10f); // per joint: about 30° at the hem at full speed

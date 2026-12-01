@@ -246,6 +246,7 @@ namespace TheArtifacts.PC.Combat
             _testProfile = new PlayerProfile();
             Progress.GrantStarterGear(_testProfile);
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
+            _testProfile.UnlockedGuardians.Add(PrototypeContent.Boss.Id);  // the test profile may fight the boss at once
             _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop);
             BuildWorld();
             if (campusHub && accountLoop)
@@ -273,9 +274,16 @@ namespace TheArtifacts.PC.Combat
                 ApplyGuardianLook();
             }
             // Fight where the quest began: the campus around the arena, in another dimension.
-            _hub?.Battle(id, GuardianRules.ArenaRadius);
+            _hub?.Battle(id, ArenaRadiusOf(id));
             if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
             Restart();
+        }
+
+        /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
+        static float ArenaRadiusOf(string id)
+        {
+            var radius = PrototypeContent.GuardianById(id).ArenaRadius;
+            return radius > 0f ? radius : GuardianRules.ArenaRadius;
         }
 
         void BackToQuests()
@@ -291,7 +299,11 @@ namespace TheArtifacts.PC.Combat
                 _hubWorn = null;  // dress her again for the campus
             }
             else _frontEnd.ShowQuests();
+            // The boss was just beaten: the ending, then the game goes on.
+            if (_ending) _frontEnd.ShowEnding();
+            _ending = false;
         }
+        bool _ending;
 
         /// <summary>
         /// Until the mobile check-in exists, every dungeon that waits for a visit is opened as if visited (source
@@ -306,7 +318,7 @@ namespace TheArtifacts.PC.Combat
                 var state = Progress.State(GameSession.Profile, g.Id, System.DateTime.UtcNow);
                 var waits = !visitRequired && (state == DungeonState.Locked || state == DungeonState.Revisit);
                 var rests = !weeklyRest && state == DungeonState.Resting;
-                if (!waits && !rests) continue;
+                if (g.Boss || (!waits && !rests)) continue;  // the boss opens by wins, not visits
                 Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
                 Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source=auto_unlock");
                 opened = true;
@@ -327,6 +339,16 @@ namespace TheArtifacts.PC.Combat
                 if (r.name == "Owl") r.gameObject.SetActive(false);
                 if (material != null) r.sharedMaterials = r.sharedMaterials.Select(_ => material).ToArray();
                 if (r is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
+            }
+            ArmGuardian(statue.transform, id);
+            // A statue stands as the Guardian does at rest (the Sage's model is a T-pose until he is posed). The pose
+            // is made about the way the model faces: its own -Z.
+            if (PrototypeContent.GuardianById(id).Boss)
+            {
+                var facing = new GameObject("Statue facing").transform;
+                facing.SetPositionAndRotation(statue.transform.position, statue.transform.rotation * Quaternion.Euler(0f, 180f, 0f));
+                new GuardianMotion(statue.transform, facing, id).PoseOnce();
+                Destroy(facing.gameObject);
             }
             return statue;
         }
@@ -383,7 +405,8 @@ namespace TheArtifacts.PC.Combat
                 var state = Progress.State(GameSession.Profile, _hub.Nearby, System.DateTime.UtcNow);
                 if (state == DungeonState.Open && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame))
                     StartQuest(_hub.Nearby);
-                else if ((state == DungeonState.Locked || state == DungeonState.Revisit) && kb.eKey.wasPressedThisFrame)
+                else if ((state == DungeonState.Locked || state == DungeonState.Revisit) && kb.eKey.wasPressedThisFrame
+                         && !PrototypeContent.GuardianById(_hub.Nearby).Boss)  // the boss is woken by wins, not a visit
                     _frontEnd.Visit(_hub.Nearby);
             }
         }
@@ -509,7 +532,9 @@ namespace TheArtifacts.PC.Combat
             {
                 var spell = _pendingAbility == Ability.FireBolt;
                 _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
-                    spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle, spell ? _pendingAim : null));
+                    spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle,
+                    // A held item's shot (Holy Arrow) is aimed where the mouse is when its key is pressed.
+                    spell ? _pendingAim : _pendingArtifactSkill != SkillBarSlot.None ? MouseFloor() : null));
                 if (_spellTarget != null && _sim.IsLoreSpent(_spellTarget)) _spellTarget = null;
                 if (_sim.IsDashing) _moveTarget = null;  // a dash-in attack replaces the walk
                 _pendingAbility = Ability.None;
@@ -564,12 +589,20 @@ namespace TheArtifacts.PC.Combat
             {
                 var now = System.DateTime.UtcNow;
                 var artifact = Progress.RecordWin(profile, guardianId, new System.Random(seed + Progress.Record(profile, guardianId).Wins), now);
+                var boss = PrototypeContent.GuardianById(guardianId).Boss;
                 _reward = $"{artifact.Name} ({artifact.Rarity})  -  {artifact.Description}";
                 _rewardNotice = $"You've earned an artifact: {artifact.Name}! Check your equipment (I).";
+                // The boss's defeat is the ending (shown on leaving the fight); he stays open.
+                if (boss) _ending = accountLoop;
+                else
+                {
+                    if (accountLoop && Progress.IsUnlocked(profile, PrototypeContent.Boss.Id) && Progress.Record(profile, PrototypeContent.Boss.Id).Wins == 0)
+                        _rewardNotice += $"  The ring stirs: {PrototypeContent.Boss.Name} waits at the {PrototypeContent.Boss.Landmark}.";
+                }
                 // With the weekly rest off, the won dungeon reopens at once (saved below with the win).
-                if (accountLoop && !weeklyRest) Progress.CheckIn(profile, guardianId, "auto_unlock", now);
+                if (!boss && accountLoop && !weeklyRest) Progress.CheckIn(profile, guardianId, "auto_unlock", now);
                 // The test profile stands in for a visit a week on, so the sandbox can keep fighting the same Guardian.
-                if (!accountLoop) Progress.CheckIn(profile, guardianId, "sandbox", now + Progress.RevisitAfter);
+                if (!boss && !accountLoop) Progress.CheckIn(profile, guardianId, "sandbox", now + Progress.RevisitAfter);
             }
             else Progress.RecordLoss(profile, guardianId);
             if (accountLoop) _ = GameSession.SaveAsync();
@@ -828,6 +861,7 @@ namespace TheArtifacts.PC.Combat
             _guardian.GetComponent<Renderer>().sharedMaterial = _guardianMaterial;
 
             if (_guardianModel != null) Destroy(_guardianModel);
+            _motion?.UseClips(null, null);  // frees its clip graph
             _motion = null;
             var model = art != null ? art.ModelFor(guardianId) : null;
             _guardianModel = model != null ? Instantiate(model, _guardian, false) : null;
@@ -860,7 +894,18 @@ namespace TheArtifacts.PC.Combat
                 if (isOwl) _weakPoint = r.transform;
             }
             if (_weakPoint != _owlSphere) _weakPoint.gameObject.SetActive(false);
+            ArmGuardian(_guardianModel.transform, guardianId);
+            // The sandbox's own floor (no campus) is as wide as this Guardian's arena.
+            if (_arenaFloor != null) _arenaFloor.transform.localScale = Vector3.one * (ArenaRadiusOf(guardianId) / GuardianRules.ArenaRadius);
             _motion = new GuardianMotion(_guardianModel.transform, _guardian, guardianId);
+            // Bought humanoid clips, when the art has a set for this Guardian and its clips are in the project.
+            var clips = art != null ? art.ClipsFor(guardianId) : null;
+            if (clips != null && clips.Usable)
+            {
+                var player = PlayerClipPlayer.Create(_guardianModel, clips.Idle, clips.Move, out var problem);
+                if (player != null) _motion.UseClips(player, clips);
+                else Debug.LogWarning($"Guardian clips not used for {guardianId}: {problem}");
+            }
 
             // Chest height: about 65% of the model's standing height, where the player's melee strikes reach.
             var top = float.MinValue;
@@ -1091,6 +1136,81 @@ namespace TheArtifacts.PC.Combat
         /// How much larger than its FBX a Guardian is drawn. The golem is 1.3× (5.5 m) so its short legs take steps
         /// long enough for its walking speed; its BodyRadius matches (Content.cs).
         /// </summary>
+        /// <summary>
+        /// Holy Arrow and Judgement, hers (the Staff and the Sword of the Origin Sage) and the Sage's own: the arrow is
+        /// a shaft of light, Judgement a sword of light falling for each of its twelve blows.
+        /// </summary>
+        void HolyEffects(CombatEvent e)
+        {
+            if (_spellEffects == null) return;
+            var guardian = TelegraphMeshes.ToWorld(_sim.GuardianPosition, _guardianChest);
+            switch (e.Type)
+            {
+                // Hers: the shot and the falling swords are drawn from the fight itself (SpellEffects.Update); here, their sounds.
+                case CombatEventType.AbilityUsed when e.Id == "sage_staff" || e.Id == "sage_sword":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.1f);
+                    break;
+                case CombatEventType.GuardianDamaged when e.Id == "sage_staff":
+                    GameAudio.Play(GameAudio.Sound.Lightning, 0.9f, 0.1f);
+                    break;
+                case CombatEventType.GuardianDamaged when e.Id == "sage_sword":
+                    GameAudio.Play(GameAudio.Sound.Clang, 0.6f, 0.25f);
+                    break;
+                // His: the arrow fills its lane when it lands, from his staff to the lane's end.
+                case CombatEventType.SkillHit when e.Id == "holy_arrow":
+                case CombatEventType.SkillMissed when e.Id == "holy_arrow":
+                {
+                    var skill = PrototypeContent.Skill("holy_arrow");
+                    var facing = new Vector3(_sim.GuardianFacing.X, 0f, _sim.GuardianFacing.Y).normalized;
+                    var from = TelegraphMeshes.ToWorld(_sim.GuardianPosition, 1.4f);
+                    _spellEffects.HolyArrow(from + facing * _sim.Guardian.BodyRadius, from + facing * (skill.Range + _sim.Guardian.BodyRadius), skill.Width);
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 1f, 0.1f);
+                    break;
+                }
+                // His: each circle of Judgement is laid where she stands; its sword lands there when the tell runs out.
+                case CombatEventType.TelegraphPlaced when e.Id == "judgement":
+                    _spellEffects.FallingSword(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 2.2f, e.Amount);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Weapons a Guardian holds that are models of their own: (Guardian, the model posed in its hand, the item whose
+        /// material it wears, the bone that holds it). The Sage's are his staff and sword at his size; the player's
+        /// copies of the same items (sage_staff, sage_sword) are posed in her hand instead.
+        /// </summary>
+        static (string Guardian, string Model, string Material, string Bone)[] GuardianWeapons =>
+            // What a Guardian holds (GuardianProfile.Held): the first item in its right hand, the second in its left, each
+            // a model at the Guardian's size named boss_<item>.
+            PrototypeContent.Guardians.SelectMany(g => g.Held.Take(2).Select((item, i) => (g.Id, "boss_" + item, item, i == 0 ? "Hand_R" : "Hand_L"))).ToArray();
+
+        /// <summary>
+        /// Puts a Guardian's weapons in its hands. Each weapon's FBX carries its pose in the Guardian model's rest space
+        /// (tools/blender/prepare_artifact.py), so: instantiate it under the model while the model is at rest, then
+        /// hand it to the bone, keeping its place. Call before anything has moved the bones.
+        /// </summary>
+        void ArmGuardian(Transform model, string id)
+        {
+            if (art == null) return;
+            foreach (var (guardian, item, look, boneName) in GuardianWeapons)
+            {
+                if (guardian != id) continue;
+                var weapon = art.ArtifactFor(item);
+                if (weapon.Model == null) continue;
+                weapon.Material = art.ArtifactFor(look).Material;
+                Transform bone = null;
+                foreach (var t in model.GetComponentsInChildren<Transform>(true))
+                    if (t.name == boneName) { bone = t; break; }
+                if (bone == null) continue;
+                var held = Instantiate(weapon.Model, model, false);
+                held.transform.SetParent(bone, true);
+                foreach (var c in held.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                if (weapon.Material != null)
+                    foreach (var r in held.GetComponentsInChildren<Renderer>(true))
+                        r.sharedMaterials = r.sharedMaterials.Select(_ => weapon.Material).ToArray();
+            }
+        }
+
         static float ModelScale(string guardianId) => guardianId == "book_keeper" ? 1.3f : 1f;
 
         Material SlotMaterial(string slot, Dictionary<string, Material> bySlot)
@@ -1378,7 +1498,8 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.AbilityUsed when e.Id == "DoubleStrike" || e.Id == "Overpower":
                     GameAudio.Play(GameAudio.Sound.Swish, 0.7f);
                     break;
-                // Beast Form (the Lion's Pelt): a roar as it takes hold.
+                // Beast Form (the Lion's Pelt): a roar as it takes hold, hers or the lion's own (it wears the Pelt).
+                case CombatEventType.BuffStarted when e.Id == "beast_form":
                 case CombatEventType.AbilityUsed when e.Id == "columbia_lions_pelt":
                     GameAudio.Play(GameAudio.Sound.Roar, 1f, 0.5f);
                     break;
@@ -1495,6 +1616,7 @@ namespace TheArtifacts.PC.Combat
                 }
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "DoubleStrike") _doubleHits = 0;
                 _playerMotion?.OnEvent(e);
+                HolyEffects(e);
                 // Steel Bind: vines of steel come up out of the floor and coil round the Guardian for as long as it is bound.
                 if (e.Type == CombatEventType.StatusApplied && e.Id == "Bind")
                     _spellEffects?.SteelBind(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, e.Amount);
@@ -1721,7 +1843,7 @@ namespace TheArtifacts.PC.Combat
                 Bar(new Rect(0f, h * 0.35f, w, 150f), 1f, new Color(0f, 0f, 0f, 0.7f));
                 GUI.Label(new Rect(0f, h * 0.35f, w, 90f), _sim.Outcome == CombatOutcome.Win ? "VICTORY" : "DEFEAT", _big);
                 GUI.Label(new Rect(0f, h * 0.35f + 90f, w, 40f),
-                    (_reward != null ? $"Reward: {_reward}\n" : "") +
+                    (_reward != null ? $"{(_ending ? "The Origin Sage yields. Reward" : "Reward")}: {_reward}\n" : "") +
                     (accountLoop && !Progress.IsUnlocked(Profile, guardianId)
                         ? $"{_sim.Time:0.0}s    The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again.    {(_hub != null ? "Enter back to campus" : "Enter quest list")}"
                         : $"{_sim.Time:0.0}s    R retry    " +

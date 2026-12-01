@@ -15,7 +15,7 @@ namespace TheArtifacts.PC.Game
     public sealed class PcFrontEnd
     {
         /// <summary>None: no page is open, the campus hub is showing.</summary>
-        enum Page { None, SignIn, Quests, Equipment, Stats, Skills }
+        enum Page { None, SignIn, Quests, Equipment, Stats, Skills, Ending }
 
         readonly Action<string> _startFight;
         /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
@@ -44,6 +44,8 @@ namespace TheArtifacts.PC.Game
 
         public void ShowQuests() => _page = GameSession.SignedIn ? Page.Quests : Page.SignIn;
         public void ShowEquipment() => _page = GameSession.SignedIn ? Page.Equipment : Page.SignIn;
+        /// <summary>The ending, shown after the boss is beaten; closing it goes back to the game, which goes on.</summary>
+        public void ShowEnding() => _page = Page.Ending;
         /// <summary>The stats window (S on campus): opens it, or closes it if it is open.</summary>
         public void ToggleStats() => Toggle(Page.Stats);
         /// <summary>The skill window (K on campus): opens it, or closes it if it is open.</summary>
@@ -99,6 +101,7 @@ namespace TheArtifacts.PC.Game
                 case Page.Equipment: Equipment(new Rect(0f, 0f, w, h)); break;
                 case Page.Stats: StatsPage(); break;
                 case Page.Skills: SkillsPage(new Rect(0f, 0f, w, h)); break;
+                case Page.Ending: Ending(w, h); break;
             }
             GUI.enabled = true;
             if (_card != null) StoryCard(w, h);
@@ -149,6 +152,28 @@ namespace TheArtifacts.PC.Game
             finally { _busy = false; }
         }
 
+        // ---------------- Ending ----------------
+
+        /// <summary>The course build's ending [DECIDED 2026-12-01 by the student: beating the Origin Sage ends the story].</summary>
+        void Ending(float w, float h)
+        {
+            Fill(new Rect(0f, 0f, w, h), new Color(0.02f, 0.02f, 0.04f, 0.94f));
+            var column = new Rect(w * 0.5f - 360f, h * 0.5f - 250f, 720f, 500f);
+            var centredTitle = new GUIStyle(_title) { alignment = TextAnchor.MiddleCenter, fontSize = 34 };
+            var body = new GUIStyle(_wrapPlain) { alignment = TextAnchor.UpperCenter, fontSize = 16 };
+            GUI.Label(new Rect(column.x, column.y, column.width, 48f), "The Ring Is Yours", centredTitle);
+            GUI.Label(new Rect(column.x, column.y + 70f, column.width, 240f),
+                "The Origin Sage lowers his staff.\n\n" +
+                "\"Every artifact you carry began with me, and the ring before all of them. I gave it away long ago, " +
+                "to see what a traveler would make of it. You calmed the scholar, the lion and the keeper, and you did " +
+                "not turn from me. I have my answer.\"\n\n" +
+                "He fades into the stone of the plaza. The ring is warm on your hand, and for the first time it is " +
+                "wholly yours. There are other cities, and other places that remember.", body);
+            GUI.Label(new Rect(column.x, column.y + 330f, column.width, 60f),
+                "THE ARTIFACTS\nThank you for playing. The Guardians will return, and so can you.", new GUIStyle(body) { fontStyle = FontStyle.Bold });
+            if (GUI.Button(new Rect(w * 0.5f - 110f, column.y + 420f, 220f, 44f), _hub ? "Back to campus (Esc)" : "Continue (Esc)")) _page = Home;
+        }
+
         // ---------------- Quests ----------------
 
         void Quests(Rect panel)
@@ -171,7 +196,7 @@ namespace TheArtifacts.PC.Game
             var y = panel.y + 72f;
             foreach (var g in PrototypeContent.Guardians)
             {
-                var box = new Rect(panel.x, y, panel.width, 150f);
+                var box = new Rect(panel.x, y, panel.width, 132f);
                 var state = Progress.State(profile, g.Id, DateTime.UtcNow);
                 var unlocked = state == DungeonState.Open;
                 Fill(box, unlocked ? new Color(0.14f, 0.12f, 0.08f, 0.95f) : new Color(0.08f, 0.08f, 0.09f, 0.95f));
@@ -181,7 +206,7 @@ namespace TheArtifacts.PC.Game
                     var record = Progress.Record(profile, g.Id);
                     GUI.Label(new Rect(box.x + 14f, box.y + 38f, 600f, 20f),
                         $"Unlocked   wins {record.Wins}   failed attempts since last win {record.FailedSinceWin}   " +
-                        $"drops: {string.Join(", ", g.LootPool.Select(id => PrototypeContent.Artifact(id).Name))}", _small);
+                        (g.LootPool.Count > 0 ? $"drops: {string.Join(", ", g.LootPool.Select(id => PrototypeContent.Artifact(id).Name))}" : "the last fight"), _small);
                     GUI.Label(new Rect(box.x + 14f, box.y + 62f, box.width - 180f, 80f), g.StoryCard, _wrap);
                     if (GUI.Button(new Rect(box.xMax - 140f, box.y + 60f, 120f, 44f), "Fight")) _startFight(g.Id);
                 }
@@ -190,6 +215,10 @@ namespace TheArtifacts.PC.Game
                     var wait = Progress.ReopensAt(profile, g.Id).Value - DateTime.UtcNow;
                     GUI.Label(new Rect(box.x + 14f, box.y + 44f, box.width - 200f, 40f),
                         $"Beaten. The Guardian rests; visit the {g.Landmark} again in {wait.Days} d {wait.Hours} h to challenge it again.", _label);
+                }
+                else if (g.Boss)
+                {
+                    GUI.Label(new Rect(box.x + 14f, box.y + 44f, box.width - 200f, 40f), $"{g.Name} sleeps. Beat every Guardian to wake him.", _label);
                 }
                 else
                 {
@@ -200,7 +229,7 @@ namespace TheArtifacts.PC.Game
                     // Stands in for the mobile game's check-in until it exists (GDD 6.1 first cut).
                     if (GUI.Button(new Rect(box.xMax - 180f, box.y + 60f, 160f, 44f), "Simulate visit (dev)")) SimulateVisit(g.Id);
                 }
-                y += 160f;
+                y += 140f;
             }
         }
 
