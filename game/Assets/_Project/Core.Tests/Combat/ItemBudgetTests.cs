@@ -42,7 +42,7 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots" }));
             Assert.That(PrototypeContent.WithStarterGear("columbia_lions_fang", "columbia_blue_robe"),
-                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_boots" }));
+                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_boots" }), "the dagger in her left hand");
 
             var bare = PrototypeContent.StarterBuild;
             var worn = PrototypeContent.Build(PrototypeContent.WithStarterGear());

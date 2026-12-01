@@ -235,7 +235,7 @@ namespace TheArtifacts.PC.Game
         static readonly (ArtifactSlot slot, int index, string label, int col, int row)[] Slots =
         {
             (ArtifactSlot.Trinket, 0, "Trinket", 0, 0), (ArtifactSlot.Helm, 0, "Helm", 1, 0), (ArtifactSlot.Trinket, 1, "Trinket", 2, 0),
-            (ArtifactSlot.LeftHand, 0, "Left hand", 0, 1), (ArtifactSlot.Armor, 0, "Armor", 1, 1), (ArtifactSlot.RightHand, 0, "Right hand", 2, 1),
+            (ArtifactSlot.LeftHand, 0, "Off hand", 0, 1), (ArtifactSlot.Armor, 0, "Armor", 1, 1), (ArtifactSlot.RightHand, 0, "Main hand", 2, 1),
             (ArtifactSlot.Gloves, 0, "Gloves", 0, 2), (ArtifactSlot.Boots, 0, "Boots", 1, 2),
         };
         const float SlotSize = 84f, BagSize = 76f, Gap = 10f, DragStart = 6f;
@@ -278,10 +278,10 @@ namespace TheArtifacts.PC.Game
             foreach (var (slot, index, label, col, row) in Slots)
             {
                 var box = new Rect(dollLeft + col * (SlotSize + Gap * 2f), panel.y + 70f + row * (SlotSize + 26f), SlotSize, SlotSize);
-                var inSlot = profile.Equipped.Where(id => PrototypeContent.Artifact(id).Slot == slot).ToList();
+                var inSlot = profile.Equipped.Where(id => Progress.SlotOf(profile, id) == slot).ToList();
                 var id = index < inSlot.Count ? inSlot[index] : null;
                 GUI.Label(new Rect(box.x - 10f, box.y - 19f, box.width + 20f, 18f), label, _faintLabel);
-                var hint = dragged == null ? (Color?)null : dragged.Slot == slot ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : new Color(0.25f, 0.08f, 0.08f, 0.6f);
+                var hint = dragged == null ? (Color?)null : dragged.Slot == slot || (dragged.CanOffHand && slot == ArtifactSlot.LeftHand) ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : new Color(0.25f, 0.08f, 0.08f, 0.6f);
                 Fill(box, hint ?? new Color(0.12f, 0.12f, 0.15f, 0.95f));
                 if (id != null && !(_dragFromSlot && _dragging == id)) IconTile(box, PrototypeContent.Artifact(id));
                 slotRects.Add((box, slot, index, id));

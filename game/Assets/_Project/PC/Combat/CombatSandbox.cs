@@ -934,7 +934,8 @@ namespace TheArtifacts.PC.Combat
                 if (model.Model == null) continue;
                 var skins = model.Model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 var clothing = skins.Length > 0 && skins.All(s => s.bones.Length > 0 && s.bones.All(b => b != null && ownBones.ContainsKey(b.name)));
-                var bone = BoneFor(artifact.Slot);
+                var slot = build.SlotOf(artifact);  // her off-hand weapon is in her left hand
+                var bone = BoneFor(slot);
                 var socket = bone != null && ownBones.TryGetValue(bone, out var found) ? found : null;
                 if (!clothing && socket == null) continue;
                 var worn = Instantiate(model.Model, _playerModel, false);
@@ -949,13 +950,28 @@ namespace TheArtifacts.PC.Combat
                     foreach (Transform child in worn.transform)
                         if (child.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) Destroy(child.gameObject);
                 }
-                else worn.transform.SetParent(socket, true);
+                else
+                {
+                    // A weapon's FBX is posed in her right hand. Worn in the left, it is mirrored across her body: the
+                    // same offset from the left hand as it had from the right, turned and flipped to match.
+                    if (slot == ArtifactSlot.LeftHand && artifact.Slot == ArtifactSlot.RightHand
+                        && ownBones.TryGetValue("Hand_R", out var rightHand) && ownBones.TryGetValue("Hand_L", out var leftHand))
+                    {
+                        var t = worn.transform;
+                        var offset = t.localPosition - _playerModel.InverseTransformPoint(rightHand.position);
+                        t.localPosition = _playerModel.InverseTransformPoint(leftHand.position) + new Vector3(-offset.x, offset.y, offset.z);
+                        var q = t.localRotation;
+                        t.localRotation = new Quaternion(q.x, -q.y, -q.z, q.w);
+                        t.localScale = new Vector3(-t.localScale.x, t.localScale.y, t.localScale.z);
+                    }
+                    worn.transform.SetParent(socket, true);
+                }
                 foreach (var skin in worn.GetComponentsInChildren<SkinnedMeshRenderer>(true)) skin.updateWhenOffscreen = true;
                 if (model.Material != null)
                     foreach (var r in worn.GetComponentsInChildren<Renderer>(true))
                         r.sharedMaterials = r.sharedMaterials.Select(_ => model.Material).ToArray();
                 _wornArtifacts.Add(worn);
-                gripping |= artifact.Slot == ArtifactSlot.RightHand;
+                gripping |= slot == ArtifactSlot.RightHand;
                 _playerMotion.Wear(worn.transform);
             }
             _playerMotion.Gripping = gripping;

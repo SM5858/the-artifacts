@@ -45,8 +45,88 @@ namespace TheArtifacts.Core.Tests.Account
 
             Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_lions_fang" }));
             Assert.That(Progress.Owns(p, "hunters_dagger"), Is.True);
-            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null, "the sword takes the Fang's hand");
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger" }));
+            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null);
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_lions_fang", "hunters_dagger" }), "the dagger goes in her other hand");
+        }
+
+        static PlayerProfile Armed()
+        {
+            var p = new PlayerProfile();
+            Progress.GrantStarterGear(p);
+            foreach (var id in new[] { "columbia_lions_fang", "staff_of_alma_mater" }) p.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+            return p;
+        }
+
+        [Test]
+        public void Hands_OneWeaponIsInTheRightHand_ASecondMayBeAnOffHandWeapon()
+        {
+            var p = Armed();
+
+            // One weapon: the right hand, whichever slot it is dropped on.
+            Assert.That(Progress.EquipAt(p, "hunters_dagger", ArtifactSlot.LeftHand), Does.Contain("right hand"), "the off hand is not for a single weapon");
+            Assert.That(p.Equipped, Is.Empty);
+            Assert.That(Progress.EquipAt(p, "hunters_dagger", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("hunters_dagger", (string)null)));
+            Assert.That(Progress.EquipAt(p, "hunters_dagger", ArtifactSlot.LeftHand), Does.Contain("right hand"), "still her only weapon");
+
+            // The Fang dropped on the right hand becomes her main weapon; the dagger it replaces moves to her off hand.
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("columbia_lions_fang", "hunters_dagger")));
+            Assert.That(Progress.SlotOf(p, "hunters_dagger"), Is.EqualTo(ArtifactSlot.LeftHand));
+            Assert.That(Progress.Build(p).Strength, Is.EqualTo(PrototypeContent.StarterBuild.Strength + 20f + 5f), "both count");
+
+            // Both are daggers, so they can change hands: dropping the main weapon on the off hand swaps them.
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.LeftHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("hunters_dagger", "columbia_lions_fang")));
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("columbia_lions_fang", "hunters_dagger")));
+
+            // With the main weapon taken off, the one left is in her right hand.
+            Assert.That(Progress.Unequip(p, "columbia_lions_fang"), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("hunters_dagger", (string)null)));
+        }
+
+        [Test]
+        public void Hands_OnlySomeKindsOfWeaponCanBeOffHand()
+        {
+            var p = Armed();
+            Assert.That(PrototypeContent.Artifact("hunters_dagger").CanOffHand, Is.True);
+            Assert.That(PrototypeContent.Artifact("columbia_lions_fang").CanOffHand, Is.True, "a dagger");
+            Assert.That(PrototypeContent.Artifact("staff_of_alma_mater").CanOffHand, Is.False, "a staff is a main weapon");
+
+            // The staff beside the dagger: fine as the main weapon, refused in the off hand.
+            Assert.That(Progress.EquipAt(p, "hunters_dagger", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.EquipAt(p, "staff_of_alma_mater", ArtifactSlot.LeftHand), Does.Contain("cannot be worn in the off hand"));
+            Assert.That(Progress.Hands(p), Is.EqualTo(("hunters_dagger", (string)null)));
+            Assert.That(Progress.EquipAt(p, "staff_of_alma_mater", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("staff_of_alma_mater", "hunters_dagger")), "the dagger moves to her off hand");
+
+            // The staff cannot change places with it, and a main weapon that cannot be off-hand is replaced, not moved.
+            Assert.That(Progress.EquipAt(p, "staff_of_alma_mater", ArtifactSlot.LeftHand), Does.Contain("cannot be worn in the off hand"));
+            Assert.That(Progress.Unequip(p, "hunters_dagger"), Is.Null);
+            Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.RightHand), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("columbia_lions_fang", (string)null)), "the staff came off");
+
+            // Two main-only weapons can never be held together, and nothing but a hand item goes on a hand.
+            Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_fang", "staff_of_alma_mater" }), Does.Contain("cannot be worn in the off hand"));
+            Assert.That(Progress.EquipAt(p, "hunters_boots", ArtifactSlot.LeftHand), Does.Contain("boots slot"));
+        }
+
+        [Test]
+        public void Hands_PuttingAWeaponOnByItself_LeadsWithTheHigherGrade()
+        {
+            var p = Armed();
+            Assert.That(Progress.ToggleEquip(p, "columbia_lions_fang"), Is.Null);
+            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null);
+            Assert.That(Progress.Hands(p), Is.EqualTo(("columbia_lions_fang", "hunters_dagger")), "the Fang leads whichever was put on first");
+
+            var q = Armed();
+            Assert.That(Progress.ToggleEquip(q, "hunters_dagger"), Is.Null);
+            Assert.That(Progress.ToggleEquip(q, "columbia_lions_fang"), Is.Null);
+            Assert.That(Progress.Hands(q), Is.EqualTo(("columbia_lions_fang", "hunters_dagger")));
+
+            Assert.That(Progress.ToggleEquip(q, "staff_of_alma_mater"), Is.Null);
+            Assert.That(Progress.Hands(q), Is.EqualTo(("staff_of_alma_mater", "hunters_dagger")), "a new main weapon replaces the old; the off hand stays");
         }
 
         [Test]
@@ -241,10 +321,11 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.ToggleEquip(p, "columbia_lions_fang"), Is.Null);
             Assert.That(Progress.ToggleEquip(p, "columbia_blue_robe"), Is.Null);
             Assert.That(Progress.ToggleEquip(p, "staff_of_alma_mater"), Is.Null);
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_blue_robe", "staff_of_alma_mater" }));
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_blue_robe", "staff_of_alma_mater", "columbia_lions_fang" }),
+                "the staff is her main weapon now; the Fang, a dagger, moves to her off hand");
 
             Assert.That(Progress.ToggleEquip(p, "columbia_blue_robe"), Is.Null);
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "staff_of_alma_mater" }));
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "staff_of_alma_mater", "columbia_lions_fang" }));
         }
 
         [Test]
@@ -258,13 +339,13 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.RightHand), Is.Null);
             Assert.That(Progress.EquipAt(p, "columbia_blue_robe", ArtifactSlot.Armor), Is.Null);
             Assert.That(Progress.EquipAt(p, "staff_of_alma_mater", ArtifactSlot.RightHand), Is.Null);
-            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe" }));
+            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe", "columbia_lions_fang" }));
 
             Assert.That(Progress.EquipAt(p, "columbia_lions_fang", ArtifactSlot.Boots), Does.Contain("right hand"));
-            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe" }), "a refused drop changes nothing");
+            Assert.That(p.Equipped, Is.EquivalentTo(new[] { "staff_of_alma_mater", "columbia_blue_robe", "columbia_lions_fang" }), "a refused drop changes nothing");
 
             Assert.That(Progress.Unequip(p, "columbia_blue_robe"), Is.Null);
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "staff_of_alma_mater" }));
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "staff_of_alma_mater", "columbia_lions_fang" }));
         }
 
         [Test]

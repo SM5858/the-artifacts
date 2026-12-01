@@ -342,6 +342,12 @@ namespace TheArtifacts.Core.Combat
 
     public enum Rarity { Relic = 1, Heirloom = 2, Treasure = 3, Mythic = 4 }
 
+    /// <summary>
+    /// Kinds of hand-held item. Daggers, one-handed swords, shields and magic off-hands (tomes, orbs) can be worn in the
+    /// left hand as an off-hand weapon; a staff, or a weapon of no kind, is a main weapon only (ArtifactDef.CanOffHand).
+    /// </summary>
+    public enum WeaponKind { None, Dagger, Sword, Staff, Shield, Tome, Orb }
+
     public sealed class ArtifactDef
     {
         public string Id;
@@ -356,6 +362,16 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public GeneralGrade? General;
         public bool IsGeneral => General.HasValue;
+        /// <summary>
+        /// What kind of weapon it is, for an item held in a hand [DECIDED 2026-12-01 by the student]. Her right hand
+        /// holds her main weapon, her left an off-hand one, and only some kinds can be off-hand weapons
+        /// (<see cref="CanOffHand"/>). See <see cref="PrototypeContent.SlotsOf"/>.
+        /// </summary>
+        public WeaponKind Weapon;
+        /// <summary>It may be worn in the left hand, beside a main weapon: a dagger, a one-handed sword, a shield, or a magic off-hand (a tome, an orb).</summary>
+        public bool CanOffHand => Weapon == WeaponKind.Dagger || Weapon == WeaponKind.Sword || IsOffHandOnly;
+        /// <summary>It is never a main weapon: a shield, a tome, an orb. Such an item's own slot is the left hand.</summary>
+        public bool IsOffHandOnly => Weapon == WeaponKind.Shield || Weapon == WeaponKind.Tome || Weapon == WeaponKind.Orb;
         /// <summary>
         /// A weapon fought with from range (a staff) [DECIDED 2026-11-30 by the student]. It changes only how she moves:
         /// she carries it upright, casts with it, and strikes with it in her own way; every ability and the auto-attack
@@ -398,6 +414,9 @@ namespace TheArtifacts.Core.Combat
         public float RunSpeed => PlayerRules.RunSpeed * (1f + this[StatKind.Speed] / 100f);
 
         public IReadOnlyList<ArtifactDef> Artifacts { get; }
+        readonly Dictionary<ArtifactDef, ArtifactSlot> _slots;
+        /// <summary>The slot an item of this build is worn in (a second weapon is in the left hand, as her off-hand).</summary>
+        public ArtifactSlot SlotOf(ArtifactDef artifact) => _slots.TryGetValue(artifact, out var slot) ? slot : artifact.Slot;
         /// <summary>She holds a ranged weapon (<see cref="ArtifactDef.Ranged"/>): her animations follow it; the rules do not change.</summary>
         public bool IsRanged => Artifacts.Any(a => a.Ranged);
         public int GearScore => Artifacts.Sum(a => (int)a.Rarity);
@@ -406,7 +425,14 @@ namespace TheArtifacts.Core.Combat
         {
             if (baseStats == null) throw new ArgumentNullException(nameof(baseStats));
             Artifacts = (artifacts ?? Enumerable.Empty<ArtifactDef>()).ToArray();
-            if (Artifacts.GroupBy(a => a.Slot).Any(g => g.Count() > SlotCapacity(g.Key)))
+            _slots = PrototypeContent.SlotsOf(Artifacts);
+            // Hands: one main weapon in the right; beside it, at most one off-hand weapon of a kind that may be one.
+            var second = Artifacts.Where(a => a.Slot == ArtifactSlot.RightHand).Skip(1).FirstOrDefault(a => !a.CanOffHand);
+            if (second != null)
+                throw new ArgumentException($"{second.Name} cannot be worn in the off hand (a dagger, a one-handed sword, a shield or a magic off-hand can).");
+            if (Artifacts.Any(a => _slots[a] == ArtifactSlot.LeftHand && a.Weapon != WeaponKind.None) && Artifacts.All(a => _slots[a] != ArtifactSlot.RightHand))
+                throw new ArgumentException("An off-hand item needs a main weapon in the right hand.");
+            if (Artifacts.GroupBy(a => _slots[a]).Any(g => g.Count() > SlotCapacity(g.Key)))
                 throw new ArgumentException("At most one artifact per slot (two trinkets).");
             foreach (var a in Artifacts)
             foreach (StatKind stat in Enum.GetValues(typeof(StatKind)))
@@ -523,7 +549,7 @@ namespace TheArtifacts.Core.Combat
             // proposed.
             new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater",
                 Description = "Intelligence +30%. Skill: Steel Bind, steel vines hold the Guardian in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true,
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }),
@@ -536,7 +562,7 @@ namespace TheArtifacts.Core.Combat
 
             // Columbia Lion statue
             new ArtifactDef { Id = "columbia_lions_fang", Name = "Columbia Lion's Fang", Description = "20% more damage to Beasts",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Heirloom, Strength = 20f, Precision = 12f,
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Heirloom, Strength = 20f, Precision = 12f, Weapon = WeaponKind.Dagger,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Beast, Value = 0.2f }) } },
             // The Pelt's trait [DECIDED 2026-11-30 by the student]: 10% less damage, always, and the skill Beast Form,
             // which raises her stats for 10 s (which stats and by how much: Strength +30% and run speed +20%, 45 s
@@ -642,7 +668,7 @@ namespace TheArtifacts.Core.Combat
         public static readonly IReadOnlyList<ArtifactDef> GeneralItems = new[]
         {
             new ArtifactDef { Id = "hunters_dagger", Name = "Hunter's Dagger", Description = "A plain, reliable dagger. No trait.",
-                Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Strength = 5f },
+                Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Strength = 5f, Weapon = WeaponKind.Dagger },
             new ArtifactDef { Id = "hunters_vest", Name = "Hunter's Vest", Description = "Quilted canvas and leather. No trait.",
                 Slot = ArtifactSlot.Armor, General = GeneralGrade.Standard, Hp = 50f },
             new ArtifactDef { Id = "hunters_boots", Name = "Hunter's Boots", Description = "Sturdy leather ankle boots. No trait.",
@@ -661,8 +687,35 @@ namespace TheArtifacts.Core.Combat
         /// <summary>These items plus the starter gear for every slot they leave empty: a player who has put all of it on.</summary>
         public static string[] WithStarterGear(params string[] artifactIds)
         {
-            var taken = artifactIds.Select(id => Artifact(id).Slot).ToArray();
-            return artifactIds.Concat(StarterItemIds.Where(id => !taken.Contains(Artifact(id).Slot))).ToArray();
+            var worn = artifactIds.ToList();
+            foreach (var id in StarterItemIds)
+            {
+                // It goes on if, worn with the rest, every slot still holds no more than it can.
+                var with = worn.Append(id).Select(Artifact).ToList();
+                var slots = SlotsOf(with);
+                if (with.GroupBy(a => slots[a]).All(g => g.Count() <= PlayerBuild.SlotCapacity(g.Key))) worn.Add(id);
+            }
+            return worn.ToArray();
+        }
+
+        /// <summary>
+        /// The slot each of these items is worn in when they are worn together [main and off hand, DECIDED 2026-12-01 by
+        /// the student]. An item is in its own slot, except a second weapon: of the items whose slot is the right hand,
+        /// the first in the list is her main weapon and stays there; one after it is her off-hand weapon, in the left
+        /// hand, if its kind may be one (<see cref="ArtifactDef.CanOffHand"/>). So a single weapon is always in her
+        /// right hand, and the order of the list says which of two is the main one.
+        /// </summary>
+        public static Dictionary<ArtifactDef, ArtifactSlot> SlotsOf(IEnumerable<ArtifactDef> items)
+        {
+            var main = false;
+            var slots = new Dictionary<ArtifactDef, ArtifactSlot>();
+            foreach (var a in items)
+            {
+                if (a.Slot != ArtifactSlot.RightHand) slots[a] = a.Slot;
+                else if (!main) { slots[a] = ArtifactSlot.RightHand; main = true; }
+                else slots[a] = a.CanOffHand ? ArtifactSlot.LeftHand : ArtifactSlot.RightHand;
+            }
+            return slots;
         }
 
         public static PlayerBuild Build(params string[] artifactIds) =>

@@ -214,31 +214,112 @@ namespace TheArtifacts.Core.Account
             return null;
         }
 
+        // ---------------- Hands: a main weapon in the right, an off-hand weapon in the left [DECIDED 2026-12-01 by the student] ----------------
+
+        static bool HeldInAHand(string id)
+        {
+            var slot = PrototypeContent.Artifact(id).Slot;
+            return slot == ArtifactSlot.RightHand || slot == ArtifactSlot.LeftHand;
+        }
+
+        /// <summary>The slot each of these item ids is worn in when worn together.</summary>
+        static Dictionary<string, ArtifactSlot> Slots(IEnumerable<string> ids) =>
+            PrototypeContent.SlotsOf(ids.Select(PrototypeContent.Artifact)).ToDictionary(kv => kv.Key.Id, kv => kv.Value);
+
+        /// <summary>The slot an equipped item is worn in (her off-hand weapon is in the left hand); its own slot if it is not on.</summary>
+        public static ArtifactSlot SlotOf(PlayerProfile profile, string artifactId) =>
+            Slots(profile.Equipped).TryGetValue(artifactId, out var slot) ? slot : PrototypeContent.Artifact(artifactId).Slot;
+
+        /// <summary>The ids of her main weapon and her off-hand item, null for an empty hand.</summary>
+        public static (string main, string off) Hands(PlayerProfile profile)
+        {
+            var slots = Slots(profile.Equipped);
+            return (profile.Equipped.FirstOrDefault(id => slots[id] == ArtifactSlot.RightHand),
+                    profile.Equipped.FirstOrDefault(id => slots[id] == ArtifactSlot.LeftHand));
+        }
+
+        /// <summary>Puts these two in her hands (either may be null), leaving the rest of what she wears as it is.</summary>
+        static string SetHands(PlayerProfile profile, string main, string off)
+        {
+            var next = profile.Equipped.Where(id => !HeldInAHand(id)).ToList();
+            if (main != null) next.Add(main);  // the main weapon is listed before the off-hand one (PrototypeContent.SlotsOf)
+            if (off != null) next.Add(off);
+            return TryEquip(profile, next);
+        }
+
+        static int Grade(string id) => (int)PrototypeContent.Artifact(id).Rarity;  // 0 for a general item
+
         /// <summary>
-        /// Puts an owned artifact on, replacing whatever filled its slot (a trinket replaces the older trinket when
-        /// both are taken), or takes it off if it is on. Returns null on success, or why it was refused.
+        /// Puts an owned item on, or takes it off if it is on. A weapon goes in her right hand if it is empty. With a
+        /// main weapon already there and the left hand free, the two are held together when one of them may be an
+        /// off-hand weapon, the higher grade as the main one; otherwise the new weapon replaces the main one. Anything
+        /// else replaces whatever filled its slot (a trinket replaces the older trinket when both are taken). Returns
+        /// null on success, or why it was refused. (Dragging onto a hand's slot chooses the hand: <see cref="EquipAt"/>.)
         /// </summary>
         public static string ToggleEquip(PlayerProfile profile, string artifactId)
         {
-            if (profile.Equipped.Contains(artifactId))
-                return TryEquip(profile, profile.Equipped.Where(id => id != artifactId));
+            if (profile.Equipped.Contains(artifactId)) return Unequip(profile, artifactId);
+            var artifact = PrototypeContent.Artifact(artifactId);
+            var (main, off) = Hands(profile);
+            if (artifact.Slot == ArtifactSlot.LeftHand)
+                return main == null ? "An off-hand item needs a main weapon in the right hand." : SetHands(profile, main, artifactId);
+            if (artifact.Slot == ArtifactSlot.RightHand)
+            {
+                if (main == null) return SetHands(profile, artifactId, off);
+                if (off != null) return SetHands(profile, artifactId, off);
+                var old = PrototypeContent.Artifact(main);
+                var newIsMain = !artifact.CanOffHand || (old.CanOffHand && Grade(artifactId) >= Grade(main));
+                if (newIsMain) return SetHands(profile, artifactId, old.CanOffHand ? main : null);
+                return SetHands(profile, main, artifactId);
+            }
 
-            var slot = PrototypeContent.Artifact(artifactId).Slot;
             var next = profile.Equipped.ToList();
-            var sameSlot = next.Where(id => PrototypeContent.Artifact(id).Slot == slot).ToList();
-            if (sameSlot.Count >= PlayerBuild.SlotCapacity(slot)) next.Remove(sameSlot[0]);
+            var sameSlot = next.Where(id => PrototypeContent.Artifact(id).Slot == artifact.Slot).ToList();
+            if (sameSlot.Count >= PlayerBuild.SlotCapacity(artifact.Slot)) next.Remove(sameSlot[0]);
             next.Add(artifactId);
             return TryEquip(profile, next);
         }
 
         /// <summary>
-        /// Puts an owned artifact into a slot the player dropped it on (the equipment screen's drag and drop), replacing
+        /// Puts an owned item into a slot the player dropped it on (the equipment screen's drag and drop), replacing
         /// what was there: for the two trinket slots, <paramref name="index"/> (0 or 1) says which. Returns null on
         /// success, or why it was refused (a helm cannot go in the boots slot).
+        ///
+        /// Hands: the right hand takes any weapon, as her main weapon (the one it replaces becomes her off-hand weapon
+        /// if it may be one and that hand is free). The left hand takes only a dagger, a one-handed sword, a shield or a
+        /// magic off-hand, and only beside a main weapon: with one weapon, it is in her right hand. Dropping her main
+        /// weapon on the left hand swaps the two when the other can be a main weapon.
         /// </summary>
         public static string EquipAt(PlayerProfile profile, string artifactId, ArtifactSlot slot, int index = 0)
         {
             var artifact = PrototypeContent.Artifact(artifactId);
+            if (slot == ArtifactSlot.RightHand || slot == ArtifactSlot.LeftHand)
+            {
+                if (!HeldInAHand(artifactId)) return $"{artifact.Name} goes in the {SlotName(artifact.Slot)} slot.";
+                if (!Owns(profile, artifactId)) return $"You do not own '{artifactId}'.";
+                var (main, off) = Hands(profile);
+                if (slot == ArtifactSlot.RightHand)
+                {
+                    if (artifact.IsOffHandOnly) return $"{artifact.Name} is an off-hand item: it goes in the left hand, beside a main weapon.";
+                    if (main == artifactId) return null;
+                    if (off == artifactId) off = null;
+                    // The weapon she was holding moves to her other hand if it can and that hand is free.
+                    if (off == null && main != null && PrototypeContent.Artifact(main).CanOffHand) off = main;
+                    return SetHands(profile, artifactId, off);
+                }
+                if (!artifact.CanOffHand)
+                    return $"{artifact.Name} cannot be worn in the off hand (a dagger, a one-handed sword, a shield or a magic off-hand can).";
+                if (off == artifactId) return null;
+                if (main == artifactId)
+                {
+                    // Her only weapon stays in her right hand; with a second that can lead, the two swap.
+                    if (off == null || PrototypeContent.Artifact(off).IsOffHandOnly) return "With one weapon, it is held in the right hand.";
+                    return SetHands(profile, off, artifactId);
+                }
+                if (main == null) return "With one weapon, it is held in the right hand: equip a main weapon first.";
+                return SetHands(profile, main, artifactId);
+            }
+
             if (artifact.Slot != slot) return $"{artifact.Name} goes in the {SlotName(artifact.Slot)} slot.";
             var next = profile.Equipped.Where(id => id != artifactId).ToList();
             var inSlot = next.Where(id => PrototypeContent.Artifact(id).Slot == slot).ToList();
@@ -254,9 +335,17 @@ namespace TheArtifacts.Core.Account
             return TryEquip(profile, next);
         }
 
-        /// <summary>Takes an artifact off (dragged out of its slot). Returns null on success.</summary>
-        public static string Unequip(PlayerProfile profile, string artifactId) =>
-            TryEquip(profile, profile.Equipped.Where(id => id != artifactId));
+        /// <summary>
+        /// Takes an item off (dragged out of its slot). Returns null on success. With her main weapon gone, an off-hand
+        /// weapon becomes the main one (a single weapon is in her right hand); an off-hand-only item comes off with it.
+        /// </summary>
+        public static string Unequip(PlayerProfile profile, string artifactId)
+        {
+            var next = profile.Equipped.Where(id => id != artifactId).ToList();
+            if (next.All(id => PrototypeContent.Artifact(id).Slot != ArtifactSlot.RightHand))
+                next.RemoveAll(id => PrototypeContent.Artifact(id).Slot == ArtifactSlot.LeftHand);
+            return TryEquip(profile, next);
+        }
 
         public static string SlotName(ArtifactSlot slot) => slot switch
         {

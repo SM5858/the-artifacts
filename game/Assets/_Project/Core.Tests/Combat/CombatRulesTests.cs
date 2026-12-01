@@ -81,9 +81,26 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
+        public void OffHandFlatStats_AreAddedBeforeTheMainWeaponsMultiplier()
+        {
+            // The Staff multiplies Intelligence by 1.3. An off-hand item's flat Intelligence is added first, so the
+            // Staff multiplies it too, whichever of the two is listed first.
+            var staff = PrototypeContent.Artifact("staff_of_alma_mater");
+            var tome = new ArtifactDef { Id = "test_tome", Name = "Test Tome", Slot = ArtifactSlot.LeftHand, Weapon = WeaponKind.Tome, Intelligence = 10f };
+            var expected = (PrototypeContent.Base.Intelligence + staff.Intelligence + 10f) * 1.3f;
+            Assert.That(new PlayerBuild(PrototypeContent.Base, new[] { staff, tome }).Intelligence, Is.EqualTo(expected).Within(1e-3f));
+            Assert.That(new PlayerBuild(PrototypeContent.Base, new[] { tome, staff }).Intelligence, Is.EqualTo(expected).Within(1e-3f));
+        }
+
+        [Test]
         public void OneArtifactPerSlot()
         {
-            Assert.Throws<System.ArgumentException>(() => PrototypeContent.Build("staff_of_alma_mater", "columbia_lions_fang"));
+            Assert.Throws<System.ArgumentException>(() => PrototypeContent.Build("wreath_of_alma_mater", "columbia_lions_pelt"), "two helms");
+            // Two weapons are a main and an off-hand one, when the second is of a kind that may be off-hand.
+            Assert.Throws<System.ArgumentException>(() => PrototypeContent.Build("columbia_lions_fang", "staff_of_alma_mater"), "a staff is no off-hand weapon");
+            var both = PrototypeContent.Build("staff_of_alma_mater", "columbia_lions_fang");
+            Assert.That(both.SlotOf(PrototypeContent.Artifact("staff_of_alma_mater")), Is.EqualTo(ArtifactSlot.RightHand));
+            Assert.That(both.SlotOf(PrototypeContent.Artifact("columbia_lions_fang")), Is.EqualTo(ArtifactSlot.LeftHand), "a dagger may be");
         }
 
         [Test]
