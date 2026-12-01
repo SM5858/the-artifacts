@@ -29,7 +29,7 @@ This document records how agents are configured: the **in-game agent** (the Guar
 
 ### 2.1 Purpose
 
-Before each attempt, tune the Guardian's stats, skills, and strategy to the challenger, so that players of different strength, including a brand-new one, can each win within a few attempts. Combat itself is real-time and runs without the model.
+Before each attempt, choose the Guardian's skills and strategy for the challenger (the engine sets its stat tier from the challenger's gear score, since 2026-11-30), so that players of different strength, including a brand-new one, can each win within a few attempts. Combat itself is real-time and runs without the model.
 
 ### 2.2 World state versus agent knowledge
 
@@ -44,7 +44,7 @@ The engine owns the authoritative world state. The Guardian receives only the al
 The Guardian ships as a **function-calling interface**: the model must answer by calling one tool.
 
 - **Tool:** `configure_guardian`
-- **Input:** `{ "stat_tier": <one of allowed_tiers>, "skill_ids": [<from skill_pool>], "strategy_id": <one of strategies> }`
+- **Input:** `{ "skill_ids": [<exactly skill_count ids from the skill pool>], "strategy_id": <one of the allowed strategies> }`. The stat tier is not an input: the engine sets it from the gear score and tells the agent what it is (since prompt 0.5.0; before, the agent chose `stat_tier` too).
 - **Context per call:** system instructions + the allowed challenger snapshot + the allowed options.
 - **When:** once at the start of each attempt. No calls during combat.
 - **Location:** `agents/guardian/` — `manifest.json`, `system_prompt.md`, `configure_guardian.schema.json` (the tool's enums are filled per request with the challenger's allowed values). Runtime: `server/GuardianModule`, a UGS Cloud Code C# module that embeds these files; see `server/README.md`. Deterministic tests: `server/GuardianModule.Tests`.
@@ -83,7 +83,7 @@ The allowed range belongs to each Guardian and is the guard against the main des
 | Client timeout | 3.5 s, then the local default Guardian | Server deadline plus the round trip (Section 2.5) |
 | Retries | 0 (fallback instead) | A retry would break the deadline |
 | Input cap | 2,500 tokens per call (raised from 2,000 on 2026-11-30 by the student, for prompt 0.4.0) | Snapshot plus options plus instructions |
-| Output cap | 300 tokens per call | One tool call with three fields |
+| Output cap | 300 tokens per call | One tool call with two fields |
 | Cost per session | **$0.015 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,500 in × $0.30/M + 300 out × $2.50/M = $0.0015/call = $0.015/session (estimated rates). With Claude: $0.0004/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed; a timed-out or failed call is charged the worst case. |
 | Spending limit | **[OPEN]** C4 — total evaluation cap | Set before live evaluation |
 
@@ -140,6 +140,8 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 | 0.2 | 2026-11-16 | Model Claude Haiku 5.5, UGS Cloud Code runtime, Guardian artifact files and server module with fake-model tests (branch `unity-setup`) | Student (Executive Producer); system prompt awaiting my review |
 | 0.3 | 2026-11-28 | Model Gemini (`COURSE_MODEL`, default `gemini-3.5-flash-lite`), Claude kept as the alternative; `tools/LiveEval` for budgeted live trials and a localhost stand-in server; the game's `LocalGuardianBackend` in Editor and development builds. Prompt, schema, validation, and fallback unchanged | Student (Executive Producer), 2026-11-28 |
 | 0.4 | 2026-11-30 | Prompt 0.4.0: the request carries each equipped artifact's trait text and the Guardian's name and creature type, and the prompt tells the agent to choose skills (and the strategy, where the band leaves a choice) from how the build fights, inside the band's rules; equal choices resolve to the first listed, so the same build meets the same Guardian. Tiers, validation, and fallback unchanged. Not yet run against the live model: the input cap is raised from 2,000 to 2,500 tokens (session estimate $0.015, cap $0.04 unchanged); input size and the setups chosen are to be measured | Student (Executive Producer) asked for it 2026-11-30; prompt wording awaiting review |
+| 0.4.1 | 2026-11-30 | Prompt 0.4.1: one phrase follows the artifacts' new traits (the Lion's Pelt takes 10% less damage always; the Columbia Blue Robe survives a killing blow once; no artifact has a timed damage reduction now). Not yet run against the live model | Student (Executive Producer) changed the traits 2026-11-30 |
+| 0.5 | 2026-11-30 | Prompt 0.5.0: the engine sets the stat tier (gear score 0–2 T1, 3–5 T2, 6+ T3; one lower when eased), the skill count (4 up to T2, 5 from T3) and the allowed strategies (T1 Steady; T2 Steady or Reactive; T3 all); the agent chooses only the skills, from the whole pool of eight, and the strategy. `stat_tier` leaves the tool's input; a tier in a model's answer is ignored. Validation and fallback unchanged. Deterministic tests updated; not yet run against the live model | Student (Executive Producer), 2026-11-30 |
 
 ## 6. Open questions
 

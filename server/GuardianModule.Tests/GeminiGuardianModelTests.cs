@@ -67,14 +67,14 @@ namespace GuardianModule.Tests
         public async Task ValidFunctionCall_IsUsed_WithTokensFromUsageMetadata()
         {
             var (model, handler) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""slam"",""cleave"",""charge"",""rings""],""strategy_id"":""steady""}"));
 
             var d = await new GuardianService(model).DecideAsync(new string[0], 2, adaptive: true);
 
             Assert.That(handler.Calls, Is.EqualTo(1), "one call, no retries");
             Assert.That(d.UsedFallback, Is.False);
             Assert.That((d.StatTier, d.StrategyId), Is.EqualTo(("T1", "steady")));
-            Assert.That(d.SkillIds, Is.EqualTo(new[] { "slam", "cleave", "charge" }));
+            Assert.That(d.SkillIds, Is.EqualTo(new[] { "slam", "cleave", "charge", "rings" }));
             Assert.That(d.InputTokens, Is.EqualTo(1234));
             Assert.That(d.OutputTokens, Is.EqualTo(25), "thinking tokens are billed as output");
             Assert.That(d.StopReason, Is.EqualTo("STOP"));
@@ -133,14 +133,14 @@ namespace GuardianModule.Tests
         }
 
         [Test]
-        public async Task OutOfRangeTier_FallsBack()
+        public async Task OutOfRangeStrategy_FallsBack()
         {
             var (model, _) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T5"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""slam"",""cleave"",""charge"",""rings""],""strategy_id"":""combo""}"));
 
             var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
 
-            Assert.That(d.FallbackReason, Is.EqualTo("TierOutOfRange"));
+            Assert.That(d.FallbackReason, Is.EqualTo("StrategyOutOfRange"), "a starter's Guardian is Steady");
         }
 
         [TestCase(HttpStatusCode.BadRequest)]
@@ -181,15 +181,15 @@ namespace GuardianModule.Tests
 
             Assert.That(schema["type"]!.GetValue<string>(), Is.EqualTo("OBJECT"));
             var props = schema["properties"]!.AsObject();
-            Assert.That(props["stat_tier"]!["type"]!.GetValue<string>(), Is.EqualTo("STRING"));
-            Assert.That(props["stat_tier"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()), Is.EqualTo(new[] { "T3", "T4", "T5" }));
+            Assert.That(props.ContainsKey("stat_tier"), Is.False);
+            Assert.That(props["strategy_id"]!["type"]!.GetValue<string>(), Is.EqualTo("STRING"));
             Assert.That(props["skill_ids"]!["type"]!.GetValue<string>(), Is.EqualTo("ARRAY"));
             Assert.That(props["skill_ids"]!["items"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
                 Is.EquivalentTo(request.Space.SkillPool));
             Assert.That(props["strategy_id"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
                 Is.EquivalentTo(request.Space.Strategies));
             Assert.That(schema["required"]!.AsArray().Select(n => n!.GetValue<string>()),
-                Is.EquivalentTo(new[] { "stat_tier", "skill_ids", "strategy_id" }));
+                Is.EquivalentTo(new[] { "skill_ids", "strategy_id" }));
 
             // The request's own schema is untouched (the Claude model still needs additionalProperties: false).
             Assert.That(request.ToolInputSchema["additionalProperties"]!.GetValue<bool>(), Is.False);
@@ -222,7 +222,7 @@ namespace GuardianModule.Tests
         public async Task Vertex_PostsToTheVertexUrl_WithTheBearerToken()
         {
             var (model, handler) = VertexModel(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""slam"",""cleave"",""charge"",""rings""],""strategy_id"":""steady""}"));
 
             var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
 
@@ -311,7 +311,7 @@ namespace GuardianModule.Tests
         public async Task CostEstimate_UsesReportedUsage_AndChargesNothingWithoutACall()
         {
             var (model, _) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""slam"",""cleave"",""charge"",""rings""],""strategy_id"":""steady""}"));
             var answered = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
             Assert.That(CostEstimate.ForDecision(answered, 2000), Is.EqualTo(CostEstimate.Usd(1234, 25)).Within(1e-12));
 
@@ -336,7 +336,7 @@ namespace GuardianModule.Tests
         public async Task ClientParser_ReadsTheServersDecisionJson()
         {
             var (model, _) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T4"",""skill_ids"":[""slam"",""cleave"",""charge""],""strategy_id"":""combo""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""frost"",""slam"",""bind"",""cleave"",""charge""],""strategy_id"":""combo""}"));
             var decision = await new GuardianService(model).DecideAsync(
                 new[] { "wreath_of_alma_mater", "columbia_lions_fang", "columbia_blue_robe" }, 1, adaptive: true, "alma_mater");
 

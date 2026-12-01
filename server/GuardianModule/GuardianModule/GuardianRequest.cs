@@ -54,7 +54,7 @@ namespace GuardianModule
                     ["precision"] = (int)Math.Round(build[StatKind.Precision]),
                     ["speed"] = (int)Math.Round(build[StatKind.Speed]),
                 },
-                new[] { "double_strike", "evade", "lunge", "ultimate_slash", "lightning_bolt", "fire_bolt" },
+                new[] { "double_strike", "evade", "lunge", "ultimate_slash", "lightning_bolt", "fire_bolt", "mana_bolt" },
                 // General items (the starter gear) are not artifacts: their stats are in the totals above.
                 build.Artifacts.Where(a => !a.IsGeneral).Select(a => a.Id),
                 eased);
@@ -80,6 +80,8 @@ namespace GuardianModule
                 {
                     name = guardian.Name,
                     creature_type = guardian.Type.ToString().ToLowerInvariant(),
+                    // Set by the engine from the challenger's gear score; shown so the model knows how hard the fight is.
+                    stat_tier = tiers.Select(t => new { id = t.Id, max_hp = t.MaxHp, tell_multiplier = t.TellMultiplier, def = t.Def, res = t.Res }).FirstOrDefault(),
                 },
                 challenger = new
                 {
@@ -90,11 +92,9 @@ namespace GuardianModule
                 },
                 allowed = new
                 {
-                    stat_tiers = tiers.Select(t => new { id = t.Id, max_hp = t.MaxHp, tell_multiplier = t.TellMultiplier, def = t.Def, res = t.Res }),
                     skills = skills.Select(s => new { id = s.Id, name = s.Name, tell_seconds = s.Tell, base_damage = s.BaseDamage, damage_type = s.DamageType.ToString().ToLowerInvariant(), recovery_seconds = s.Recovery, avoid = HowToAvoid(s), crowd_control = CrowdControl(s) }),
                     strategies = strategies.Select(id => new { id, behavior = StrategyBehavior(id) }),
-                    min_skills = space.MinSkills,
-                    max_skills = space.MaxSkills,
+                    skill_count = space.MaxSkills,
                 },
             };
             var user = JsonSerializer.Serialize(message);
@@ -102,7 +102,6 @@ namespace GuardianModule
             var tool = JsonNode.Parse(ReadResource("Guardian.configure_guardian.schema.json"))!.AsObject();
             var schema = tool["input_schema"]!.AsObject();
             var props = schema["properties"]!.AsObject();
-            props["stat_tier"]!["enum"] = new JsonArray(tiers.Select(t => (JsonNode)t.Id).ToArray());
             props["skill_ids"]!["items"]!["enum"] = new JsonArray(skills.Select(s => (JsonNode)s.Id).ToArray());
             props["strategy_id"]!["enum"] = new JsonArray(strategies.Select(s => (JsonNode)s).ToArray());
 

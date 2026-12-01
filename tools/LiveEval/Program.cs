@@ -132,8 +132,6 @@ Keys and tokens are never printed.
         {
             if (_hang) await Task.Delay(Timeout.Infinite, cancellationToken);
 
-            var tiers = new List<string>(request.Space.StatTiers);
-            tiers.Sort(StringComparer.Ordinal);
             var skills = new List<string>(request.Space.SkillPool);
             skills.Sort(StringComparer.Ordinal);
             var count = Math.Min(Math.Max(request.Space.MinSkills, 1), Math.Min(request.Space.MaxSkills, skills.Count));
@@ -141,7 +139,8 @@ Keys and tokens are never printed.
             strategies.Sort(StringComparer.Ordinal);
             return new ModelAnswer
             {
-                Proposal = new GuardianSetup(tiers[tiers.Count / 2], skills.GetRange(0, count), strategies[0]),
+                // No tier: the engine sets it (PrototypeContent.TierFor).
+                Proposal = new GuardianSetup(null, skills.GetRange(0, count), strategies[0]),
                 InputTokens = request.SystemPrompt.Length / 4 + request.UserMessage.Length / 4,
                 OutputTokens = 30,
                 StopReason = "STUB",

@@ -26,6 +26,19 @@ namespace GuardianModule.Tests
                 Proposal = new GuardianSetup(tier, skills, strategy), InputTokens = 900, OutputTokens = 40, StopReason = "tool_use",
             }));
 
+        /// <summary>
+        /// Answers inside whatever the request allows: as many skills as it asks for (the pool's first), the first allowed
+        /// strategy, and no tier (the engine sets it).
+        /// </summary>
+        public static FakeModel Fitting() =>
+            new FakeModel((request, __) => Task.FromResult(new ModelAnswer
+            {
+                Proposal = new GuardianSetup(null,
+                    PrototypeContent.Skills.Select(s => s.Id).Where(request.Space.SkillPool.Contains).Take(request.Space.MaxSkills),
+                    PrototypeContent.StrategyIds.First(request.Space.Strategies.Contains)),
+                InputTokens = 900, OutputTokens = 40, StopReason = "tool_use",
+            }));
+
         public string ModelId => "fake";
 
         public Task<ModelAnswer> ProposeAsync(GuardianRequest request, CancellationToken ct)
@@ -57,13 +70,14 @@ namespace GuardianModule.Tests
         [Test]
         public async Task ValidProposal_IsUsed_AndTraced()
         {
-            var model = FakeModel.Returning("T1", "steady", "slam", "cleave", "charge");
+            var model = FakeModel.Returning(null, "steady", "slam", "cleave", "charge", "rings");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 2, adaptive: true);
 
             Assert.That(model.Calls, Is.EqualTo(1));
             Assert.That(d.UsedFallback, Is.False);
-            Assert.That(d.StatTier, Is.EqualTo("T1"));
+            Assert.That(d.StatTier, Is.EqualTo("T1"), "set by the engine from gear score 0");
+            Assert.That(d.SkillIds, Is.EqualTo(new[] { "slam", "cleave", "charge", "rings" }), "the model's skills, in its order");
             Assert.That(d.FallbackReason, Is.EqualTo("None"));
             Assert.That(d.InputTokens, Is.EqualTo(900));
             Assert.That(d.SnapshotHash, Has.Length.EqualTo(16));
@@ -73,18 +87,18 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Easing_UnlocksOneTierBelowTheRange_AfterTheGuardiansThreshold()
         {
-            // Alma Mater's pool tops out at Relic: easing after 10 failures. The Lion's has a Mythic: 50.
-            Assert.That(PrototypeContent.EasingThreshold("alma_mater"), Is.EqualTo(10));
-            Assert.That(PrototypeContent.EasingThreshold("columbia_lion"), Is.EqualTo(50));
+            // Every prototype pool now has a Treasure or a Mythic (Alma Mater's since the Staff became Mythic), so
+            // easing unlocks after 50 failures everywhere; 10 is for a pool that tops out at Heirloom.
+            foreach (var g in PrototypeContent.Guardians) Assert.That(PrototypeContent.EasingThreshold(g.Id), Is.EqualTo(50), g.Id);
 
-            var model = FakeModel.Returning("T2", "steady", "slam", "cleave", "charge");
-            var before = await new GuardianService(model).DecideAsync(Geared, 9, adaptive: true, "alma_mater");
+            var model = FakeModel.Fitting();
+            var before = await new GuardianService(model).DecideAsync(Geared, 49, adaptive: true, "alma_mater");
             Assert.That(before.Eased, Is.False);
-            Assert.That(before.FallbackReason, Is.EqualTo("TierOutOfRange"), "T2 is below the geared range (T3-T5)");
+            Assert.That((before.UsedFallback, before.StatTier, before.SkillIds.Length), Is.EqualTo((false, "T3", 5)), "gear score 7");
 
-            var after = await new GuardianService(model).DecideAsync(Geared, 10, adaptive: true, "alma_mater");
+            var after = await new GuardianService(model).DecideAsync(Geared, 50, adaptive: true, "alma_mater");
             Assert.That(after.Eased, Is.True);
-            Assert.That((after.UsedFallback, after.StatTier), Is.EqualTo((false, "T2")));
+            Assert.That((after.UsedFallback, after.StatTier, after.SkillIds.Length), Is.EqualTo((false, "T2", 4)), "one tier lower, with its four skills");
             Assert.That(model.LastRequest.UserMessage, Does.Contain("\"eased\":true"));
 
             var lion = await new GuardianService(model).DecideAsync(Geared, 10, adaptive: true, "columbia_lion");
@@ -94,12 +108,11 @@ namespace GuardianModule.Tests
         [Test]
         public async Task StrongChallenger_IsGreeted_OnlyByTheAdaptiveGuardian()
         {
-            var model = FakeModel.Returning("T4", "steady", "slam", "cleave", "charge");
+            var model = FakeModel.Fitting();
 
             var adaptive = await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true);
             var scripted = await new GuardianService(model).DecideAsync(Geared, 0, adaptive: false);
-            var starter = await new GuardianService(FakeModel.Returning("T1", "steady", "slam", "cleave", "charge"))
-                .DecideAsync(Starter, 0, adaptive: true);
+            var starter = await new GuardianService(FakeModel.Fitting()).DecideAsync(Starter, 0, adaptive: true);
 
             Assert.That(adaptive.Announcement, Does.Contain("worthy challenger"));
             Assert.That(scripted.Announcement, Is.Null);
@@ -124,27 +137,40 @@ namespace GuardianModule.Tests
         }
 
         [Test]
-        public async Task ForcedOutOfRange_UsesDefaultGuardian()
+        public async Task TierFromTheModel_IsIgnored_TheEngineSetsIt()
         {
-            // A starter (gear score 0) may face T1–T3 only.
-            var model = FakeModel.Returning("T5", "steady", "slam", "cleave", "charge");
+            var model = FakeModel.Returning("T5", "steady", "slam", "cleave", "charge", "rings");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
+            Assert.That((d.UsedFallback, d.StatTier), Is.EqualTo((false, "T1")));
+            Assert.That(d.ProposedSetup, Does.Contain("T1").And.Not.Contain("T5"));
+        }
+
+        // A starter (gear score 0) gets T1: exactly four skills from the pool, and Steady.
+        [TestCase("SkillCountOutOfRange", "steady", "slam", "cleave", "charge")]
+        [TestCase("SkillCountOutOfRange", "steady", "slam", "cleave", "charge", "rings", "embers")]
+        [TestCase("SkillOutOfRange", "steady", "slam", "cleave", "charge", "meteor")]
+        [TestCase("DuplicateSkill", "steady", "slam", "cleave", "charge", "slam")]
+        [TestCase("StrategyOutOfRange", "combo", "slam", "cleave", "charge", "rings")]
+        public async Task ForcedOutOfRange_UsesDefaultGuardian(string reason, string strategy, params string[] skills)
+        {
+            var d = await new GuardianService(FakeModel.Returning(null, strategy, skills)).DecideAsync(Starter, 0, adaptive: true);
+
             Assert.That(d.UsedFallback, Is.True);
-            Assert.That(d.FallbackReason, Is.EqualTo("TierOutOfRange"));
-            Assert.That(d.ProposedSetup, Does.Contain("T5"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.FallbackReason, Is.EqualTo(reason));
+            Assert.That(d.StatTier, Is.EqualTo("T3"), "the default Guardian");
+            Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "slam", "charge" }));
         }
 
         [Test]
         public async Task MalformedAnswer_UsesDefaultGuardian()
         {
-            var model = FakeModel.Returning(null, "steady", "slam");
+            var model = FakeModel.Returning(null, null, "slam", "cleave", "charge", "rings");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
-            Assert.That(d.FallbackReason, Is.EqualTo("Malformed"));
+            Assert.That(d.FallbackReason, Is.EqualTo("Malformed"), "no strategy");
         }
 
         [Test]
@@ -182,7 +208,11 @@ namespace GuardianModule.Tests
             var artifact = doc.RootElement.GetProperty("challenger").GetProperty("equipped_artifacts")[0].EnumerateObject().Select(p => p.Name);
 
             Assert.That(root, Is.EquivalentTo(new[] { "guardian", "challenger", "allowed" }));
-            Assert.That(guardian, Is.EquivalentTo(new[] { "name", "creature_type" }));
+            Assert.That(guardian, Is.EquivalentTo(new[] { "name", "creature_type", "stat_tier" }));
+            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("stat_tier").GetProperty("id").GetString(), Is.EqualTo("T3"));
+            Assert.That(doc.RootElement.GetProperty("allowed").EnumerateObject().Select(p => p.Name),
+                Is.EquivalentTo(new[] { "skills", "strategies", "skill_count" }));
+            Assert.That(doc.RootElement.GetProperty("allowed").GetProperty("skill_count").GetInt32(), Is.EqualTo(5));
             Assert.That(challenger, Is.EquivalentTo(new[] { "stats", "abilities", "equipped_artifacts", "eased" }));
             Assert.That(artifact, Is.EquivalentTo(new[] { "id", "name", "slot", "rarity", "trait" }));
 
@@ -210,7 +240,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_LeavesStarterGearOutOfTheArtifacts_ButCountsItsStats()
         {
-            var model = FakeModel.Returning("T1", "steady", "slam", "cleave", "charge");
+            var model = FakeModel.Fitting();
             var d = await new GuardianService(model).DecideAsync(PrototypeContent.WithStarterGear(), 0, adaptive: true);
 
             using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
@@ -241,9 +271,14 @@ namespace GuardianModule.Tests
             await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true);
 
             var props = model.LastRequest.ToolInputSchema["properties"]!.AsObject();
-            var tiers = props["stat_tier"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>());
+            Assert.That(props.ContainsKey("stat_tier"), Is.False, "the engine sets the tier; the model is not asked for it");
+            Assert.That(props["strategy_id"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
+                Is.EqualTo(new[] { "steady", "aggressive", "combo", "reactive" }), "gear score 7: every strategy");
+            Assert.That(props["skill_ids"]!["items"]!["enum"]!.AsArray().Count, Is.EqualTo(8));
 
-            Assert.That(tiers, Is.EqualTo(new[] { "T3", "T4", "T5" }));
+            await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
+            Assert.That(model.LastRequest.ToolInputSchema["properties"]!["strategy_id"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
+                Is.EqualTo(new[] { "steady" }), "gear score 0: Steady only");
             Assert.That(model.LastRequest.ToolInputSchema["additionalProperties"]!.GetValue<bool>(), Is.False);
             Assert.That(model.LastRequest.ToolInputSchema.ToJsonString(), Does.Not.Contain("$ALLOWED"));
         }

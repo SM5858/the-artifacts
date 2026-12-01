@@ -89,6 +89,9 @@ namespace GuardianModule
             decision.InputTokens = answer?.InputTokens ?? 0;
             decision.OutputTokens = answer?.OutputTokens ?? 0;
             decision.StopReason = answer?.StopReason;
+            // The engine sets the tier (PrototypeContent.TierFor); the model chooses only the skills and the strategy.
+            if (answer?.Proposal != null)
+                answer.Proposal = new GuardianSetup(PrototypeContent.TierFor(build.GearScore, eased), answer.Proposal.SkillIds, answer.Proposal.StrategyId);
             decision.ProposedSetup = answer?.Proposal?.ToString();
 
             var result = GuardianSetupValidator.Decide(answer?.Proposal, timer.Elapsed, space, defaultSetup);

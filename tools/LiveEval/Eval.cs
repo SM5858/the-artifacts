@@ -217,7 +217,7 @@ namespace LiveEval
             sb.AppendLine();
             sb.AppendLine($"Scripted baseline (every build, every attempt): `{Setup(baseline)}`");
             sb.AppendLine();
-            sb.AppendLine("| Build | Gear score | Allowed tiers | Setup used | Count | Of which fallback |");
+            sb.AppendLine("| Build | Gear score | Tier (set by the engine) | Setup used | Count | Of which fallback |");
             sb.AppendLine("|---|---|---|---|---|---|");
             foreach (var build in Builds)
             {

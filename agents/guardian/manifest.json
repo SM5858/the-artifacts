@@ -1,7 +1,7 @@
 {
   "name": "guardian",
-  "version": "0.4.0",
-  "description": "Adaptive Guardian: before each attempt, proposes one Guardian setup (stat tier, skills, strategy) tuned to the challenger, chosen only from engine-defined options.",
+  "version": "0.5.0",
+  "description": "Adaptive Guardian: before each attempt, chooses the Guardian's skills and strategy for the challenger, from engine-defined options; the engine sets the stat tier, the number of skills and the allowed strategies from the challenger's gear score.",
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",
   "model": {
@@ -22,8 +22,8 @@
     "blocked": ["GPS and location history", "private player data", "reward rolls", "unequipped inventory"]
   },
   "permissions": {
-    "may": "propose exactly one setup with every field from the allowed options",
-    "may_not": ["raw numeric stats", "skills outside the pool", "change damage, cooldowns, HP, or rewards", "player-facing text", "any other tool"]
+    "may": "choose the skills (exactly the count the engine gives) and one strategy, each from the allowed options",
+    "may_not": ["the stat tier", "raw numeric stats", "skills outside the pool", "change damage, cooldowns, HP, or rewards", "player-facing text", "any other tool"]
   },
   "validation": {
     "validator": "game/Assets/_Project/Core/Guardian/GuardianSetupValidator.cs",
