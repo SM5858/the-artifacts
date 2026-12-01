@@ -33,6 +33,8 @@ namespace TheArtifacts.PC.Combat
         /// <summary>Radians of gait cycle per metre travelled.</summary>
         readonly float _stride;
 
+        /// <summary>The skill being told, or the last one told, sweeps a cone (Cleave, Frost Wave).</summary>
+        bool _coneSkill;
         float _time, _walkPhase, _speed, _moving, _windup, _slump, _tremble, _strike, _flinch, _death, _dt;
         Vec2? _lastPosition;
         float _lastSimTime;
@@ -161,6 +163,8 @@ namespace TheArtifacts.PC.Combat
                 windup = 1f - Mathf.Clamp01(left / sim.TellFor(sim.CurrentSkill));
             }
             _windup = Damp(_windup, windup, 12f, dt);
+            // Which kind of skill the tell is for, kept until the next tell: the lion swipes a paw for a cone.
+            if (ongoing && sim.Phase == GuardianPhase.Tell && sim.CurrentSkill != null) _coneSkill = sim.CurrentSkill.Shape == AreaShape.Cone;
             _slump = Damp(_slump, ongoing && sim.Phase == GuardianPhase.Recovery ? 1f : 0f, 6f, dt);
             _tremble = Damp(_tremble, ongoing && sim.Phase == GuardianPhase.Incapacitated ? 1f : ongoing && sim.IsStaggered ? 0.5f : 0f, 8f, dt);
             _strike = Mathf.Max(0f, _strike - dt / 0.6f);
@@ -255,6 +259,18 @@ namespace TheArtifacts.PC.Combat
             var bob = Mathf.Abs(Mathf.Sin(a * 2f)) * (0.1f + 0.08f * run) * m;
             // Standing, it shifts its weight from paw to paw and breathes hard.
             var shift = Mathf.Sin(t * 0.9f) * (1f - m) * (1f - w);
+
+            // A cone skill [DECIDED 2026-12-01 by the student]: it rears up on its hind legs with both front paws
+            // raised (the tell), then swings its right paw from high on its right down across to its lower left as the
+            // skill lands, and drops back to all fours. "rear" is how far up it is; "across" how far the paw has swung.
+            // The pounce's crouch and lunge (w, s below) are left out of it. (Posed first in Blender with these angles.)
+            var cone = _coneSkill ? 1f : 0f;
+            var rear = Mathf.Max(w, s) * cone;
+            var across = _strike > 0f ? Smooth(Mathf.Clamp01((1f - _strike) / 0.35f)) : 0f;
+            w *= 1f - cone;
+            s *= 1f - cone;
+            p.Strike *= 1f - 0.7f * cone;  // it steps into the swing rather than leaping
+
             Root(p, bob - 0.6f * w + 0.4f * s - 0.25f * sl - 0.2f * tr + 0.04f * p.Breath,
                 8f * w + 12f * s + 5f * sl, 3f * shift);
 
@@ -268,15 +284,21 @@ namespace TheArtifacts.PC.Combat
                 var stand = 6f * shift * side;
                 if (fore)
                 {
-                    Turn(blade, 0.35f * swing + 8f * w - 20f * s);
-                    Turn(upper, 0.65f * swing + 15f * w - 60f * s + 12f * sl + 25f * d + 12f * tr + stand);
-                    Turn(lower, 65f * lift - 20f * w - 25f * s + 30f * d);
-                    Turn(paw, 40f * lift + 15f * w - 30f * s);
-                    Turn(toe, 30f * lift - 30f * s + 10f * w); // the claws spread as it pounces
+                    // Reared: both paws come up in front of the chest; the right one is cocked high and out to its
+                    // right, then cuts down and across to the left.
+                    var right = side < 0f;
+                    var raise = -25f * rear + (right ? -40f * rear * (1f - across) + 60f * rear * across : 0f);
+                    var aside = right ? 35f * rear * (1f - across) - 50f * rear * across : -10f * rear;
+                    Turn(blade, 0.35f * swing + 8f * w - 20f * s - 10f * rear);
+                    Turn(upper, 0.65f * swing + 15f * w - 60f * s + 12f * sl + 25f * d + 12f * tr + stand + raise, aside);
+                    Turn(lower, 65f * lift - 20f * w - 25f * s + 30f * d + (right ? 20f * rear * (1f - across) - 10f * rear * across : 35f * rear));
+                    Turn(paw, 40f * lift + 15f * w - 30f * s + 30f * rear);
+                    Turn(toe, 30f * lift - 30f * s + 10f * w - 30f * rear * across); // the claws spread as it pounces or swipes
                 }
                 else
                 {
-                    Turn(upper, swing - 30f * w + 40f * s - 22f * sl - 30f * d - 12f * tr - stand);
+                    // Reared, the hips tip back (below); the hind legs turn the other way and stay planted.
+                    Turn(upper, swing - 30f * w + 40f * s - 22f * sl - 30f * d - 12f * tr - stand + 22f * rear);
                     Turn(lower, -45f * lift - 30f * w + 30f * s - 25f * sl - 30f * d);
                     Turn(paw, 45f * lift + 40f * w - 20f * s + 20f * sl + 30f * d);
                     Turn(toe, 25f * lift - 20f * w + 15f * s);
@@ -289,15 +311,16 @@ namespace TheArtifacts.PC.Combat
 
             // A supple spine: it bends side to side through three joints with the walk.
             var sway = Mathf.Sin(a) * m;
-            Turn("Hips", 0f, 9f * sway, 5f * sway + 3f * shift);
-            Spread(new[] { "Spine", "Spine2", "Chest" }, p.Breath * 4.5f - 8f * w + 4f * s + 8f * run * Mathf.Sin(a * 2f) * m,
-                -18f * sway, p.Shake - 3f * shift);
+            // Reared, the back rises joint by joint to stand it nearly upright, and turns with the swing.
+            Turn("Hips", -22f * rear, 9f * sway, 5f * sway + 3f * shift);
+            Spread(new[] { "Spine", "Spine2", "Chest" }, p.Breath * 4.5f - 8f * w + 4f * s + 8f * run * Mathf.Sin(a * 2f) * m - 36f * rear,
+                -18f * sway + (15f * (1f - across) - 25f * across) * rear, p.Shake - 3f * shift);
 
             // The head: low and level while it stalks, scanning when it stands; it roars in the tell and bites.
             var look = (Mathf.PerlinNoise(t * 0.45f, 4.2f) - 0.5f) * 80f * (1f - m) * (1f - w);
-            var roar = Mathf.Max(s, Mathf.Clamp01((w - 0.4f) * 2f));
+            var roar = Mathf.Max(Mathf.Max(s, Mathf.Clamp01((w - 0.4f) * 2f)), 0.8f * rear);
             var snarl = Mathf.Clamp01(Mathf.PerlinNoise(t * 0.5f, 8.8f) * 2.5f - 1.3f) * (1f - m) * (1f - w);
-            Spread(new[] { "Neck", "Neck2" }, 18f * m + 20f * w - 28f * s + 25f * sl + 20f * tr + 25f * d - 10f * snarl,
+            Spread(new[] { "Neck", "Neck2" }, 18f * m + 20f * w - 28f * s + 25f * sl + 20f * tr + 25f * d - 10f * snarl + 40f * rear,
                 look * 0.6f + 6f * sway);
             Turn("Head", -12f * m - 18f * w - 20f * roar + 10f * sl + p.Breath * 3f - 8f * snarl,
                 look * 0.4f + p.Shake * 1.5f, 8f * Mathf.Sin(t * 0.6f) * (1f - m));
