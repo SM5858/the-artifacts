@@ -141,18 +141,26 @@ namespace TheArtifacts.PC.Editor
 
         // (skill id, clip, seconds into the clip when its blow lands). The moments were measured in a throwaway Unity
         // project as when a hand moves fastest in the clip played on that Guardian (2026-12-01); "*" is any other skill.
+        // One clip to a skill, so no two skills of a Guardian look alike (chosen from strips of each clip on the Sage).
         static readonly (string Skill, string Clip, float Impact)[] MageSkills =
         {
-            ("cleave", "Combo_Attack_01_01", 0.18f), ("frost", "Combo_Attack_01_02", 0.12f), ("slam", "Skill_03", 0.32f),
-            ("charge", "Run_Attack_01", 0.28f), ("rings", "Ultimate_Attack_All", 0.47f), ("embers", "Attack_01_01", 0.70f),
-            ("fury", "Buff", 0.70f), ("bind", "Attack_02_01", 1.07f), ("holy_arrow", "Combo_Attack_02_01", 0.17f),
-            ("judgement", "Skill_05", 0.33f), ("*", "Skill_04", 0.38f),
+            // Undead (Alma Mater)
+            ("bone_spikes", "Combo_Attack_01_01", 0.18f), ("wail", "Attack_Up_01", 0.17f), ("frost", "Combo_Attack_01_02", 0.12f), ("bind", "Attack_02_01", 1.07f),
+            // Mage (Alma Mater and the Origin Sage)
+            ("embers", "Combo_Attack_04_01", 0.40f), ("rings", "Ultimate_Attack_All", 0.47f), ("arcane_lance", "Combo_Attack_05_01", 0.12f), ("hex", "Attack_01_02", 0.18f),
+            // Elemental (the Origin Sage)
+            ("arc_burst", "Skill_02_01_Start", 1.03f), ("prism_beam", "Parry_Counter_Attack_L", 0.18f), ("flux_ring", "Combo_Attack_04_03", 0.83f), ("surge", "Buff", 0.70f),
+            // The artifacts' skills
+            ("steel_bind", "Attack_01_01", 0.70f), ("holy_arrow", "Combo_Attack_02_01", 0.17f), ("judgement", "Skill_05", 0.33f),
+            ("*", "Skill_03", 0.32f),
         };
         static readonly (string Skill, string Clip, float Impact)[] GolemSkills =
         {
-            ("cleave", "attack03", 1.67f), ("frost", "attack01", 1.85f), ("slam", "attack_ground01", 1.85f),
-            ("charge", "attack_DashAtk", 2.25f), ("rings", "attack_whirlwind", 1.08f), ("embers", "attack_throwstone", 4.95f),
-            ("fury", "attack_foot_left", 1.68f), ("bind", "attack_ground02", 1.00f), ("*", "attack04", 1.32f),
+            // Construct (the Book Keeper)
+            ("slam", "attack_ground01", 1.85f), ("stomp", "attack_foot_left", 1.68f), ("crushing_blow", "attack01", 1.85f), ("rubble_throw", "attack_throwstone", 4.95f),
+            // Earth
+            ("quake", "attack_jumpAtk", 1.02f), ("rockfall", "attack04", 1.32f), ("fissure", "attack03", 1.67f), ("mire", "attack_whirlwind", 1.08f),
+            ("*", "attack_ground02", 1.00f),
         };
 
         /// <summary>
