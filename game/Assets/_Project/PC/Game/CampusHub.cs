@@ -56,6 +56,7 @@ namespace TheArtifacts.PC.Game
             ("alma_mater", 513f, 566f, 0f),       // where the map draws the Alma Mater, on Low Library's lower steps
             ("columbia_lion", 456f, 440f, -90f),  // the empty notch at the top-right of the lawn below Havemeyer, facing east
             ("book_keeper", 465f, 722f, 0f),      // by Lerner Hall, home of the Columbia bookstore, at the foot of South Field
+            ("origin_sage", 396f, 629.5f, -90f),  // the boss: before the main gate, at the west end of College Walk, facing in
         };
 
         /// <summary>
@@ -375,6 +376,7 @@ namespace TheArtifacts.PC.Game
 
             BuildSteps(stone);
             Tree(lit);
+            MainGate(stone, lit);
             foreach (var f in Fountains) Fountain(Local(f.x, f.y), stone, lit);
 
             foreach (var (id, x, y, yaw) in Landmarks)
@@ -1069,6 +1071,7 @@ namespace TheArtifacts.PC.Game
                 DungeonState.Open => $"Enter: challenge {guardian.Name}",
                 DungeonState.Resting => RestingText(profile, Nearby),
                 DungeonState.Revisit => $"E: visit the {guardian.Landmark} again (simulated check-in)",
+                _ when guardian.Boss => $"{guardian.Name} sleeps. Beat every Guardian to wake him.",
                 _ => $"E: visit the {guardian.Landmark} (simulated check-in) to open its dungeon",
             };
             var panel = new Rect(w * 0.5f - 300f, h - 120f, 600f, 52f);
@@ -1414,6 +1417,158 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>The big tree (tools/campus_buildings big_tree), about 9 m tall; its trunk blocks the way.</summary>
+        /// <summary>Map x of the main gate (the west end of College Walk) and the walk's north and south edges there (Dodge, Pulitzer).</summary>
+        const float GateX = 379f, GateNorth = 612.5f, GateSouth = 646.5f;
+
+        /// <summary>
+        /// The main gate at Broadway [DECIDED 2026-12-01 by the student, from a photograph of it]: black wrought iron
+        /// between stone piers, shut. The double gate in the middle rises in a sweep to its centre, every bar ending in
+        /// a spear point, with a panel of scrollwork where the leaves meet and a gilded palmette above it; lower railings
+        /// run from its piers to the buildings on either side. Built from boxes and lines, in the gate's own frame
+        /// (x along it, south positive; y up), and hidden during a fight like the statues.
+        /// </summary>
+        void MainGate(Material stone, Shader lit)
+        {
+            var iron = new Material(lit);
+            iron.SetColor("_BaseColor", new Color(0.035f, 0.035f, 0.04f));
+            iron.SetFloat("_Metallic", 0.7f);
+            iron.SetFloat("_Smoothness", 0.45f);
+            var gilt = new Material(lit);
+            gilt.SetColor("_BaseColor", new Color(0.78f, 0.6f, 0.3f));
+            gilt.SetFloat("_Metallic", 0.9f);
+            gilt.SetFloat("_Smoothness", 0.6f);
+
+            var mid = (GateNorth + GateSouth) * 0.5f;
+            var half = (GateSouth - GateNorth) * 0.5f * MetresPerUnit;  // metres from the middle to a building
+            var gate = new GameObject("Main Gate").transform;
+            gate.SetParent(_root, false);
+            gate.localPosition = Local(GateX, mid);
+            gate.localRotation = Quaternion.Euler(0f, 90f, 0f);  // its x runs south along the map's y
+            Raise(gate, HeightAt(GateX + 2f, mid));
+            _landmarkProps.Add(gate.gameObject);
+            _blocked.Add(Rect.MinMaxRect(GateX - 1.5f, GateNorth - 1f, GateX + 1.5f, GateSouth + 1f));
+
+            Transform Part(PrimitiveType type, string name, Vector3 at, Vector3 size, Material m, float roll = 0f)
+            {
+                var go = GameObject.CreatePrimitive(type);
+                go.name = name;
+                UnityEngine.Object.Destroy(go.GetComponent<Collider>());
+                go.transform.SetParent(gate, false);
+                go.transform.localPosition = at;
+                go.transform.localRotation = Quaternion.Euler(0f, 0f, roll);
+                go.transform.localScale = size;
+                go.GetComponent<Renderer>().sharedMaterial = m;
+                return go.transform;
+            }
+            // A bar from the ground to a height, with a collar and a spear point.
+            void Bar(float x, float top, float thick = 0.055f)
+            {
+                Part(PrimitiveType.Cube, "Bar", new Vector3(x, top * 0.5f, 0f), new Vector3(thick, top, thick), iron);
+                Part(PrimitiveType.Sphere, "Collar", new Vector3(x, top, 0f), new Vector3(0.13f, 0.1f, 0.13f), iron);
+                Part(PrimitiveType.Cube, "Spear", new Vector3(x, top + 0.22f, 0f), new Vector3(0.13f, 0.13f, 0.03f), iron, 45f);
+                Part(PrimitiveType.Cube, "Spear tip", new Vector3(x, top + 0.42f, 0f), new Vector3(0.035f, 0.34f, 0.03f), iron);
+            }
+            // A rail from one point to another (in the gate's plane).
+            void Rail(Vector2 a, Vector2 b, float thick = 0.07f)
+            {
+                var d = b - a;
+                Part(PrimitiveType.Cube, "Rail", new Vector3((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, 0f),
+                    new Vector3(d.magnitude + 0.02f, thick, thick), iron, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+            }
+            void Pier(float x, float height)
+            {
+                Part(PrimitiveType.Cube, "Pier", new Vector3(x, height * 0.5f, 0f), new Vector3(1f, height, 1f), stone);
+                Part(PrimitiveType.Cube, "Pier cap", new Vector3(x, height + 0.12f, 0f), new Vector3(1.3f, 0.24f, 1.3f), stone);
+                Part(PrimitiveType.Sphere, "Pier ball", new Vector3(x, height + 0.6f, 0f), new Vector3(0.7f, 0.7f, 0.7f), stone);
+            }
+
+            // The double gate: 8 m between its piers, 3.5 m at the hinges sweeping up to 5.4 m where the leaves meet.
+            const float open = 4f, low = 3.5f, high = 5.4f, gap = 0.36f;
+            float Top(float x) => low + (high - low) * Mathf.Pow(1f - Mathf.Clamp01(Mathf.Abs(x) / open), 1.6f);
+            Pier(-open - 0.5f, 4.6f);
+            Pier(open + 0.5f, 4.6f);
+            var bars = Mathf.RoundToInt(open / gap);
+            for (var i = -bars; i <= bars; i++)
+            {
+                var x = i * gap;
+                if (Mathf.Abs(i) == 1) continue;        // the scrollwork panel stands either side of the middle
+                Bar(x, Top(x), i == 0 ? 0.08f : 0.055f);
+                if (i == bars) continue;
+                // Two rails follow the sweep under the spear points; a third runs level near the ground.
+                var next = (i + 1) * gap;
+                Rail(new Vector2(x, Top(x) - 0.45f), new Vector2(next, Top(next) - 0.45f));
+                Rail(new Vector2(x, Top(x) - 0.95f), new Vector2(next, Top(next) - 0.95f), 0.05f);
+            }
+            Rail(new Vector2(-open, 0.3f), new Vector2(open, 0.3f), 0.09f);
+            Rail(new Vector2(-open, 0.75f), new Vector2(open, 0.75f), 0.05f);
+
+            // Scrollwork where the leaves meet: a column of S-scrolls on each side of the middle bar.
+            LineRenderer Wire(string name, Vector3[] points, float width, Material m)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(gate, false);
+                var line = go.AddComponent<LineRenderer>();
+                line.useWorldSpace = false;
+                line.positionCount = points.Length;
+                line.SetPositions(points);
+                line.widthMultiplier = width;
+                line.numCornerVertices = 2;
+                line.sharedMaterial = m;
+                line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return line;
+            }
+            for (var side = -1; side <= 1; side += 2)
+                for (var y = 0.95f; y < high - 1.2f; y += 0.62f)
+                {
+                    // One S: two spirals of opposite hand, one above the other.
+                    var points = new List<Vector3>();
+                    for (var k = 0; k <= 20; k++)
+                    {
+                        var a = k / 20f * Mathf.PI * 1.75f;
+                        var r = 0.15f * (1f - 0.75f * k / 20f);
+                        points.Add(new Vector3(side * (gap * 0.5f + 0.02f) + side * r * Mathf.Cos(a) * 0.9f - side * 0.02f, y + 0.15f - r * Mathf.Sin(a), 0f));
+                    }
+                    points.Reverse();
+                    for (var k = 0; k <= 20; k++)
+                    {
+                        var a = k / 20f * Mathf.PI * 1.75f;
+                        var r = 0.15f * (1f - 0.75f * k / 20f);
+                        points.Add(new Vector3(side * (gap * 0.5f + 0.02f) - side * r * Mathf.Cos(a) * 0.9f + side * 0.02f, y + 0.46f + r * Mathf.Sin(a), 0f));
+                    }
+                    Wire("Scroll", points.ToArray(), 0.035f, iron);
+                }
+
+            // The gilded palmette over the middle: seven leaves fanning from one root, the outer ones curling out.
+            for (var leaf = -3; leaf <= 3; leaf++)
+            {
+                var lean = leaf * 17f * Mathf.Deg2Rad;
+                var length = 0.95f - 0.09f * Mathf.Abs(leaf);
+                var points = new Vector3[10];
+                for (var k = 0; k < points.Length; k++)
+                {
+                    var t = k / (points.Length - 1f);
+                    var curl = lean + Mathf.Sign(leaf) * 0.9f * t * t * (Mathf.Abs(leaf) / 3f);
+                    points[k] = new Vector3(Mathf.Sin(curl) * length * t, high + 0.1f + Mathf.Cos(curl) * length * t, 0f);
+                }
+                var line = Wire("Palmette leaf", points, 0.13f, gilt);
+                line.widthCurve = new AnimationCurve(new Keyframe(0f, 0.5f), new Keyframe(0.6f, 1f), new Keyframe(1f, 0.25f));
+                line.numCapVertices = 3;
+            }
+
+            // Railings from the gate's piers to the buildings: level, lower, each with an end pier by the wall.
+            for (var side = -1; side <= 1; side += 2)
+            {
+                var from = open + 1f;
+                var to = half - 0.5f;
+                if (to - from < 0.5f) continue;
+                Pier(side * to, 3.6f);
+                var count = Mathf.Max(1, Mathf.RoundToInt((to - 0.5f - from) / gap));
+                for (var i = 0; i <= count; i++) Bar(side * Mathf.Lerp(from, to - 0.5f, i / (float)count), 3f);
+                Rail(new Vector2(side * from, 2.6f), new Vector2(side * (to - 0.5f), 2.6f));
+                Rail(new Vector2(side * from, 0.3f), new Vector2(side * (to - 0.5f), 0.3f), 0.09f);
+            }
+        }
+
         void Tree(Shader lit)
         {
             var prefab = Resources.Load<GameObject>("big_tree");
