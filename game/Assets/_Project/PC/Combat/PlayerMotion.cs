@@ -81,6 +81,25 @@ namespace TheArtifacts.PC.Combat
 
         /// <summary>A weapon is in her right hand: the fingers close around its grip (CombatSandbox.WearArtifacts).</summary>
         public bool Gripping { get; set; }
+        /// <summary>
+        /// She holds a staff or another ranged weapon [2026-11-30, the student]: she carries it upright (the weapon arm
+        /// barely swings as she runs, so it does not wave about) and casts with it, lifting it and levelling its head at
+        /// the foe, instead of thrusting her left hand.
+        /// </summary>
+        public bool Ranged { get; set; }
+
+        /// <summary>
+        /// A staff is a big weapon: her strikes with it take this many times as long as a blade's (the swing is larger
+        /// and slower). Only how it looks; the fight's timing is the engine's.
+        /// </summary>
+        const float StaffSwingTime = 1.35f;
+        /// <summary>A blow struck with the weapon (not a dash, not a cast).</summary>
+        bool Striking => _action == Action.Slash || _action == Action.Double || _action == Action.Lunge || _action == Action.Overpower;
+        /// <summary>How fast the current action's clock runs.</summary>
+        float ActionRate => Ranged && Striking ? 1f / StaffSwingTime : 1f;
+        /// <summary>A timed stat buff is running (CombatSim.StatBuffRemaining): she glows with the aura.</summary>
+        public bool Empowered { get; set; }
+        float _empowered;
 
         // A worn cape's bones (tools/blender/make_cape.py: Cape_R1-4, Cape_C1-4, Cape_L1-4): each row swings on a spring
         // toward a trail set by how she moves, so it streams back as she runs, swings out as she turns or sidesteps,
@@ -153,7 +172,8 @@ namespace TheArtifacts.PC.Combat
         {
             switch (e.Type)
             {
-                case CombatEventType.GuardianDamaged when e.Id == "auto": Play(Action.Slash); break;
+                // A blade's auto-attack is shown as it lands; a staff's swing starts earlier (auto_swing, below) and lands after its wind-up.
+                case CombatEventType.GuardianDamaged when e.Id == "auto" && !Ranged: Play(Action.Slash); break;
                 case CombatEventType.GuardianDamaged when e.Id == "ultimate_slash": Play((_ultimateCut++ & 1) == 0 ? Action.Slash : Action.Double); break;
                 case CombatEventType.PlayerDamaged when e.Amount > 0f: _flinch = 1f; break;
                 case CombatEventType.PlayerKnockedBack: _knock = 1f; break;
@@ -166,6 +186,7 @@ namespace TheArtifacts.PC.Combat
                         case "UltimateSlash": break;  // each blink's blow plays its own cut
                         case "Overpower": Play(Action.Overpower); break;
                         case "Evade": Play(Action.Dash); break;
+                        case "auto_swing": Play(Action.Slash); break;  // a staff's auto-attack beginning
                         case "Guard": case "auto_attack_on": case "auto_attack_off": break;
                         default: Play(Action.Cast, 0.6f); break; // the bolts and artifact skills
                     }
@@ -230,7 +251,8 @@ namespace TheArtifacts.PC.Combat
             _leap = -1f;
             _action = Action.None;
             _from = _current = Key.Zero;
-            Trail = Aura = 0f;
+            Trail = Aura = _empowered = 0f;
+            Empowered = false;
             _lastPosition = null;
             _velocity = Vec2.Zero;
             _root.localPosition = _rootPosition;
@@ -259,7 +281,7 @@ namespace TheArtifacts.PC.Combat
             _fall = alive ? 0f : Mathf.Min(1f, _fall + dt / 0.9f);
             _leap = alive ? sim.LeapProgress : -1f;
             _gap = sim.DistanceToGuardian;
-            if (_action != Action.None && (_actionTime += dt) >= _actionLength)
+            if (_action != Action.None && (_actionTime += dt * ActionRate) >= _actionLength)
             {
                 _action = Action.None;
                 _fromWeight = 0f;
@@ -296,7 +318,7 @@ namespace TheArtifacts.PC.Combat
             _moving = Damp(_moving, speed > 0.5f ? 1f : 0f, 8f, dt);
             _runPhase += dt * Mathf.Min(speed, 12f) * Stride;
             _guard = Damp(_guard, 0f, 14f, dt);
-            if (_action != Action.None && (_actionTime += dt) >= _actionLength)
+            if (_action != Action.None && (_actionTime += dt * ActionRate) >= _actionLength)
             {
                 _action = Action.None;
                 _fromWeight = 0f;
@@ -397,6 +419,22 @@ namespace TheArtifacts.PC.Combat
             var cast = _action == Action.Cast ? 1f : 0f;
             var k = cast * Bell(0f, 0.35f, 0.6f);
             var s = cast * Bell(0.3f, 0.5f, 1f);
+            // A blow with a staff: it is drawn back over her shoulder (back) and swung down in a great arc in front of her
+            // (swing); twice for Double Strike. Zero with a blade, whose blows are the clips' own.
+            float back = 0f, swing = 0f;
+            if (Ranged && Striking)
+            {
+                if (_action == Action.Double)
+                {
+                    back = Mathf.Max(Bell(0f, 0.1f, 0.26f), Bell(0.42f, 0.54f, 0.68f));
+                    swing = Mathf.Max(Bell(0.12f, 0.3f, 0.5f), Bell(0.56f, 0.76f, 1f));
+                }
+                else
+                {
+                    back = Bell(0f, 0.28f, 0.52f);
+                    swing = Bell(0.34f, 0.6f, 1f);
+                }
+            }
 
             // The attack clip's pose at this moment, faded in from whatever pose she was in (CrossFade).
             var clip = _action != Action.None && Clips.TryGetValue(_action, out var keys) ? Sample(keys, _actionTime) : Key.Zero;
@@ -404,7 +442,9 @@ namespace TheArtifacts.PC.Combat
             var p = fade >= 1f ? clip : Key.Lerp(_from, clip, fade);
             _current = p;
             Trail = p.Trail;
-            Aura = p.Aura;
+            // A timed stat buff (the Pelt's Beast Form) keeps a steady aura about her while it lasts.
+            _empowered = Damp(_empowered, Empowered ? 1f : 0f, 6f, _dt);
+            Aura = Mathf.Max(p.Aura, 0.45f * _empowered);
             // Feet planted: the stance and steps of a clip give way to the run while she moves.
             var plant = 1f - m;
             var arms = Mathf.Max(p.ArmR, p.ArmL);
@@ -488,8 +528,11 @@ namespace TheArtifacts.PC.Combat
             Turn("Hips", 0f, 8f * twist + p.HipYaw);
             // A runner's forward lean (about 25° through spine and chest), kept while she swings or casts on the move;
             // the neck and head tip back so she still looks ahead.
-            Turn("Spine", 16f * m + breath * 1.5f - 10f * fl + p.SpinePitch, -6f * twist - 10f * s + p.SpineYaw);
-            Turn("Chest", 9f * m + breath * 2f - 6f * fl + p.ChestPitch, -8f * twist - 15f * s + p.ChestYaw, p.ChestRoll);
+            // A cast turns her trunk behind the casting hand: the left for a bare-handed spell, the right for a staff.
+            var staff = Ranged ? 1f : 0f;
+            var side = 1f - 2f * staff;
+            Turn("Spine", 16f * m + breath * 1.5f - 10f * fl + p.SpinePitch - 8f * back + 14f * swing, -6f * twist - 10f * s * side + p.SpineYaw);
+            Turn("Chest", 9f * m + breath * 2f - 6f * fl + p.ChestPitch, -8f * twist - 15f * s * side + p.ChestYaw, p.ChestRoll);
             // The head keeps its eyes on the foe: it turns back against the trunk's twist and lean.
             var trunkYaw = p.HipYaw + p.SpineYaw + p.ChestYaw;
             Turn("Neck", -8f * m + 4f * g - 0.4f * (p.ChestPitch + p.SpinePitch), -0.4f * trunkYaw);
@@ -502,10 +545,15 @@ namespace TheArtifacts.PC.Combat
             // attack the clip aims the upper arm and forearm (in the chest's frame, so they ride the trunk's turn) and
             // turns the forearm so the blade faces where the clip wants it.
             Turn("Shoulder_R", -6f * g);
-            Turn("UpperArm_R", -run * 45f * Mathf.Sin(a) - 70f * g + 10f * fl, -20f * g, -20f * g);
-            Aim("UpperArm_R", p.UpperR, null, p.ArmR);
-            Turn("LowerArm_R", -70f * run - 100f * g - 15f * stand * (1f - p.ArmR));
-            Aim("LowerArm_R", p.ForeR, p.BladeR, p.ArmR);
+            // With a staff: a small swing and a slight carry forward as she runs; to cast, the arm draws it up (k) and
+            // drives it forward (s) until the staff lies almost level, its head toward the foe; to strike, the arm goes
+            // back over the shoulder and comes down through a wide arc until the head is past level in front of her. The
+            // clips' blade aims are for a short blade held forward, so with a staff they are not used.
+            var bladeAim = p.ArmR * (1f - staff);
+            Turn("UpperArm_R", Mathf.Lerp(-run * 45f * Mathf.Sin(a), -run * 8f * Mathf.Sin(a) - 10f * run - 25f * k - 50f * s + 40f * back - 120f * swing, staff) - 70f * g + 10f * fl, -20f * g, -20f * g);
+            Aim("UpperArm_R", p.UpperR, null, bladeAim);
+            Turn("LowerArm_R", Mathf.Lerp(-70f * run - 15f * stand * (1f - p.ArmR), -22f * run - 8f * stand - 15f * k - 28f * s - 20f * back - 25f * swing, staff) - 100f * g);
+            Aim("LowerArm_R", p.ForeR, p.BladeR, bladeAim);
             Turn("Hand_R", p.WristR);
             // A closed fist around a held weapon (the handle crosses the palm; tools/blender/prepare_artifact.py).
             _grip = Damp(_grip, Gripping ? 1f : 0f, 12f, _dt);
@@ -515,12 +563,14 @@ namespace TheArtifacts.PC.Combat
             // The spell hand: hangs at her side (RelaxLeftArm), swings with the run like the weapon arm; winds up bent at
             // the elbow and thrusts forward, palm out, to cast (the forearm rolls the palm down, the wrist tips the fingers
             // up); across the body on guard; in an attack it balances the blow (the clip aims it).
-            Turn("Shoulder_L", -8f * s - 6f * g);
-            Turn("UpperArm_L", run * 45f * Mathf.Sin(a) + 15f * k - 75f * s - 70f * g + 10f * fl, 0f, -12f * k + 20f * g);
+            // With a staff the left hand does not cast: it stays at her side (kL, sL are the cast's share for this arm).
+            float kL = k * (1f - staff), sL = s * (1f - staff), castL = cast * (1f - staff);
+            Turn("Shoulder_L", -8f * sL - 6f * g);
+            Turn("UpperArm_L", run * 45f * Mathf.Sin(a) + 15f * kL - 75f * sL - 70f * g + 10f * fl, 0f, -12f * kL + 20f * g);
             Aim("UpperArm_L", p.UpperL, null, p.ArmL);
-            Turn("LowerArm_L", -70f * run - 15f * s - 95f * k - 100f * g - 15f * stand * (1f - p.ArmL) * (1f - cast), 0f, -90f * s);
+            Turn("LowerArm_L", -70f * run - 15f * sL - 95f * kL - 100f * g - 15f * stand * (1f - p.ArmL) * (1f - castL), 0f, -90f * sL);
             Aim("LowerArm_L", p.ForeL, null, p.ArmL);
-            Turn("Hand_L", -60f * s + 6f * Mathf.Sin(t * 12f) * k);
+            Turn("Hand_L", -60f * sL + 6f * Mathf.Sin(t * 12f) * kL);
         }
 
         /// <summary>

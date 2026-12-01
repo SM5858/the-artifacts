@@ -236,6 +236,63 @@ namespace TheArtifacts.PC.Combat
             return mesh;
         }
 
+        /// <summary>
+        /// A steady magical glow fixed to a held weapon (the crystal in the head of the Staff of Alma Mater): a soft
+        /// pulsing core, motes that drift up out of it, and a light of the same colour. It is a child of the weapon, so it
+        /// goes when the weapon is taken off.
+        /// </summary>
+        public static GameObject WeaponGlow(Transform weapon, Vector3 worldPosition, Color color)
+        {
+            var root = new GameObject("Weapon Glow");
+            root.transform.SetParent(weapon, false);
+            root.transform.position = worldPosition;
+            var additive = Additive(SoftDot(64));
+
+            var core = Particles("Glow Core", root.transform, additive, local: true);
+            {
+                var main = core.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.32f, 0.5f);
+                main.startColor = new ParticleSystem.MinMaxGradient(color, Color.Lerp(color, Color.white, 0.6f));
+                main.maxParticles = 40;
+                var emission = core.emission;
+                emission.rateOverTime = 9f;
+                var fade = core.colorOverLifetime;
+                fade.enabled = true;
+                fade.color = Fade(0.55f);
+            }
+            var motes = Particles("Glow Motes", root.transform, additive, local: false);
+            {
+                var main = motes.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.3f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
+                main.startColor = new ParticleSystem.MinMaxGradient(color, Color.white);
+                main.maxParticles = 80;
+                var emission = motes.emission;
+                emission.rateOverTime = 16f;
+                var shape = motes.shape;
+                shape.enabled = true;
+                shape.shapeType = ParticleSystemShapeType.Sphere;
+                shape.radius = 0.12f;
+                var velocity = motes.velocityOverLifetime;
+                velocity.enabled = true;
+                velocity.space = ParticleSystemSimulationSpace.World;
+                velocity.x = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+                velocity.y = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+                velocity.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+                var fade = motes.colorOverLifetime;
+                fade.enabled = true;
+                fade.color = Fade(1f);
+            }
+            var light = root.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.range = 5f;
+            light.intensity = 2.5f;
+            light.shadows = LightShadows.None;
+            return root;
+        }
+
         static ParticleSystem Particles(string name, Transform parent, Material material, bool local)
         {
             var go = new GameObject(name);

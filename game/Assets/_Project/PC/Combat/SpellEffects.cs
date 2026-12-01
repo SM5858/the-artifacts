@@ -15,6 +15,11 @@ namespace TheArtifacts.PC.Combat
         const float BallHeight = 1.3f;
         static readonly Color FireCore = new Color(1f, 0.85f, 0.45f);
         static readonly Color FireEdge = new Color(1f, 0.35f, 0.05f);
+        /// <summary>Mana Bolt: plain mana, pale blue-violet, with no element's colour.</summary>
+        static readonly Color ManaCore = new Color(0.85f, 0.9f, 1f);
+        static readonly Color ManaEdge = new Color(0.45f, 0.5f, 1f);
+        /// <summary>Which bolts in flight are Mana Bolts (the rest are fireballs).</summary>
+        readonly HashSet<int> _manaBolts = new HashSet<int>();
         static readonly Color Bolt = new Color(0.75f, 0.9f, 1f);
         static readonly Color SlowRing = new Color(0.45f, 0.75f, 1f);
         static readonly Color RootRing = new Color(0.75f, 0.4f, 1f);
@@ -59,7 +64,12 @@ namespace TheArtifacts.PC.Combat
             {
                 alive.Add(p.Id);
                 var at = TelegraphMeshes.ToWorld(p.Position, BallHeight);
-                if (!_balls.TryGetValue(p.Id, out var ball)) ball = (Fireball(at), at);
+                if (!_balls.TryGetValue(p.Id, out var ball))
+                {
+                    var mana = p.Kind == Ability.ManaBolt;
+                    if (mana) _manaBolts.Add(p.Id);
+                    ball = (mana ? BoltInFlight(at, ManaCore, ManaEdge, 0.55f) : BoltInFlight(at, FireCore, FireEdge, 1f), at);
+                }
                 ball.Go.transform.position = at;
                 ball.Go.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(Time.time * 40f + p.Id));
                 _balls[p.Id] = (ball.Go, at);
@@ -70,7 +80,13 @@ namespace TheArtifacts.PC.Combat
                 var (go, last) = _balls[id];
                 var onGuardian = Vector3.Distance(new Vector3(last.x, 0f, last.z), TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f))
                                  <= sim.Guardian.BodyRadius + PlayerRules.FireBoltRadius + 1f;
-                Explode(last, onGuardian ? 1f : 0.45f);
+                if (_manaBolts.Remove(id))
+                {
+                    // A Mana Bolt ends in a small pale flash, not a fireball's blast.
+                    Burst(last, 0.3f, 1.6f, 0.15f, Color.white, 0f);
+                    Burst(last, 0.5f, 2.8f, 0.3f, ManaEdge, 5f);
+                }
+                else Explode(last, onGuardian ? 1f : 0.45f);
                 Object.Destroy(go);
                 _balls.Remove(id);
             }
@@ -90,6 +106,7 @@ namespace TheArtifacts.PC.Combat
             UpdateSparksAndRings();
             _billboards.RemoveAll(t => t == null);
             if (_camera != null) foreach (var t in _billboards) t.rotation = _camera.transform.rotation;
+            UpdateVines(sim);
             UpdateAim(sim, player, aiming, aimPoint);
             UpdateStatusRing(sim, player);
         }
@@ -98,6 +115,9 @@ namespace TheArtifacts.PC.Combat
         {
             foreach (var b in _balls.Values) Object.Destroy(b.Go);
             _balls.Clear();
+            _manaBolts.Clear();
+            _vinesFrom = _vinesUntil = -100f;
+            foreach (var vine in _vines) vine.enabled = false;
             foreach (var b in _bursts) Object.Destroy(b.Go);
             _bursts.Clear();
             foreach (var s in _strikes)
@@ -117,27 +137,28 @@ namespace TheArtifacts.PC.Combat
 
         // ---------------- Fire ----------------
 
-        GameObject Fireball(Vector3 at)
+        /// <summary>A bolt in flight: a fireball (orange, full size) or a Mana Bolt (pale blue, smaller).</summary>
+        GameObject BoltInFlight(Vector3 at, Color core, Color edge, float size)
         {
-            var go = new GameObject("Fireball");
+            var go = new GameObject("Bolt");
             go.transform.SetParent(_parent, false);
             go.transform.position = at;
-            // A white-hot core inside a larger orange glow, both camera-facing soft dots.
-            Sprite(go.transform, 1.5f, FireCore);
-            Sprite(go.transform, 3.4f, FireEdge * 0.9f);
+            // A bright core inside a larger glow, both camera-facing soft dots.
+            Sprite(go.transform, 1.5f * size, core);
+            Sprite(go.transform, 3.4f * size, edge * 0.9f);
             var trail = go.AddComponent<TrailRenderer>();
             trail.sharedMaterial = _glow;
             trail.time = 0.4f;
-            trail.widthMultiplier = 2.2f;
+            trail.widthMultiplier = 2.2f * size;
             trail.widthCurve = AnimationCurve.EaseInOut(0f, 1f, 1f, 0f);
-            trail.colorGradient = Gradient(FireCore, FireEdge, 1f);
+            trail.colorGradient = Gradient(core, edge, 1f);
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.minVertexDistance = 0.1f;
             var light = go.AddComponent<Light>();
             light.type = LightType.Point;
-            light.color = FireEdge;
-            light.range = 12f;
-            light.intensity = 8f;
+            light.color = edge;
+            light.range = 12f * size;
+            light.intensity = 8f * size;
             light.shadows = LightShadows.None;
             return go;
         }
@@ -454,6 +475,84 @@ namespace TheArtifacts.PC.Combat
             {
                 var a = i / (float)n * Mathf.PI * 2f;
                 line.SetPosition(i, centre + new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius));
+            }
+        }
+
+        // ---------------- Steel Bind (the Staff of Alma Mater): steel vines rise from the floor and coil round the Guardian ----------------
+
+        const int VineCount = 7, VinePoints = 30;
+        const float VineGrow = 0.4f, VineRetract = 0.35f;
+        readonly List<LineRenderer> _vines = new List<LineRenderer>();
+        Material _steel;
+        float _vinesFrom = -100f, _vinesUntil = -100f, _vineRadius = 1f, _vineHeight = 3f;
+
+        /// <summary>
+        /// Starts the bind: vines of steel break out of the floor in a ring around the Guardian, climb it in coils (half
+        /// winding one way, half the other) and hold it for <paramref name="seconds"/>, then sink back.
+        /// </summary>
+        /// <param name="radius">The Guardian's body radius.</param>
+        /// <param name="height">The Guardian's height: the vines climb to about three quarters of it.</param>
+        public void SteelBind(Vector3 guardian, float radius, float height, float seconds)
+        {
+            if (_vines.Count == 0)
+            {
+                var lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit != null)
+                {
+                    _steel = new Material(lit);
+                    _steel.SetColor("_BaseColor", new Color(0.58f, 0.6f, 0.64f));
+                    _steel.SetFloat("_Metallic", 1f);
+                    _steel.SetFloat("_Smoothness", 0.62f);
+                }
+                for (var i = 0; i < VineCount; i++)
+                {
+                    var vine = Line("Steel Vine", VinePoints, 0.2f, false);
+                    if (_steel != null) vine.sharedMaterial = _steel;
+                    // Thick where it leaves the floor, thin at its tip.
+                    vine.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.7f, 0.7f), new Keyframe(1f, 0.15f));
+                    vine.numCornerVertices = 3;
+                    vine.numCapVertices = 3;
+                    vine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    _vines.Add(vine);
+                }
+            }
+            _vineRadius = Mathf.Max(0.4f, radius);
+            _vineHeight = Mathf.Max(1f, height);
+            _vinesFrom = Time.time;
+            _vinesUntil = Time.time + seconds;
+            // The floor breaks where they come up.
+            Ring(new Vector3(guardian.x, 0.1f, guardian.z), _vineRadius * 0.8f, _vineRadius + 2.6f, 0.45f, new Color(0.7f, 0.72f, 0.78f));
+        }
+
+        void UpdateVines(CombatSim sim)
+        {
+            if (_vines.Count == 0) return;
+            var now = Time.time;
+            var showing = now < _vinesUntil + VineRetract;
+            foreach (var vine in _vines) vine.enabled = showing;
+            if (!showing) return;
+
+            // How much of each vine is out of the floor: it climbs fast, holds, then sinks back.
+            var grow = Mathf.Clamp01((now - _vinesFrom) / VineGrow);
+            var reach = grow * grow * (3f - 2f * grow) * (1f - Mathf.Clamp01((now - _vinesUntil) / VineRetract));
+            var centre = TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f);
+            for (var v = 0; v < _vines.Count; v++)
+            {
+                var start = v * Mathf.PI * 2f / _vines.Count;
+                var winding = (v & 1) == 0 ? 1f : -1f;
+                var turns = 1.1f + 0.25f * (v % 3);          // some coil tighter than others
+                var top = _vineHeight * (0.6f + 0.07f * (v % 4));
+                for (var k = 0; k < VinePoints; k++)
+                {
+                    var t = k / (VinePoints - 1f) * reach;    // how far along the whole vine this point is
+                    var angle = start + winding * turns * Mathf.PI * 2f * t;
+                    // It leaves the floor a step outside the body and closes onto it within the first third.
+                    var close = Mathf.Clamp01(t * 3f);
+                    var r = Mathf.Lerp(_vineRadius + 1.1f, _vineRadius * 0.95f + 0.12f, close * close * (3f - 2f * close));
+                    // A slow shiver while it holds, strongest at the tip.
+                    r += 0.05f * t * Mathf.Sin(now * 9f + v * 1.7f + t * 6f);
+                    _vines[v].SetPosition(k, centre + new Vector3(Mathf.Cos(angle) * r, top * t, Mathf.Sin(angle) * r));
+                }
             }
         }
 

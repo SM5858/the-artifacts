@@ -12,7 +12,7 @@ namespace TheArtifacts.PC
     /// </summary>
     public static class GameAudio
     {
-        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory, UltimateCry, Hurt, Lightning, Fire, GuardianSkill }
+        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory, UltimateCry, Hurt, Lightning, Fire, GuardianSkill, Roar }
 
         /// <summary>
         /// Sounds the student chose from downloaded libraries [DECIDED 2026-11-28 by the student], trimmed into
@@ -30,6 +30,8 @@ namespace TheArtifacts.PC
             [Sound.Lightning] = new[] { "Audio/lightning" },
             [Sound.Fire] = new[] { "Audio/fire" },
             [Sound.GuardianSkill] = new[] { "Audio/guardian_skill" },
+            // Beast Form (the Lion's Pelt). No recording yet: until Art/Resources/Audio/roar.wav exists, Roar() below is used.
+            [Sound.Roar] = new[] { "Audio/roar" },
         };
 
         const int Rate = 44100;
@@ -95,6 +97,7 @@ namespace TheArtifacts.PC
                 Sound.Crumble => Crumble(rng),
                 Sound.Bag => Bag(rng),
                 Sound.Equip => Equip(rng),
+                Sound.Roar => Roar(rng),
                 _ => new float[1],
             };
             Normalize(data, sound == Sound.Step || sound == Sound.StepStone ? 0.5f : 0.9f);
@@ -116,6 +119,45 @@ namespace TheArtifacts.PC
             // A few milliseconds' fade at the end, so nothing clicks.
             var fade = Mathf.Min(d.Length, Rate / 200);
             for (var i = 0; i < fade; i++) d[d.Length - 1 - i] *= i / (float)fade;
+        }
+
+        /// <summary>
+        /// A big cat's roar, about 1.6 s: a rough, low voice (a pulse train near 95 Hz that sags to 60 Hz, its pitch
+        /// shaking from pulse to pulse) and breath, both shaped by three wide throat resonances that open and close
+        /// again, with the slow flutter of a growl, swelling fast and dying away.
+        /// </summary>
+        static float[] Roar(System.Random r)
+        {
+            var d = Buffer(1.6f);
+            var formants = new[] { (new BandPass { Q = 3f }, 330f, 1f), (new BandPass { Q = 3.5f }, 780f, 0.7f), (new BandPass { Q = 4f }, 1500f, 0.3f) };
+            var breath = new BandPass { Q = 1.2f };
+            float phase = 0f, jitter = 0f, flutterPhase = 0f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var u = t / 1.6f;
+                // Swells in 0.12 s, holds, then falls away over the last second.
+                var envelope = Mathf.Min(1f, t / 0.12f) * Mathf.Pow(1f - Mathf.Clamp01((u - 0.3f) / 0.7f), 1.6f);
+                var open = Mathf.Sin(Mathf.PI * Mathf.Pow(u, 0.6f));  // the mouth opening and closing
+                var pitch = Mathf.Lerp(95f, 60f, u) * (1f + 0.08f * jitter);
+                phase += pitch / Rate;
+                if (phase >= 1f)
+                {
+                    phase -= 1f;
+                    jitter = Noise(r);  // each pulse a little early or late: the roughness of the voice
+                }
+                // A sharp pulse each cycle (rich in overtones), plus breath.
+                var voice = Mathf.Pow(1f - phase, 6f) * 2f - 0.28f;
+                var source = voice + 0.35f * breath.Next(Noise(r), 900f);
+                var sample = 0f;
+                foreach (var (filter, freq, gain) in formants)
+                    sample += gain * filter.Next(source, freq * (0.8f + 0.45f * open));
+                flutterPhase += 24f / Rate;
+                var flutter = 1f - 0.35f * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * flutterPhase));
+                // Soft clipping thickens it.
+                d[i] = (float)Math.Tanh(2.2f * sample * envelope * flutter);
+            }
+            return d;
         }
 
         /// <summary>A state-variable band-pass, retuned every sample.</summary>

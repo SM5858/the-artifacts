@@ -13,4 +13,6 @@ Sounds the student chose [DECIDED 2026-11-28], trimmed for the game into `game/A
 | `fire`: Fire Bolt | `fire-sound-effects-224089.mp3` | alice_soundz | The first of its two bursts, 2.3 s, faded out |
 | `guardian_skill`: a Guardian skill landing | `combat-impact-352458.mp3` | universfield | The first 0.55 s |
 
-Every other sound (swish, battle grunt, evade wind, crumbling, bag, buckle) is synthesised in code: `game/Assets/_Project/PC/Audio/GameAudio.cs`.
+Every other sound (swish, battle grunt, evade wind, crumbling, bag, buckle, and the roar of Beast Form) is synthesised in code: `game/Assets/_Project/PC/Audio/GameAudio.cs`.
+
+The roar is a stand-in: a recording saved as `game/Assets/_Project/Art/Resources/Audio/roar.wav` replaces it with no code change (add its row to the table above).

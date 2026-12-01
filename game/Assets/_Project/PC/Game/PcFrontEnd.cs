@@ -15,7 +15,7 @@ namespace TheArtifacts.PC.Game
     public sealed class PcFrontEnd
     {
         /// <summary>None: no page is open, the campus hub is showing.</summary>
-        enum Page { None, SignIn, Quests, Equipment }
+        enum Page { None, SignIn, Quests, Equipment, Stats, Skills }
 
         readonly Action<string> _startFight;
         /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
@@ -44,6 +44,17 @@ namespace TheArtifacts.PC.Game
 
         public void ShowQuests() => _page = GameSession.SignedIn ? Page.Quests : Page.SignIn;
         public void ShowEquipment() => _page = GameSession.SignedIn ? Page.Equipment : Page.SignIn;
+        /// <summary>The stats window (S on campus): opens it, or closes it if it is open.</summary>
+        public void ToggleStats() => Toggle(Page.Stats);
+        /// <summary>The skill window (K on campus): opens it, or closes it if it is open.</summary>
+        public void ToggleSkills() => Toggle(Page.Skills);
+
+        void Toggle(Page page)
+        {
+            if (!GameSession.SignedIn) return;
+            _skillPressed = _skillDragging = null;
+            _page = _page == page ? Home : page;
+        }
 
         /// <summary>Back to the home screen (the hub or the quest list); the sign-in page stays until she signs in.</summary>
         public void Close()
@@ -76,7 +87,9 @@ namespace TheArtifacts.PC.Game
                 return;
             }
             // On campus the equipment page leaves the left of the screen to the character.
-            if (!(_hub && _page == Page.Equipment)) Fill(new Rect(0f, 0f, w, h), new Color(0.03f, 0.03f, 0.05f, 0.82f));
+            // The stats and skill windows also lie over the campus, which stays in view.
+            if (!(_hub && (_page == Page.Equipment || _page == Page.Stats || _page == Page.Skills)))
+                Fill(new Rect(0f, 0f, w, h), new Color(0.03f, 0.03f, 0.05f, 0.82f));
             panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
             GUI.enabled = !_busy;
             switch (_page)
@@ -84,6 +97,8 @@ namespace TheArtifacts.PC.Game
                 case Page.SignIn: SignIn(panel); break;
                 case Page.Quests: Quests(panel); break;
                 case Page.Equipment: Equipment(new Rect(0f, 0f, w, h)); break;
+                case Page.Stats: StatsPage(); break;
+                case Page.Skills: SkillsPage(new Rect(0f, 0f, w, h)); break;
             }
             GUI.enabled = true;
             if (_card != null) StoryCard(w, h);
@@ -343,6 +358,131 @@ namespace TheArtifacts.PC.Game
             _dragOffset = new Vector2(BagSize * 0.5f, BagSize * 0.5f);
             _status = null;
             e.Use();
+        }
+
+        // ---------------- Stats window (S) ----------------
+
+        void StatsPage()
+        {
+            var r = new Rect(20f, 20f, 270f, 330f);
+            StatsWindow(r, Progress.Build(GameSession.Profile));
+            GUI.Label(new Rect(r.x + 12f, r.yMax - 28f, r.width - 24f, 22f), "S or Esc: close", _small);
+        }
+
+        // ---------------- Skill window (K) ----------------
+
+        // Skills [DECIDED 2026-11-30 by the student]: the twelve skill buttons with the skill on each. Drag a skill onto
+        // another button to cast it from there in the next fight; the skill that was on that button takes the one it
+        // came from. Her abilities and her equipped artifacts' skills share the same buttons.
+        static readonly Dictionary<string, (string name, string text)> AbilityText = new Dictionary<string, (string, string)>
+        {
+            [nameof(Ability.DoubleStrike)] = ("Double Strike", "Two quick cuts."),
+            [nameof(Ability.Evade)] = ("Evade", "A dash that carries her through an attack, and out of a slow or a root."),
+            [nameof(Ability.Lunge)] = ("Lunge", "A leap onto the Guardian and a downward cut."),
+            [nameof(Ability.UltimateSlash)] = ("Ultimate Slash", "A storm of blows. Only while the Guardian is open after its attack (it glows green)."),
+            [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
+            [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
+            [nameof(Ability.ManaBolt)] = ("Mana Bolt", "A bolt of plain mana that follows the Guardian and always lands. Weak, cheap, quick to cast again. No element."),
+        };
+        const float KeyTile = 104f;
+        /// <summary>The skill under the pressed mouse button, and the one being dragged (after it moved a little).</summary>
+        string _skillPressed, _skillDragging;
+        Vector2 _skillPressedAt;
+
+        void SkillsPage(Rect screen)
+        {
+            var profile = GameSession.Profile;
+            var keys = Progress.SkillKeys(profile);
+            var e = Event.current;
+            var panel = new Rect(screen.center.x - 360f, screen.center.y - 230f, 720f, 460f);
+            Fill(panel, new Color(0.04f, 0.04f, 0.06f, 0.92f));
+            GUI.Label(new Rect(panel.x + 16f, panel.y + 8f, 300f, 36f), "Skills", _title);
+            if (GUI.Button(new Rect(panel.xMax - 136f, panel.y + 12f, 120f, 30f), _hub ? "Campus (Esc)" : "Back")) _page = Home;
+            GUI.Label(new Rect(panel.x + 16f, panel.y + 46f, panel.width - 32f, 22f),
+                "Drag a skill onto the button you want. The next fight uses this layout.", _small);
+
+            var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
+            var tiles = new Rect[keys.Length];
+            string hovered = null;
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var r = new Rect(left + (i % 6) * (KeyTile + Gap), panel.y + 84f + (i / 6) * (KeyTile + Gap + 6f), KeyTile, KeyTile);
+                tiles[i] = r;
+                var over = r.Contains(e.mousePosition);
+                var target = _skillDragging != null && over;
+                Fill(r, target ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : keys[i] != null ? new Color(0.14f, 0.16f, 0.22f, 0.95f) : new Color(0.09f, 0.09f, 0.11f, 0.95f));
+                if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);
+                // The key cap, top left.
+                Fill(new Rect(r.x + 4f, r.y + 4f, 24f, 22f), new Color(0f, 0f, 0f, 0.6f));
+                GUI.Label(new Rect(r.x + 4f, r.y + 4f, 24f, 22f), Progress.SkillButtonNames[i], _faintLabel);
+                if (over && keys[i] != null) hovered = keys[i];
+            }
+
+            // What the skill under the cursor (or in hand) does.
+            var shown = _skillDragging ?? hovered;
+            var info = new Rect(panel.x + 16f, panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 6f, panel.width - 32f, 96f);
+            Fill(info, new Color(0.08f, 0.08f, 0.1f, 0.9f));
+            if (shown != null)
+            {
+                var (name, text) = SkillText(shown);
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), name, _label);
+                GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), text, _wrapPlain);
+            }
+            else GUI.Label(info, "Point at a skill to see what it does.", _faint);
+            GUI.Label(new Rect(panel.x + 16f, panel.yMax - 30f, panel.width - 32f, 22f), "K or Esc: close     A: auto-attack on/off (not a skill button)", _small);
+            if (_busy) return;
+
+            if (e.type == EventType.MouseDown && e.button == 0)
+            {
+                for (var i = 0; i < tiles.Length; i++)
+                    if (keys[i] != null && tiles[i].Contains(e.mousePosition))
+                    {
+                        _skillPressed = keys[i];
+                        _skillPressedAt = e.mousePosition;
+                        _status = null;
+                        e.Use();
+                    }
+            }
+            else if (e.type == EventType.MouseDrag && _skillPressed != null)
+            {
+                if (_skillDragging == null && (e.mousePosition - _skillPressedAt).magnitude > DragStart) _skillDragging = _skillPressed;
+                e.Use();
+            }
+            else if (e.type == EventType.MouseUp && _skillPressed != null)
+            {
+                var id = _skillDragging;
+                _skillPressed = _skillDragging = null;
+                e.Use();
+                if (id == null) return;
+                for (var i = 0; i < tiles.Length; i++)
+                    if (tiles[i].Contains(e.mousePosition) && keys[i] != id)
+                    {
+                        SaveEquip(Progress.SetSkillKey(profile, id, i));
+                        return;
+                    }
+            }
+            if (_skillDragging != null)
+            {
+                var r = new Rect(e.mousePosition.x - KeyTile * 0.5f, e.mousePosition.y - KeyTile * 0.5f, KeyTile, KeyTile);
+                Fill(r, new Color(0.25f, 0.22f, 0.12f, 0.8f));
+                SkillTile(r, _skillDragging);
+            }
+        }
+
+        /// <summary>A skill's name and what it does: an ability's own text, or the artifact's name and trait.</summary>
+        static (string name, string text) SkillText(string id)
+        {
+            if (AbilityText.TryGetValue(id, out var ability)) return ability;
+            var artifact = PrototypeContent.Artifact(id);
+            return ($"{artifact.Name} (artifact skill)", artifact.Description);
+        }
+
+        /// <summary>A skill on its button: an artifact's picture when it has one, and the skill's name.</summary>
+        void SkillTile(Rect r, string id)
+        {
+            var icon = AbilityText.ContainsKey(id) ? null : Icon(id);
+            if (icon != null) GUI.DrawTexture(new Rect(r.x + 22f, r.y + 6f, r.width - 44f, r.height - 44f), icon, ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(r.x + 6f, icon != null ? r.yMax - 38f : r.y + 30f, r.width - 12f, icon != null ? 34f : r.height - 36f), SkillText(id).name, _tile);
         }
 
         /// <summary>Current stats, each with how much the equipped artifacts add to the bare character (+100).</summary>

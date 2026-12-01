@@ -119,6 +119,7 @@ namespace TheArtifacts.PC.Combat
             Ability.UltimateSlash => "R Ultimate Slash",
             Ability.LightningBolt => "T Lightning",
             Ability.FireBolt => "F Fire Bolt",
+            Ability.ManaBolt => "Mana Bolt",
             _ => a.ToString(),
         };
 
@@ -158,10 +159,11 @@ namespace TheArtifacts.PC.Combat
         Ability _pendingAbility;
         SkillBarSlot _pendingArtifactSkill;
         bool _pendingAutoToggle;
-        /// <summary>The player's skill bar order, kept across retries; reapplied when it still fits the build.</summary>
-        string[] _preferredBar;
-        /// <summary>The first slot clicked when rearranging the skill bar, or None.</summary>
-        SkillBarSlot _swapFrom;
+        /// <summary>
+        /// The skill on each of the twelve skill buttons for this fight (Progress.SkillButtonNames; null for none): an
+        /// ability's name or an artifact's id, as the player laid them out in the campus skill window (K).
+        /// </summary>
+        string[] _skillKeys = new string[Progress.SkillButtonNames.Count];
         /// <summary>Screen areas of the HUD (GUI coordinates); clicks there do not aim at the floor.</summary>
         readonly List<Rect> _hudRects = new List<Rect>();
         string _reward;
@@ -268,7 +270,6 @@ namespace TheArtifacts.PC.Combat
             if (id != guardianId)
             {
                 guardianId = id;
-                _preferredBar = null;
                 ApplyGuardianLook();
             }
             // Fight where the quest began: the campus around the arena, in another dimension.
@@ -353,6 +354,9 @@ namespace TheArtifacts.PC.Combat
             if (_frontEnd.Open)
             {
                 if (kb.escapeKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.Close();
+                // S and K also close their own windows, or switch from another page (never while typing a sign-in).
+                else if (kb.sKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.ToggleStats();
+                else if (kb.kKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.ToggleSkills();
                 else if (_frontEnd.ShowingEquipment) _hub.Showcase(Time.deltaTime);
                 return;
             }
@@ -364,6 +368,16 @@ namespace TheArtifacts.PC.Combat
                 _hub.ClearNotice();
             }
             else if (kb.tabKey.wasPressedThisFrame) _frontEnd.ShowQuests();
+            else if (kb.sKey.wasPressedThisFrame)
+            {
+                _frontEnd.ToggleStats();
+                _hub.ClearNotice();
+            }
+            else if (kb.kKey.wasPressedThisFrame)
+            {
+                _frontEnd.ToggleSkills();
+                _hub.ClearNotice();
+            }
             else if (_hub.Nearby != null)
             {
                 var state = Progress.State(GameSession.Profile, _hub.Nearby, System.DateTime.UtcNow);
@@ -400,7 +414,6 @@ namespace TheArtifacts.PC.Combat
             _pendingAbility = Ability.None;
             _pendingArtifactSkill = SkillBarSlot.None;
             _pendingAutoToggle = false;
-            _swapFrom = SkillBarSlot.None;
             _reward = null;
             _rewardNotice = null;
             _moveTarget = null;
@@ -427,11 +440,7 @@ namespace TheArtifacts.PC.Combat
             // Worn artifacts are cosmetic: a failure there must never stop the fight or its HUD from starting.
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
-            if (_preferredBar != null)
-            {
-                try { _sim.SetArtifactSkillBar(_preferredBar); }
-                catch (System.ArgumentException) { _preferredBar = null; }  // the build changed; use its default bar
-            }
+            _skillKeys = FightSkillKeys();
             BuildLoreViews();
             SyncViews();
         }
@@ -473,19 +482,25 @@ namespace TheArtifacts.PC.Combat
                 return;
             }
 
-            // Skills on Q W E R T F, auto-attack toggle on A, artifact skill bar on 1 2 3 4 C V (Combat Spec 3.2).
-            if (_pendingAbility == Ability.None)
+            // Twelve skill buttons, Q W E R T F and 1 2 3 4 C V, each casting the skill the player put on it (her
+            // abilities and her artifacts' skills alike; Combat Spec 3.2); the auto-attack toggle stays on A. Fire Bolt
+            // is aimed while its button is held (ReadSpellAim).
+            var buttons = SkillButtons(kb);
+            for (var i = 0; i < buttons.Length; i++)
             {
-                if (kb.qKey.wasPressedThisFrame) _pendingAbility = Ability.DoubleStrike;
-                else if (kb.wKey.wasPressedThisFrame) _pendingAbility = Ability.Evade;
-                else if (kb.eKey.wasPressedThisFrame) _pendingAbility = Ability.Lunge;
-                else if (kb.rKey.wasPressedThisFrame) _pendingAbility = Ability.UltimateSlash;  // only while it glows green
-                else if (kb.tKey.wasPressedThisFrame) _pendingAbility = Ability.LightningBolt;  // bursts around her: no aim
+                var id = _skillKeys[i];
+                if (id == null || id == nameof(Ability.FireBolt) || !buttons[i].wasPressedThisFrame) continue;
+                if (System.Enum.TryParse<Ability>(id, out var ability))
+                {
+                    if (_pendingAbility == Ability.None) _pendingAbility = ability;
+                }
+                else if (_pendingArtifactSkill == SkillBarSlot.None)
+                    _pendingArtifactSkill = Enumerable.Range(1, PlayerRules.SkillBarSize).Select(n => (SkillBarSlot)n)
+                        .FirstOrDefault(slot => _sim.ArtifactAt(slot)?.Id == id);
             }
             ReadSpellAim(kb);
             if (kb.aKey.wasPressedThisFrame) _pendingAutoToggle = !_pendingAutoToggle;
             if (kb.escapeKey.wasPressedThisFrame) _spellTarget = null;
-            if (_pendingArtifactSkill == SkillBarSlot.None) _pendingArtifactSkill = ReadSkillBarKey(kb);
 
             ReadSpellTarget();
             ReadMoveTarget();
@@ -507,18 +522,36 @@ namespace TheArtifacts.PC.Combat
             CollectEvents();
         }
 
-        static readonly string[] SkillBarKeyNames = { "1", "2", "3", "4", "C", "V" };
-
-        static SkillBarSlot ReadSkillBarKey(Keyboard kb)
+        /// <summary>The keys of the twelve skill buttons, in Progress.SkillButtonNames' order.</summary>
+        static UnityEngine.InputSystem.Controls.KeyControl[] SkillButtons(Keyboard kb) => new[]
         {
-            if (kb.digit1Key.wasPressedThisFrame) return SkillBarSlot.Slot1;
-            if (kb.digit2Key.wasPressedThisFrame) return SkillBarSlot.Slot2;
-            if (kb.digit3Key.wasPressedThisFrame) return SkillBarSlot.Slot3;
-            if (kb.digit4Key.wasPressedThisFrame) return SkillBarSlot.Slot4;
-            if (kb.cKey.wasPressedThisFrame) return SkillBarSlot.Slot5;
-            if (kb.vKey.wasPressedThisFrame) return SkillBarSlot.Slot6;
-            return SkillBarSlot.None;
+            kb.qKey, kb.wKey, kb.eKey, kb.rKey, kb.tKey, kb.fKey,
+            kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key, kb.cKey, kb.vKey,
+        };
+
+        /// <summary>
+        /// This fight's skill buttons: the account's layout (the campus skill window), or for the sandbox's test builds
+        /// the default one (abilities on Q W E R T F, the build's artifact skills from 1).
+        /// </summary>
+        string[] FightSkillKeys()
+        {
+            if (accountLoop && GameSession.Profile != null) return Progress.SkillKeys(GameSession.Profile);
+            var keys = new string[Progress.SkillButtonNames.Count];
+            for (var i = 0; i < Progress.Abilities.Count; i++) keys[i] = Progress.Abilities[i].ToString();
+            var next = Progress.Abilities.Count;
+            foreach (var id in _sim.ArtifactSkillBar)
+                if (id != null && next < keys.Length) keys[next++] = id;
+            return keys;
         }
+
+        /// <summary>The button a skill is on ("Q", "3"), or "-" when it is on none.</summary>
+        string KeyOf(string skillId)
+        {
+            var i = skillId != null ? System.Array.IndexOf(_skillKeys, skillId) : -1;
+            return i < 0 ? "-" : Progress.SkillButtonNames[i];
+        }
+
+        string KeyOf(Ability ability) => KeyOf(ability.ToString());
 
         /// <summary>
         /// A win rolls this landmark's reward onto the profile (Combat Spec 5.1; the first win on a Guardian is the
@@ -569,18 +602,20 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>
-        /// Fire Bolt (F) is aimed with the mouse: hold F to see the fireball's line, release to cast at the point under the
+        /// Fire Bolt is aimed with the mouse: hold its button (F by default) to see the fireball's line, release to cast at the point under the
         /// cursor. A cursor on a bookshelf aims at that shelf; on the Guardian while its weak point is out, at the weak point.
         /// (Lightning Bolt bursts around her and needs no aim.)
         /// </summary>
         void ReadSpellAim(Keyboard kb)
         {
+            var at = System.Array.IndexOf(_skillKeys, nameof(Ability.FireBolt));
+            var key = at >= 0 ? SkillButtons(kb)[at] : null;
             if (_aiming == Ability.None)
             {
-                if (kb.fKey.wasPressedThisFrame) _aiming = Ability.FireBolt;
+                if (key != null && key.wasPressedThisFrame) _aiming = Ability.FireBolt;
                 return;
             }
-            if (kb.fKey.isPressed || _pendingAbility != Ability.None) return;
+            if ((key != null && key.isPressed) || _pendingAbility != Ability.None) return;
 
             _pendingAbility = _aiming;
             _aiming = Ability.None;
@@ -686,23 +721,29 @@ namespace TheArtifacts.PC.Combat
             }
             // While the Guardian is being configured she is still on campus: leave the camera there.
             if (_camera == null || _sim == null || _fight == null) return;
-            if (!_inMenu) _motion?.Update(_sim, Time.deltaTime);
-            if (_playerMotion != null)
+            // Animation and effects are presentation: an error in them must not stop the camera following her below.
+            try
             {
-                _playerMotion.ReachHeight = _guardianChest;
-                _playerMotion.GuardianTop = _guardianTop;
+                if (!_inMenu) _motion?.Update(_sim, Time.deltaTime);
+                if (_playerMotion != null)
+                {
+                    _playerMotion.ReachHeight = _guardianChest;
+                    _playerMotion.GuardianTop = _guardianTop;
+                }
+                if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
+                _hub?.BattleTick(_sim.ArenaRadiusNow);
+                if (!_inMenu) Footsteps();
+                if (_playerMotion != null) _playerMotion.Empowered = !_inMenu && _sim != null && _sim.StatBuffRemaining > 0f;
+                if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
+                if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
+                if (!_inMenu)
+                {
+                    _spellEffects ??= new SpellEffects(transform, _camera);
+                    var mouse = MouseFloor();
+                    _spellEffects.Update(_sim, _aiming, mouse.HasValue ? new Vector2(mouse.Value.X, mouse.Value.Y) : (Vector2?)null);
+                }
             }
-            if (_playerEffects != null) _playerEffects.Ultimate = _sim.IsUltimateActive;
-            _hub?.BattleTick(_sim.ArenaRadiusNow);
-            if (!_inMenu) Footsteps();
-            if (!_inMenu) _playerMotion?.Update(_sim, Time.deltaTime);
-            if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
-            if (!_inMenu)
-            {
-                _spellEffects ??= new SpellEffects(transform, _camera);
-                var mouse = MouseFloor();
-                _spellEffects.Update(_sim, _aiming, mouse.HasValue ? new Vector2(mouse.Value.X, mouse.Value.Y) : (Vector2?)null);
-            }
+            catch (System.Exception e) { Debug.LogException(e); }
 
             var away = _player.position - _guardian.position;
             away.y = 0f;
@@ -863,15 +904,18 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         void WearArtifacts(PlayerBuild build)
         {
+            // Her own bones by name. What she wore until now still hangs under her until the end of this frame (Destroy is
+            // deferred), so its bones are left out: counted as hers, a cape's bones made the next cape look like clothing
+            // skinned to her, which bound it to bones about to be destroyed.
+            var ownBones = new Dictionary<string, Transform>();
+            if (_playerModel != null)
+                foreach (var t in _playerModel.GetComponentsInChildren<Transform>(true))
+                    if (!ownBones.ContainsKey(t.name) && !_wornArtifacts.Any(w => w != null && t.IsChildOf(w.transform))) ownBones[t.name] = t;
             foreach (var worn in _wornArtifacts) Destroy(worn);
             _wornArtifacts.Clear();
             _playerMotion?.Unwear();
             if (art == null || _playerModel == null) return;
             var gripping = false;
-            // Her own bones by name, read before anything is added under her (a worn item's copies would shadow them).
-            var ownBones = new Dictionary<string, Transform>();
-            foreach (var t in _playerModel.GetComponentsInChildren<Transform>(true))
-                if (!ownBones.ContainsKey(t.name)) ownBones[t.name] = t;
             foreach (var artifact in build.Artifacts)
             {
                 var model = art.ArtifactFor(artifact.Id);
@@ -903,7 +947,10 @@ namespace TheArtifacts.PC.Combat
                 _playerMotion.Wear(worn.transform);
             }
             _playerMotion.Gripping = gripping;
+            // A staff is carried and cast with differently from a blade (PlayerMotion).
+            _playerMotion.Ranged = build.IsRanged;
             AttachBladeTip();
+            if (build.IsRanged) GlowOnStaff();
         }
 
         /// <summary>
@@ -943,6 +990,23 @@ namespace TheArtifacts.PC.Combat
             var centre = guardian + toward.normalized * radius * 0.7f + Vector3.up * _guardianChest;
             var tilt = _doubleHits++ % 2 == 0 ? 35f : 180f - 35f;
             _playerEffects.SlashMark(centre, toward, tilt, 1.1f + radius * 0.6f, new Color(0.6f, 0.85f, 1f));
+        }
+
+        /// <summary>
+        /// The glow in the head of a staff: at the middle of the top fifth of its mesh (the crystal over the open book of
+        /// the Staff of Alma Mater), measured from the grip along the staff.
+        /// </summary>
+        void GlowOnStaff()
+        {
+            var weapon = _wornArtifacts.FirstOrDefault(w => w.transform.parent != null && w.transform.parent.name == "Hand_R");
+            if (weapon == null) return;
+            var renderers = weapon.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0) return;
+            var bounds = renderers[0].bounds;
+            foreach (var r in renderers) bounds.Encapsulate(r.bounds);
+            // She is at rest and the staff is upright: its head is the top of its bounds.
+            var head = new Vector3(bounds.center.x, bounds.max.y - 0.11f * bounds.size.y, bounds.center.z);
+            PlayerEffects.WeaponGlow(weapon.transform, head, new Color(0.45f, 0.75f, 1f));
         }
 
         /// <summary>
@@ -1263,6 +1327,14 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.AbilityUsed when e.Id == "LightningBolt":
                     GameAudio.Play(GameAudio.Sound.Lightning, 0.85f, 0.3f);
                     break;
+                // Steel Bind: a ring of metal as the vines take hold.
+                case CombatEventType.StatusApplied when e.Id == "Bind":
+                    GameAudio.Play(GameAudio.Sound.Clang, 0.6f, 0.2f);
+                    break;
+                // Mana Bolt: a light whoosh as it leaves her hand.
+                case CombatEventType.AbilityUsed when e.Id == "ManaBolt":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.55f, 0.1f);
+                    break;
                 case CombatEventType.AbilityUsed when e.Id == "FireBolt":
                     GameAudio.Play(GameAudio.Sound.Fire, 0.8f, 0.3f);
                     break;
@@ -1277,6 +1349,10 @@ namespace TheArtifacts.PC.Combat
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "DoubleStrike" || e.Id == "Overpower":
                     GameAudio.Play(GameAudio.Sound.Swish, 0.7f);
+                    break;
+                // Beast Form (the Lion's Pelt): a roar as it takes hold.
+                case CombatEventType.AbilityUsed when e.Id == "columbia_lions_pelt":
+                    GameAudio.Play(GameAudio.Sound.Roar, 1f, 0.5f);
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "Evade":
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.15f);
@@ -1391,6 +1467,9 @@ namespace TheArtifacts.PC.Combat
                 }
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "DoubleStrike") _doubleHits = 0;
                 _playerMotion?.OnEvent(e);
+                // Steel Bind: vines of steel come up out of the floor and coil round the Guardian for as long as it is bound.
+                if (e.Type == CombatEventType.StatusApplied && e.Id == "Bind")
+                    _spellEffects?.SteelBind(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, e.Amount);
                 string line = e.Type switch
                 {
                     CombatEventType.PlayerDamaged when e.Id == "guardian_auto" => $"Guardian strikes you {e.Amount:0}",
@@ -1493,6 +1572,13 @@ namespace TheArtifacts.PC.Combat
                 GUI.Label(cast, $"{_sim.ActiveStatus.ToString().ToUpperInvariant()}  -  it cannot attack" +
                     (_sim.IsOpening ? ", crit chance +50%" : ""), _center);
             }
+            // Bound in place (Steel Bind): it can still attack, so this sits under whatever it is doing.
+            if (_sim.IsGuardianBound)
+            {
+                var bound = new Rect(cast.x, cast.yMax + 4f, cast.width, 20f);
+                Bar(bound, Mathf.Clamp01(_sim.BindRemaining / 2f), new Color(0.5f, 0.52f, 0.58f));
+                ShadowLabel(bound, $"BOUND {_sim.BindRemaining:0.0}s  -  it cannot move, but it can still attack", _center, Color.white);
+            }
 
             DrawDamageNumbers();
 
@@ -1509,13 +1595,15 @@ namespace TheArtifacts.PC.Combat
 
             var abilities = new[]
             {
-                (Ability.DoubleStrike, "Q Double"), (Ability.Evade, "W Evade"), (Ability.Lunge, "E Lunge"), (Ability.UltimateSlash, "R Ultimate"),
-                (Ability.LightningBolt, "T Lightning"), (Ability.FireBolt, "F Fire"),
+                (Ability.DoubleStrike, $"{KeyOf(Ability.DoubleStrike)} Double"), (Ability.Evade, $"{KeyOf(Ability.Evade)} Evade"),
+                (Ability.Lunge, $"{KeyOf(Ability.Lunge)} Lunge"), (Ability.UltimateSlash, $"{KeyOf(Ability.UltimateSlash)} Ultimate"),
+                (Ability.LightningBolt, $"{KeyOf(Ability.LightningBolt)} Lightning"), (Ability.FireBolt, $"{KeyOf(Ability.FireBolt)} Fire"),
+                (Ability.ManaBolt, $"{KeyOf(Ability.ManaBolt)} Mana"),
             };
             for (var i = 0; i < abilities.Length; i++)
             {
                 var (ability, label) = abilities[i];
-                var slot = new Rect(w * 0.5f - 306f + i * 102f, h - 80f, 94f, 50f);
+                var slot = new Rect(w * 0.5f - abilities.Length * 51f + i * 102f, h - 80f, 94f, 50f);
                 var cd = _sim.CooldownRemaining(ability);
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
                 var blocked = _sim.BlockReason(ability, spell ? _spellTarget : null);
@@ -1525,6 +1613,7 @@ namespace TheArtifacts.PC.Combat
                     Ability.UltimateSlash => new Color(0.75f, 0.55f, 0.1f),
                     Ability.LightningBolt => new Color(0.15f, 0.35f, 0.75f),
                     Ability.FireBolt => new Color(0.7f, 0.3f, 0.08f),
+                    Ability.ManaBolt => new Color(0.3f, 0.3f, 0.7f),
                     _ => new Color(0.2f, 0.3f, 0.42f),
                 } : new Color(0.12f, 0.12f, 0.14f);
                 Bar(slot, 1f, ready);
@@ -1549,7 +1638,7 @@ namespace TheArtifacts.PC.Combat
                 var pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 10f);
                 var call = new Rect(w * 0.5f - 230f, h - 205f, 460f, 40f);
                 Fill(call, new Color(0.45f, 0.3f, 0.02f, 0.8f * pulse));
-                GUI.Label(call, "Guardian is open!   Press R  -  ULTIMATE SLASH", _center);
+                GUI.Label(call, $"Guardian is open!   Press {KeyOf(Ability.UltimateSlash)}  -  ULTIMATE SLASH", _center);
             }
             // Why the last key did nothing.
             if (Time.time < _noticeUntil && _notice != null)
@@ -1570,9 +1659,9 @@ namespace TheArtifacts.PC.Combat
                 Fill(tips, new Color(0f, 0f, 0f, 0.6f));
                 GUI.Label(tips,
                     "Skills have cooldowns: the dark band on a slot drains until it is ready again.\n" +
-                    "Step out of the red areas.  W Evade dashes you through an attack (and out of a slow or root).\n" +
-                    "T Lightning hits everything within 7 m.  Hold F, aim with the mouse, release: a strong fireball.\n" +
-                    "When the Guardian glows GREEN after its attack, press R for Ultimate Slash.", _center);
+                    $"Step out of the red areas.  {KeyOf(Ability.Evade)} Evade dashes you through an attack (and out of a slow or root).\n" +
+                    $"{KeyOf(Ability.LightningBolt)} Lightning hits everything within 7 m.  Hold {KeyOf(Ability.FireBolt)}, aim with the mouse, release: a strong fireball.\n" +
+                    $"When the Guardian glows GREEN after its attack, press {KeyOf(Ability.UltimateSlash)} for Ultimate Slash.", _center);
                 GUI.color = old;
             }
 
@@ -1582,10 +1671,10 @@ namespace TheArtifacts.PC.Combat
             GUI.Label(new Rect(16f, 16f, 800f, 130f),
                 $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
                 $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
-                "Arrow keys, or hold a mouse button on the floor, to move   Q Double Strike  W Evade  E Lunge  R Ultimate Slash (when the Guardian glows green)  A auto-attack on/off\n" +
-                "Hold F to aim Fire Bolt (strong, straight line) with the mouse, release to cast   T Lightning bursts around you (7 m)" +
+                $"Arrow keys, or hold a mouse button on the floor, to move   {KeyOf(Ability.DoubleStrike)} Double Strike  {KeyOf(Ability.Evade)} Evade  {KeyOf(Ability.Lunge)} Lunge  {KeyOf(Ability.UltimateSlash)} Ultimate Slash (when the Guardian glows green)  A auto-attack on/off\n" +
+                $"Hold {KeyOf(Ability.FireBolt)} to aim Fire Bolt (strong, straight line) with the mouse, release to cast   {KeyOf(Ability.LightningBolt)} Lightning bursts around you (7 m)   {KeyOf(Ability.ManaBolt)} Mana Bolt follows the Guardian" +
                 (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
-                "Artifact skills: 1 2 3 4 C V (click two slots on the right to swap them)", _label);
+                "Artifact skills: on the right, each with its button (set the buttons in the campus skill window, K)", _label);
             GUI.Label(new Rect(16f, h - 190f, 360f, 170f), string.Join("\n", _log), _label);
 
             // The adaptive Guardian's opening line (GDD 6.4): shown at fight start, then fades.
@@ -1629,8 +1718,7 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>
-        /// The six artifact skill slots, stacked at the right edge. Click one slot, then another, to swap them;
-        /// the order is kept for later retries.
+        /// The artifact skills, stacked at the right edge, each with the button it is on.
         /// </summary>
         void ArtifactSkillBar(float w, float h)
         {
@@ -1642,21 +1730,12 @@ namespace TheArtifacts.PC.Combat
                 _hudRects.Add(rect);
                 var artifact = _sim.ArtifactAt(slot);
                 var cd = _sim.ArtifactSkillCooldownRemaining(slot);
-                var color = slot == _swapFrom ? new Color(0.55f, 0.45f, 0.1f)
-                    : artifact == null ? new Color(0.1f, 0.1f, 0.12f)
+                var color = artifact == null ? new Color(0.1f, 0.1f, 0.12f)
                     : cd > 0f ? new Color(0.12f, 0.12f, 0.14f) : new Color(0.2f, 0.25f, 0.35f);
                 Bar(rect, 1f, color);
-                var label = $"{SkillBarKeyNames[i]}  {(artifact != null ? artifact.Name : "(empty)")}" + (cd > 0f ? $"\n{cd:0.0}s" : "");
-                if (GUI.Button(rect, label, _center)) ClickSkillBarSlot(slot);
+                var label = (artifact != null ? $"{KeyOf(artifact.Id)}  {artifact.Name}" : "(empty)") + (cd > 0f ? $"\n{cd:0.0}s" : "");
+                GUI.Label(rect, label, _center);
             }
-        }
-
-        void ClickSkillBarSlot(SkillBarSlot slot)
-        {
-            if (_swapFrom == SkillBarSlot.None) { _swapFrom = slot; return; }
-            if (_swapFrom != slot) _sim.SwapArtifactSkills(_swapFrom, slot);
-            _swapFrom = SkillBarSlot.None;
-            _preferredBar = _sim.ArtifactSkillBar.ToArray();
         }
 
         static void Fill(Rect r, Color color)
