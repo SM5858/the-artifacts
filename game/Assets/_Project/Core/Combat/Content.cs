@@ -134,6 +134,8 @@ namespace TheArtifacts.Core.Combat
         /// Damage = base + coefficient × Intelligence. The numbers are proposed.
         /// </summary>
         public const float ManaBoltCooldown = 3f;
+        /// <summary>Holy damage against an Undead Guardian is multiplied by this [DECIDED 2026-12-01 by the student].</summary>
+        public const float HolyVsUndead = 2f;
         public const float ManaBoltBaseDamage = 60f;
         public const float ManaBoltCoefficient = 1f;
         public const float ManaBoltManaCost = 10f;
@@ -150,7 +152,9 @@ namespace TheArtifacts.Core.Combat
     public enum DamageType { Physical, Magic }
 
     /// <summary>A spell's element. Damage uses <see cref="DamageType"/>; the element only matters to lore targets (GDD 6.7).</summary>
-    public enum Element { None, Fire, Lightning }
+    public enum Element { None, Fire, Lightning,
+        /// <summary>Holy [DECIDED 2026-12-01 by the student]: twice the damage against the Undead (<see cref="PlayerRules.HolyVsUndead"/>).</summary>
+        Holy }
 
     /// <summary>General (non-artifact) item grades, from shops up to crafted Masterpieces (GDD 6.6).</summary>
     public enum GeneralGrade { Standard, Fine, Superior, Masterpiece }
@@ -315,6 +319,7 @@ namespace TheArtifacts.Core.Combat
         public float PulseInterval;     // embers: seconds between placements
         public float BuffDuration;      // fury
         public float BuffDamageMultiplier = 1f;  // fury: its skills (and auto-attacks, if on) hit this much harder while it lasts
+        public float BuffSpeedMultiplier = 1f;   // Beast Form: it moves this much faster while it lasts
         /// <summary>Crowd control on a hit: a slow (moves at 1 − <see cref="SlowFraction"/>) or a root (cannot move or leap).</summary>
         public PlayerStatus PlayerStatus;
         /// <summary>
@@ -325,6 +330,10 @@ namespace TheArtifacts.Core.Combat
         public float StatusDuration;
         public float SlowFraction;
         public bool IsCrowdControl => PlayerStatus != PlayerStatus.None;
+        /// <summary>A Line skill that is shot, not charged: the Guardian stays where it is (and can use it while bound).</summary>
+        public bool Stays;
+        /// <summary>What it is made of, for how it looks; the damage to the player does not depend on it.</summary>
+        public Element Element;
     }
 
     public sealed class TierDef
@@ -463,6 +472,13 @@ namespace TheArtifacts.Core.Combat
         public float VersusType(TraitEffectKind kind, CreatureType type) =>
             PassiveEffects(Artifacts, kind).Where(e => e.Creature == type).Aggregate(1f, (m, e) => m * (1f + e.Value));
 
+        /// <summary>Product of (1 + Value) for passive effects on damage dealt of this type (1 with none).</summary>
+        public float DamageDealt(DamageType type) =>
+            PassiveEffects(Artifacts, TraitEffectKind.DamageDealt).Where(e => e.Damage == type).Aggregate(1f, (m, e) => m * (1f + e.Value));
+
+        /// <summary>Her physical damage is Holy (the Origin Sage's Sword).</summary>
+        public bool HolyStrikes => PassiveEffects(Artifacts, TraitEffectKind.HolyStrikes).Any();
+
         /// <summary>Product of (1 + Value) for passive effects on all damage taken (1 with none).</summary>
         public float DamageTaken =>
             PassiveEffects(Artifacts, TraitEffectKind.DamageTaken).Aggregate(1f, (m, e) => m * (1f + e.Value));
@@ -533,6 +549,32 @@ namespace TheArtifacts.Core.Combat
         public static readonly GuardianSkillDef LionPounce = new GuardianSkillDef { Id = "lion_pounce", Name = "Pounce", Shape = AreaShape.Circle,
             Range = 8f, Tell = 2.2f, MinTell = 1.8f, BaseDamage = 320f, Recovery = 2.2f, DamageType = DamageType.Physical, Knockback = 5f };
 
+        // (Declared before the artifacts and the Guardians that use them: static fields are set in this order.)
+        // The Origin Sage's two skills, defined once for whoever holds his staff or his sword. They have a wind-up and
+        // can miss, so they hit hard [DECIDED 2026-12-01 by the student: an expected damage near Ultimate Slash's].
+        // Judgement's twelve swords are each worth one blow of Ultimate Slash (1 x Strength; no crit, but the Sword's
+        // +20%); Holy Arrow gives about as much for each second of its shorter cooldown (5 x Intelligence every 15 s).
+        static readonly WieldedSkill HolyArrow = new WieldedSkill
+        {
+            Id = "holy_arrow", Name = "Holy Arrow", Kind = WieldedKind.Shot, Damage = DamageType.Magic, Element = Element.Holy,
+            Stat = StatKind.Intelligence, Coefficient = 5f, Windup = 0.8f, Range = 34f, Width = 2.4f, Speed = 30f, Recovery = 1.0f,
+        };
+        static readonly WieldedSkill Judgement = new WieldedSkill
+        {
+            Id = "judgement", Name = "Judgement", Kind = WieldedKind.Rain, Damage = DamageType.Physical, Element = Element.Holy,
+            Stat = StatKind.Strength, Coefficient = 1f, Windup = 1.0f, Radius = 2.6f, Count = 12, Interval = 0.25f, Recovery = 1.4f,
+        };
+        // Steel Bind (the Staff of Alma Mater), the same way: one strike of steel vines on the spot where the target stood.
+        static readonly WieldedSkill SteelBind = new WieldedSkill
+        {
+            Id = "steel_bind", Name = "Steel Bind", Kind = WieldedKind.Rain, Damage = DamageType.Magic,
+            Stat = StatKind.Intelligence, Coefficient = 0.5f, Windup = 0.8f, Radius = 2.5f, Count = 1, BindSeconds = 2f, Recovery = 0.5f,
+        };
+        // What each Guardian wears, which is also what it drops. (The Book Keeper wears nothing: the one exception.)
+        static readonly string[] SageItems = { "sage_staff", "sage_sword" };
+        static readonly string[] AlmaItems = { "wreath_of_alma_mater", "staff_of_alma_mater" };
+        static readonly string[] LionItems = { "columbia_lions_fang", "columbia_lions_pelt" };
+
         /// <summary>The six Columbia landmark artifacts (Combat Spec 5.3), grouped by the landmark that drops them.</summary>
         public static readonly IReadOnlyList<ArtifactDef> Artifacts = new[]
         {
@@ -548,15 +590,43 @@ namespace TheArtifacts.Core.Combat
             // other skills) and takes light damage (0.5 × Intelligence, magic). The stats, the damage and the cooldown are
             // proposed.
             new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater",
-                Description = "Intelligence +30%. Skill: Steel Bind, steel vines hold the Guardian in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
+                Description = "Intelligence +30%. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
                 Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }),
                     new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 25f, Effects = new[]
                     {
-                        new TraitEffect { Kind = TraitEffectKind.DealDamage, Value = 0.5f },
-                        new TraitEffect { Kind = TraitEffectKind.ApplyStatus, Status = GuardianStatus.Bind, Value = 2f },
+                        new TraitEffect { Kind = TraitEffectKind.UseSkill, Skill = SteelBind },
+                    } },
+                } },
+
+            // The Origin Sage (the boss) [DECIDED 2026-12-01 by the student: the two items, their grade, their traits and
+            // skills; the flat stats, coefficients and cooldowns are proposed].
+            // His staff: magic damage +30%, and Holy Arrow, a shaft of holy light (magic; Holy doubles against Undead).
+            new ArtifactDef { Id = "sage_staff", Name = "Staff of the Origin Sage",
+                Description = "Magic damage +30%. Skill: Holy Arrow, after a 0.8 s cast a shaft of holy light flies straight where you aim; very heavy magic damage if it hits, doubled against the Undead (15 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 50f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
+                Trait = new[]
+                {
+                    Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealt, Damage = DamageType.Magic, Value = 0.3f }),
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 15f, Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.UseSkill, Skill = HolyArrow },
+                    } },
+                } },
+            // His sword (a one-handed sword, so it may be held in the off hand): her physical damage becomes Holy and
+            // rises 20%, and Judgement drops twelve swords of light on the Guardian.
+            new ArtifactDef { Id = "sage_sword", Name = "Sword of the Origin Sage",
+                Description = "Physical damage is Holy (doubled against the Undead) and +20%. Skill: Judgement, twelve swords of light fall one after another, each on the spot where the Guardian stood a second before, each as heavy as a blow of Ultimate Slash (40 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Strength = 45f, Precision = 15f, Weapon = WeaponKind.Sword,
+                Trait = new[]
+                {
+                    Passive(new TraitEffect { Kind = TraitEffectKind.HolyStrikes }),
+                    Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealt, Damage = DamageType.Physical, Value = 0.2f }),
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 40f, Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.UseSkill, Skill = Judgement },
                     } },
                 } },
 
@@ -573,7 +643,7 @@ namespace TheArtifacts.Core.Combat
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.DamageTaken, Value = -0.1f }),
-                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 45f, Effects = new[]
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = 45f, SkillId = "beast_form", SkillName = "Beast Form", Effects = new[]
                     {
                         new TraitEffect { Kind = TraitEffectKind.StatBuff, Stat = StatKind.Strength, Value = 1.3f, Duration = 10f },
                         new TraitEffect { Kind = TraitEffectKind.StatBuff, Stat = StatKind.Speed, Value = 1.2f, Duration = 10f },
@@ -595,6 +665,73 @@ namespace TheArtifacts.Core.Combat
                 } },
         };
 
+        /// <summary>What a Guardian has from the artifacts it wears (<see cref="GuardianProfile.Held"/>), worked out as a player's build is.</summary>
+        public sealed class GuardianGear
+        {
+            /// <summary>Flat health, Def, Res and Speed the artifacts add (Speed in percent of its move speed, as the player's).</summary>
+            public float Hp, Def, Res, Speed;
+            /// <summary>Product of (1 + Value) of the artifacts' passives on all damage taken.</summary>
+            public float DamageTaken = 1f;
+            /// <summary>Its Strength and Intelligence with the artifacts' flat stats and multipliers.</summary>
+            public float Strength, Intelligence;
+            /// <summary>The artifacts' skills in the form its other skills have, each with the item's cooldown.</summary>
+            public IReadOnlyList<(GuardianSkillDef Skill, float Cooldown)> Skills = new (GuardianSkillDef, float)[0];
+        }
+
+        /// <summary>
+        /// A Guardian's gear: the flat stats and passives of what it wears, and the skills those artifacts give, as it
+        /// uses them. A <see cref="WieldedSkill"/> is the same skill the player gets from the item, with the Guardian's
+        /// stat in place of hers and the same passives, shown as a tell on the floor: a Shot is a lane it does not move
+        /// down, a Rain is circles laid one by one where the player stands, and a strike that binds roots her. A skill
+        /// that only raises the user's stats for a time (Beast Form) raises its damage by the Strength it gives and
+        /// its move speed by the Speed.
+        /// </summary>
+        public static GuardianGear GearOf(GuardianProfile guardian)
+        {
+            var held = guardian.Held.Select(Artifact).ToArray();
+            var passives = held.SelectMany(a => a.Trait).Where(p => p.Mode == TraitMode.Passive).SelectMany(p => p.Effects).ToArray();
+            float Multiplied(StatKind stat) => passives.Where(e => e.Kind == TraitEffectKind.MultiplyStat && e.Stat == stat).Aggregate(1f, (m, e) => m * e.Value);
+            var gear = new GuardianGear
+            {
+                Hp = held.Sum(a => a.Hp) * Multiplied(StatKind.Hp), Def = held.Sum(a => a.Def) * Multiplied(StatKind.Def),
+                Res = held.Sum(a => a.Res) * Multiplied(StatKind.Res), Speed = held.Sum(a => a.Speed),
+                DamageTaken = passives.Where(e => e.Kind == TraitEffectKind.DamageTaken).Aggregate(1f, (m, e) => m * (1f + e.Value)),
+                Strength = (guardian.Strength + held.Sum(a => a.Strength)) * Multiplied(StatKind.Strength),
+                Intelligence = (guardian.Intelligence + held.Sum(a => a.Intelligence)) * Multiplied(StatKind.Intelligence),
+            };
+            var skills = new List<(GuardianSkillDef, float)>();
+            foreach (var item in held)
+            foreach (var part in item.Trait.Where(p => p.Mode == TraitMode.EquipmentSkill))
+            {
+                var skill = part.Effects.FirstOrDefault(e => e.Kind == TraitEffectKind.UseSkill)?.Skill;
+                if (skill != null)
+                {
+                    var more = passives.Where(e => e.Kind == TraitEffectKind.DamageDealt && e.Damage == skill.Damage).Aggregate(1f, (m, e) => m * (1f + e.Value));
+                    var damage = skill.Coefficient * (skill.Stat == StatKind.Strength ? gear.Strength : gear.Intelligence) * more;
+                    skills.Add((skill.Kind == WieldedKind.Shot
+                        ? new GuardianSkillDef { Id = skill.Id, Name = skill.Name, Shape = AreaShape.Line, Stays = true, Range = skill.Range, Width = skill.Width,
+                            Tell = skill.Windup, MinTell = Math.Min(skill.Windup, 0.7f), BaseDamage = damage, Recovery = skill.Recovery,
+                            DamageType = skill.Damage, Element = skill.Element, Knockback = 2f }
+                        : new GuardianSkillDef { Id = skill.Id, Name = skill.Name, Shape = AreaShape.CirclesOnPlayer, Range = skill.Radius,
+                            Tell = skill.Windup, MinTell = skill.Windup * 0.9f, BaseDamage = damage, Recovery = skill.Recovery,
+                            DamageType = skill.Damage, Element = skill.Element, Pulses = skill.Count, PulseInterval = skill.Interval,
+                            PlayerStatus = skill.BindSeconds > 0f ? PlayerStatus.Root : PlayerStatus.None, StatusDuration = skill.BindSeconds }, part.Cooldown));
+                }
+                else if (part.Effects.Count > 0 && part.Effects.All(e => e.Kind == TraitEffectKind.StatBuff))
+                {
+                    float Buff(StatKind stat) => part.Effects.Where(e => e.Stat == stat).Aggregate(1f, (m, e) => m * e.Value);
+                    skills.Add((new GuardianSkillDef { Id = part.SkillId ?? item.Id, Name = part.SkillName ?? item.Name, Shape = AreaShape.None,
+                        Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = part.Effects.Max(e => e.Duration),
+                        BuffDamageMultiplier = Buff(StatKind.Strength) * Buff(StatKind.Intelligence), BuffSpeedMultiplier = Buff(StatKind.Speed) }, part.Cooldown));
+                }
+            }
+            gear.Skills = skills;
+            return gear;
+        }
+
+        /// <summary>The skills of what a Guardian wears, as it uses them (<see cref="GearOf"/>).</summary>
+        public static IReadOnlyList<GuardianSkillDef> HeldSkills(GuardianProfile guardian) => GearOf(guardian).Skills.Select(s => s.Skill).ToArray();
+
         static TraitPart Passive(TraitEffect effect) =>
             new TraitPart { Mode = TraitMode.Passive, Effects = new[] { effect } };
 
@@ -603,7 +740,7 @@ namespace TheArtifacts.Core.Combat
         {
             new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Res = 400f, BodyRadius = 0.8f,
                 Gimmick = GuardianGimmick.OwlWard,
-                Landmark = "Alma Mater statue", LootPool = new[] { "wreath_of_alma_mater", "staff_of_alma_mater" },
+                Landmark = "Alma Mater statue", LootPool = AlmaItems, Held = AlmaItems,
                 StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of Alma Mater's robe. Students say " +
                     "the first of each class to find it will graduate at the top. The owl still peeks out now and then: " +
                     "watch the robe.",
@@ -614,7 +751,7 @@ namespace TheArtifacts.Core.Combat
                 } },
             new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.Roar,
-                Landmark = "Columbia Lion statue", LootPool = new[] { "columbia_lions_fang", "columbia_lions_pelt" },
+                Landmark = "Columbia Lion statue", LootPool = LionItems, Held = LionItems,
                 StoryCard = "The lion has stood for Columbia for more than a century. It keeps no secrets and plays no tricks: " +
                     "read its moves, step out of its reach, and strike when it tires." },
             new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, BodyRadius = 1.8f,
@@ -629,7 +766,22 @@ namespace TheArtifacts.Core.Combat
                     Bookshelf("bookshelf_center", 0f, 16f),
                     Bookshelf("bookshelf_right", 8f, 14f),
                 } },
+            // The boss [DECIDED 2026-12-01 by the student]: the Origin Sage, the source of every artifact's power and
+            // the one whose ring the hunter wears. Seven metres tall, in an arena twice as wide, with half again the
+            // health of his tier; he plays by the Guardians' rules (the same skill pool, tiers and adaptive setup) and
+            // has no lore mechanic. He also uses the skills his staff and sword give the player (Holy Arrow, Judgement),
+            // and a win gives one of the two. Beating him is the ending of the course build.
+            new GuardianProfile { Id = "origin_sage", Name = "The Origin Sage", Type = CreatureType.Elemental, BodyRadius = 2.5f,
+                Boss = true, ArenaRadius = 40f, HpMultiplier = 1.5f, Def = 40f, Res = 40f,
+                // He holds his staff and his sword: he uses their skills, and a win gives one of them.
+                Landmark = "Main Gate", Held = SageItems, LootPool = SageItems,
+                StoryCard = "Every artifact draws on one source: the Sage who made the first of them, the ring on your hand. " +
+                    "Three Guardians have yielded to it. Now its maker waits at the gate to see who wears it. He is vast and " +
+                    "unhurried: keep moving, give his staff and his sword room, and strike while he recovers." },
         };
+
+        /// <summary>The boss, fought once every other Guardian has been beaten.</summary>
+        public static GuardianProfile Boss => Guardians.First(g => g.Boss);
 
         /// <summary>Fear from a burning bookshelf, in seconds. The panicked keeper is also open to crits.</summary>
         public const float BookshelfFearDuration = 6f;
@@ -652,7 +804,8 @@ namespace TheArtifacts.Core.Combat
         public static TierDef Tier(string id) => Tiers.FirstOrDefault(t => t.Id == id);
         /// <summary>A skill by id: the setup skills, then the Guardians' own (the lion's roar and pounce).</summary>
         public static GuardianSkillDef Skill(string id) =>
-            Skills.FirstOrDefault(s => s.Id == id) ?? (id == LionRoar.Id ? LionRoar : id == LionPounce.Id ? LionPounce : null);
+            Skills.FirstOrDefault(s => s.Id == id) ?? Guardians.SelectMany(HeldSkills).FirstOrDefault(s => s.Id == id)
+            ?? (id == LionRoar.Id ? LionRoar : id == LionPounce.Id ? LionPounce : null);
         /// <summary>An equippable item by id: an artifact or a general item.</summary>
         public static ArtifactDef Artifact(string id) => Artifacts.FirstOrDefault(a => a.Id == id)
             ?? GeneralItems.FirstOrDefault(a => a.Id == id)
@@ -774,7 +927,9 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>Failed attempts on this Guardian that unlock its single easing step (GDD 6.4).</summary>
         public static int EasingThreshold(string guardianId) =>
-            LootPool(guardianId).Max(a => a.Rarity) <= Rarity.Heirloom ? EasingThresholdUpToHeirloom : EasingThresholdAboveHeirloom;
+            // The boss eases early whatever he drops: the ending must stay within reach.
+            GuardianById(guardianId).Boss || LootPool(guardianId).Select(a => a.Rarity).DefaultIfEmpty(Rarity.Relic).Max() <= Rarity.Heirloom
+                ? EasingThresholdUpToHeirloom : EasingThresholdAboveHeirloom;
 
         public static bool IsEased(string guardianId, int failedAttempts) => failedAttempts >= EasingThreshold(guardianId);
 

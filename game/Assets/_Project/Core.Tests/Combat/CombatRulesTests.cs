@@ -199,8 +199,7 @@ namespace TheArtifacts.Core.Tests.Combat
         {
             var res = PrototypeContent.GuardianById(guardianId).Res + PrototypeContent.Tier("T3").Res;
             var expected = (PlayerRules.LightningBoltBaseDamage + PlayerRules.LightningBoltCoefficient * 40f) * (1f - PlayerRules.Rating(res));
-            var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1,
-                PrototypeContent.GuardianById(guardianId));
+            var sim = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, seed: 1, Bare(guardianId));
             Assert.That(sim.BlockReason(Ability.LightningBolt), Is.EqualTo("range"), "the burst reaches only around her");
             RunUntil(sim, s => s.DistanceToGuardian <= PlayerRules.LightningBoltRadius - 1f, 5f,
                 s => new PlayerInput((s.GuardianPosition - s.PlayerPosition).Normalized()));
@@ -1076,18 +1075,188 @@ namespace TheArtifacts.Core.Tests.Combat
             Engage(sim);
             RunUntil(sim, s => s.Phase == GuardianPhase.Tell, 15f);
 
+            // The vines are called on the spot where the Guardian stands and rise 0.8 s later.
             sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            Assert.That(sim.IsGuardianBound, Is.False, "not yet");
+            Assert.That(sim.PlayerStrikes.Single().SkillId, Is.EqualTo("steel_bind"));
+            RunFor(sim, 0.8f);
 
             Assert.That(sim.IsGuardianBound, Is.True);
-            Assert.That(sim.BindRemaining, Is.EqualTo(2f).Within(0.05f));
-            Assert.That(sim.Phase, Is.EqualTo(GuardianPhase.Tell), "a bind is not a stun: Slam goes on");
-            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.TellInterrupted), Is.False);
+            Assert.That(sim.BindRemaining, Is.EqualTo(2f).Within(0.1f));
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.TellInterrupted), Is.False, "a bind is not a stun: its skill goes on");
             // 0.5 × 110.5 Intelligence, magic, against T3's Res 10.
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "staff_of_alma_mater"),
                 Is.EqualTo(0.5f * 110.5f * (1f - PlayerRules.Rating(10f))).Within(1e-2));
             RunFor(sim, 2.1f);
             Assert.That(sim.IsGuardianBound, Is.False);
             Assert.That(sim.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.GreaterThan(20f));
+        }
+
+        static CombatSim SimVs(string guardianId, PlayerBuild build) =>
+            // The boss as he is; the others without what they wear, for plain numbers.
+            new CombatSim(build, new GuardianSetup("T3", new[] { "slam", "cleave", "rings" }, "steady"), 1,
+                PrototypeContent.GuardianById(guardianId).Boss ? PrototypeContent.GuardianById(guardianId) : Bare(guardianId));
+
+        [Test]
+        public void Guardians_WearTheArtifactsTheyDrop_AndHaveTheirStatsPassivesAndSkills()
+        {
+            // Every Guardian but the Book Keeper wears its loot.
+            foreach (var g in PrototypeContent.Guardians)
+                Assert.That(g.Held, g.Id == "book_keeper" ? (NUnit.Framework.Constraints.IResolveConstraint)Is.Empty : Is.EqualTo(g.LootPool), g.Id);
+
+            // Alma Mater: the Wreath (+200 HP, +12 Res) and the Staff (+45 Intelligence x1.3, Steel Bind).
+            var alma = PrototypeContent.GearOf(PrototypeContent.GuardianById("alma_mater"));
+            Assert.That((alma.Hp, alma.Res, alma.Def, alma.DamageTaken), Is.EqualTo((200f, 12f, 0f, 1f)));
+            Assert.That(alma.Intelligence, Is.EqualTo(45f * 1.3f).Within(1e-3f));
+            var bind = alma.Skills.Single();
+            Assert.That((bind.Skill.Id, bind.Cooldown, bind.Skill.Shape, bind.Skill.Pulses, bind.Skill.Range, bind.Skill.Tell),
+                Is.EqualTo(("steel_bind", 25f, AreaShape.CirclesOnPlayer, 1, 2.5f, 0.8f)));
+            Assert.That((bind.Skill.PlayerStatus, bind.Skill.StatusDuration), Is.EqualTo((PlayerStatus.Root, 2f)), "it roots her as it binds a Guardian");
+            Assert.That(bind.Skill.BaseDamage, Is.EqualTo(0.5f * 45f * 1.3f).Within(1e-3f));
+
+            // The Columbia Lion: the Fang (+20 Strength) and the Pelt (+200 HP, +15 Def, +10 Speed, 10% less damage, Beast Form).
+            var lionProfile = PrototypeContent.GuardianById("columbia_lion");
+            var lion = PrototypeContent.GearOf(lionProfile);
+            Assert.That((lion.Hp, lion.Def, lion.Speed, lion.Strength), Is.EqualTo((200f, 15f, 10f, 20f)));
+            Assert.That(lion.DamageTaken, Is.EqualTo(0.9f).Within(1e-6f));
+            var beast = lion.Skills.Single();
+            Assert.That((beast.Skill.Id, beast.Skill.Name, beast.Cooldown, beast.Skill.Shape, beast.Skill.BuffDuration), Is.EqualTo(("beast_form", "Beast Form", 45f, AreaShape.None, 10f)));
+            Assert.That((beast.Skill.BuffDamageMultiplier, beast.Skill.BuffSpeedMultiplier), Is.EqualTo((1.3f, 1.2f)));
+
+            // In a fight: more health, and a hit is cut by its Def and by the Pelt's 10%.
+            var worn = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, 1, lionProfile);
+            var bare = new CombatSim(PrototypeContent.StarterBuild, PrototypeContent.DefaultSetup, 1, Bare("columbia_lion"));
+            Assert.That(worn.GuardianMaxHp, Is.EqualTo(bare.GuardianMaxHp + 200f));
+            Assert.That(worn.GuardianMoveSpeed, Is.EqualTo(GuardianRules.MoveSpeed * 1.1f).Within(1e-4f));
+            foreach (var sim in new[] { worn, bare }) { Engage(sim); Finish(sim, Ability.DoubleStrike); }
+            var tierDef = PrototypeContent.Tier("T3").Def;
+            Assert.That(DamageTo(worn, CombatEventType.GuardianDamaged, "double_strike") / DamageTo(bare, CombatEventType.GuardianDamaged, "double_strike"),
+                Is.EqualTo(0.9f * (1f - PlayerRules.Rating(tierDef + 15f)) / (1f - PlayerRules.Rating(tierDef))).Within(1e-3f));
+
+            // Beast Form comes round every third skill, but only when the Pelt's 45 s cooldown allows.
+            var used = new System.Collections.Generic.List<(float At, string Id)>();
+            var fight = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "slam", "cleave", "rings" }, "steady"), 1, lionProfile);
+            for (var t = 0f; t < 55f && fight.Outcome == CombatOutcome.Ongoing; t += Dt)
+            {
+                var id = fight.Phase == GuardianPhase.Tell ? fight.CurrentSkill?.Id : null;
+                if (id == "beast_form" && (used.Count == 0 || fight.Time - used[used.Count - 1].At > 5f)) used.Add((fight.Time, id));
+                fight.Step(Dt, new PlayerInput(new Vec2(1f, 0f)));
+            }
+            Assert.That(used.Count, Is.InRange(1, 2));
+            if (used.Count == 2) Assert.That(used[1].At - used[0].At, Is.GreaterThanOrEqualTo(45f - 1f));
+        }
+
+        [Test]
+        public void SageStaff_HolyArrow_IsCastThenFliesWhereItWasAimed_AndCanMiss()
+        {
+            var build = PrototypeContent.Build("sage_staff");
+            Assert.That((build.GearScore, build.IsRanged, build.Intelligence), Is.EqualTo((4, true, 90f)), "Mythic staff: +50 Intelligence");
+            Assert.That((build.DamageDealt(DamageType.Magic), build.DamageDealt(DamageType.Physical)), Is.EqualTo((1.3f, 1f)));
+
+            // Aimed at the Guardian (no aim point given): 0.8 s of cast, then a shot down the lane; 5 x Intelligence, magic,
+            // +30% from the staff; the Lion (a Beast, Res 0 + T3's 10) takes it as it is.
+            var lion = SimVs("columbia_lion", build);
+            lion.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            Assert.That(lion.IsWielding, Is.True);
+            RunFor(lion, 0.7f);
+            Assert.That(lion.Projectiles, Is.Empty, "still casting");
+            Assert.That(DamageTo(lion, CombatEventType.GuardianDamaged, "sage_staff"), Is.EqualTo(0f));
+            RunFor(lion, 0.2f);
+            Assert.That(lion.Projectiles.Count(p => p.Skill != null && p.Skill.Id == "holy_arrow"), Is.EqualTo(1), "loosed");
+            RunFor(lion, 1.5f);
+            Assert.That(DamageTo(lion, CombatEventType.GuardianDamaged, "sage_staff"),
+                Is.EqualTo(5f * 90f * 1.3f * (1f - PlayerRules.Rating(10f))).Within(0.05f));
+            Assert.That(lion.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.EqualTo(15f - 2.4f).Within(0.2f));
+
+            // Aimed away from the Guardian, it flies its 34 m and misses.
+            var miss = SimVs("columbia_lion", build);
+            miss.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1, aim: miss.PlayerPosition + new Vec2(10f, 0f)));
+            RunFor(miss, 0.8f + 34f / 30f + 0.2f);
+            Assert.That(DamageTo(miss, CombatEventType.GuardianDamaged, "sage_staff"), Is.EqualTo(0f));
+            Assert.That(miss.Events.Any(e => e.Type == CombatEventType.SpellMissed && e.Id == "sage_staff"), Is.True);
+
+            // Alma Mater is Undead (Res 400 + 10): the same arrow, doubled.
+            var alma = SimVs("alma_mater", build);
+            alma.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            RunFor(alma, 2.5f);
+            Assert.That(DamageTo(alma, CombatEventType.GuardianDamaged, "sage_staff"),
+                Is.EqualTo(5f * 90f * 1.3f * 2f * (1f - PlayerRules.Rating(410f))).Within(0.05f));
+        }
+
+        [Test]
+        public void SageSword_MakesPhysicalDamageHoly_AndJudgementFallsWhereTheGuardianStood()
+        {
+            var build = PrototypeContent.Build("sage_sword");
+            Assert.That((build.GearScore, build.IsRanged, build.HolyStrikes, build.Strength), Is.EqualTo((4, false, true, 85f)));
+            Assert.That((build.DamageDealt(DamageType.Physical), build.DamageDealt(DamageType.Magic)), Is.EqualTo((1.2f, 1f)));
+            Assert.That(PrototypeContent.Artifact("sage_sword").CanOffHand, Is.True, "a one-handed sword");
+            Assert.That(PrototypeContent.Build("sage_staff", "sage_sword").SlotOf(PrototypeContent.Artifact("sage_sword")), Is.EqualTo(ArtifactSlot.LeftHand));
+
+            // Judgement: twelve swords called 0.25 s apart, each landing 1 s after its call on the spot where the Guardian
+            // stood when it was called: 1 x Strength each (a blow of Ultimate Slash), physical, +20%, no crit.
+            var blow = 85f * 1.2f * (1f - PlayerRules.Rating(10f));
+            Assert.That(12f * 85f * 1.2f, Is.EqualTo(ItemBudget.StrongestHit(85f) / PlayerRules.CritMultiplier * 1.2f).Within(1e-2f), "twelve Ultimate Slash blows, +20%");
+            var lion = SimVs("columbia_lion", build);
+            lion.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            Assert.That(lion.PlayerStrikes, Has.Count.EqualTo(1), "the first is called at once");
+            Assert.That(Vec2.Distance(lion.PlayerStrikes[0].Position, lion.GuardianPosition), Is.LessThan(0.3f), "where the Guardian stood when it was called (it has taken a step since)");
+            Assert.That(DamageTo(lion, CombatEventType.GuardianDamaged, "sage_sword"), Is.EqualTo(0f), "it has not landed yet");
+            var landed = 0;
+            var missed = 0;
+            for (var t = 0f; t < 11 * 0.25f + 1.2f; t += Dt)
+            {
+                lion.Step(Dt, new PlayerInput(Vec2.Zero));
+                landed = lion.Events.Count(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "sage_sword");
+                missed = lion.Events.Count(e => e.Type == CombatEventType.SpellMissed && e.Id == "sage_sword");
+            }
+            Assert.That(landed + missed, Is.EqualTo(12), "every sword lands or misses");
+            Assert.That(lion.IsWielding, Is.False);
+            Assert.That(DamageTo(lion, CombatEventType.GuardianDamaged, "sage_sword"), Is.EqualTo(landed * blow).Within(0.05f * 12));
+
+            // Held still (Steel Bind is the combo; here Alma Mater simply has not moved yet), every sword that falls in the
+            // first seconds lands; against the Undead each is doubled, her physical damage being Holy.
+            var alma = SimVs("alma_mater", build);
+            alma.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
+            var stood = alma.GuardianPosition;
+            RunFor(alma, 1.05f);
+            if (Vec2.Distance(alma.GuardianPosition, stood) <= 2.6f + PrototypeContent.GuardianById("alma_mater").BodyRadius)
+                Assert.That(alma.Events.First(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "sage_sword").Amount,
+                    Is.EqualTo(85f * 1.2f * 2f * (1f - PlayerRules.Rating(PrototypeContent.GuardianById("alma_mater").Def + 10f))).Within(0.05f));
+        }
+
+        [Test]
+        public void OriginSage_UsesTheSkillsOfWhatHeHolds_EveryThirdTime_AndHisArrowDoesNotMoveHim()
+        {
+            var sage = PrototypeContent.Boss;
+            Assert.That(sage.Held, Is.EqualTo(new[] { "sage_staff", "sage_sword" }));
+            Assert.That(PrototypeContent.LootPool(sage.Id).Select(a => a.Id), Is.EqualTo(sage.Held), "a win gives what he holds");
+            Assert.That(PrototypeContent.Skills.Select(s => s.Id), Has.No.Member("holy_arrow").And.No.Member("judgement"), "not in the agent's pool");
+
+            // His skills are the items' own, with the stats the items give him (Intelligence 50, Strength 45; he has none
+            // of his own) and the items' passives.
+            var held = PrototypeContent.HeldSkills(sage);
+            Assert.That(held.Select(s => s.Id), Is.EqualTo(new[] { "holy_arrow", "judgement" }));
+            var (arrow, judgement) = (held[0], held[1]);
+            Assert.That((arrow.Shape, arrow.Stays, arrow.Range, arrow.Width, arrow.Tell), Is.EqualTo((AreaShape.Line, true, 34f, 2.4f, 0.8f)));
+            Assert.That(arrow.BaseDamage, Is.EqualTo(5f * 50f * 1.3f).Within(1e-3f), "the staff's +50 Intelligence and +30% magic are his too");
+            Assert.That((judgement.Shape, judgement.Range, judgement.Pulses, judgement.PulseInterval, judgement.Tell),
+                Is.EqualTo((AreaShape.CirclesOnPlayer, 2.6f, 12, 0.25f, 1.0f)));
+            Assert.That(judgement.BaseDamage, Is.EqualTo(1f * 45f * 1.2f).Within(1e-3f), "the sword's +45 Strength and +20% physical are his too");
+
+            var sim = SimVs(sage.Id, PrototypeContent.StarterBuild);
+            var used = new System.Collections.Generic.List<string>();
+            Vec2? before = null;
+            var movedByArrow = 0f;
+            for (var t = 0f; t < 60f && sim.Outcome == CombatOutcome.Ongoing && used.Count < 6; t += Dt)
+            {
+                var skill = sim.Phase == GuardianPhase.Tell ? sim.CurrentSkill?.Id : null;
+                if (skill != null && (used.Count == 0 || used[used.Count - 1] != skill)) used.Add(skill);
+                if (skill == "holy_arrow") before ??= sim.GuardianPosition;
+                else if (before != null) { movedByArrow = Vec2.Distance(before.Value, sim.GuardianPosition); before = null; }
+                sim.Step(Dt, new PlayerInput(new Vec2(1f, 0f), Ability.None));
+            }
+            Assert.That(used.Take(6), Is.EqualTo(new[] { "slam", "cleave", "holy_arrow", "rings", "slam", "judgement" }));
+            Assert.That(movedByArrow, Is.LessThan(0.5f), "an arrow is shot, not charged");
         }
 
         [Test]

@@ -130,6 +130,69 @@ namespace TheArtifacts.Core.Tests.Account
         }
 
         [Test]
+        public void Boss_OpensWhenEveryOtherGuardianIsBeaten_AndAWinClearsTheStory()
+        {
+            var boss = PrototypeContent.Boss.Id;
+            Assert.That(boss, Is.EqualTo("origin_sage"));
+            var p = new PlayerProfile();
+            var others = PrototypeContent.Guardians.Where(g => !g.Boss).Select(g => g.Id).ToArray();
+            Assert.That(others, Has.Length.EqualTo(3));
+
+            // A visit does not open him, and he cannot be fought or beaten before the others.
+            Assert.That(Progress.CheckIn(p, boss, "simulated", Now), Is.EqualTo(CheckInResult.TooSoon));
+            Assert.That(p.Visits, Is.Empty);
+            Assert.That(Progress.State(p, boss, Now), Is.EqualTo(DungeonState.Locked));
+            Assert.Throws<InvalidOperationException>(() => Progress.RecordWin(p, boss, new Random(1), Now));
+
+            foreach (var id in others)
+            {
+                Assert.That(Progress.IsUnlocked(p, boss), Is.False, $"before {id}");
+                Progress.CheckIn(p, id, "simulated", Now);
+                Progress.RecordWin(p, id, new Random(1), Now);
+            }
+            Assert.That(Progress.State(p, boss, Now), Is.EqualTo(DungeonState.Open), "the last win opened him");
+            Assert.That(p.StoryCleared, Is.False);
+
+            // A loss counts toward easing; a win gives his staff or his sword, clears the story and leaves him open.
+            Progress.RecordLoss(p, boss);
+            Assert.That(Progress.FailedAttempts(p, boss), Is.EqualTo(1));
+            var owned = p.Artifacts.Sum(a => a.Count);
+            var drops = Enumerable.Range(0, 40).Select(seed => Progress.RecordWin(p, boss, new Random(seed), Now)).ToList();
+            Assert.That(drops.Select(a => a.Id).Distinct(), Is.EquivalentTo(new[] { "sage_staff", "sage_sword" }), "either may drop");
+            Assert.That(drops.All(a => a.Rarity == Rarity.Mythic), Is.True);
+            Assert.That(p.StoryCleared, Is.True);
+            Assert.That(p.Artifacts.Sum(a => a.Count), Is.EqualTo(owned + 40));
+            Assert.That(Progress.State(p, boss, Now.AddDays(30)), Is.EqualTo(DungeonState.Open));
+            Assert.That(Progress.Record(p, boss).Wins, Is.EqualTo(40));
+            Assert.That(PrototypeContent.EasingThreshold(boss), Is.EqualTo(10), "he eases early although his pool is Mythic");
+        }
+
+        [Test]
+        public void Boss_OpensForASaveThatHadAlreadyBeatenTheOthers()
+        {
+            var p = new PlayerProfile();
+            foreach (var g in PrototypeContent.Guardians.Where(g => !g.Boss))
+                p.Guardians.Add(new GuardianRecord { GuardianId = g.Id, Wins = 1 });
+            Assert.That(Progress.OpenBoss(p), Is.True);
+            Assert.That(Progress.OpenBoss(p), Is.False, "once");
+            Assert.That(Progress.IsUnlocked(p, PrototypeContent.Boss.Id), Is.True);
+        }
+
+        [Test]
+        public void Boss_FightsInAWiderArenaWithMoreHealth()
+        {
+            var sage = PrototypeContent.Boss;
+            var setup = PrototypeContent.DefaultSetup;
+            var boss = new CombatSim(PrototypeContent.StarterBuild, setup, 1, sage);
+            var lion = new CombatSim(PrototypeContent.StarterBuild, setup, 1, Combat.CombatTestUtil.Bare("columbia_lion"));
+            Assert.That(lion.ArenaRadius, Is.EqualTo(GuardianRules.ArenaRadius));
+            Assert.That(boss.ArenaRadius, Is.EqualTo(40f));
+            Assert.That(boss.ArenaRadiusNow, Is.EqualTo(40f));
+            Assert.That(boss.GuardianMaxHp, Is.EqualTo(lion.GuardianMaxHp * 1.5f).Within(1e-3f));
+            Assert.That(boss.GuardianHp, Is.EqualTo(boss.GuardianMaxHp));
+        }
+
+        [Test]
         public void StarterGear_SavedUnderItsFirstIds_IsRenamedOnLoad()
         {
             var p = new PlayerProfile { StarterGearGranted = true };

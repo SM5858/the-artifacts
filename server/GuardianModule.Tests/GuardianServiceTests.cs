@@ -89,7 +89,8 @@ namespace GuardianModule.Tests
         {
             // Every prototype pool now has a Treasure or a Mythic (Alma Mater's since the Staff became Mythic), so
             // easing unlocks after 50 failures everywhere; 10 is for a pool that tops out at Heirloom.
-            foreach (var g in PrototypeContent.Guardians) Assert.That(PrototypeContent.EasingThreshold(g.Id), Is.EqualTo(50), g.Id);
+            // The boss eases after 10 whatever he drops: the ending must stay within reach.
+            foreach (var g in PrototypeContent.Guardians) Assert.That(PrototypeContent.EasingThreshold(g.Id), Is.EqualTo(g.Boss ? 10 : 50), g.Id);
 
             var model = FakeModel.Fitting();
             var before = await new GuardianService(model).DecideAsync(Geared, 49, adaptive: true, "alma_mater");

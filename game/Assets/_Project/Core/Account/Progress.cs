@@ -44,7 +44,9 @@ namespace TheArtifacts.Core.Account
         public static CheckInResult CheckIn(PlayerProfile profile, string guardianId, string source, DateTime utcNow)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
-            PrototypeContent.GuardianById(guardianId);  // throws on an unknown landmark
+            // The boss is no landmark: beating the other Guardians opens it (OpenBoss), a visit does nothing.
+            if (PrototypeContent.GuardianById(guardianId).Boss)  // throws on an unknown landmark
+                return IsUnlocked(profile, guardianId) ? CheckInResult.AlreadyUnlocked : CheckInResult.TooSoon;
             profile.Visits.Add(new VisitRecord { GuardianId = guardianId, Source = source, AtUtc = Stamp(utcNow) });
             if (profile.UnlockedGuardians.Contains(guardianId)) return CheckInResult.AlreadyUnlocked;
             if (ReopensAt(profile, guardianId) is DateTime reopens && utcNow.ToUniversalTime() < reopens) return CheckInResult.TooSoon;
@@ -65,9 +67,27 @@ namespace TheArtifacts.Core.Account
         /// <summary>From when a visit reopens the dungeon after a win; null if it has never been won.</summary>
         public static DateTime? ReopensAt(PlayerProfile profile, string guardianId) => LastWin(profile, guardianId) + RevisitAfter;
 
+        /// <summary>Every Guardian but the boss has been beaten at least once.</summary>
+        public static bool BossReady(PlayerProfile profile) =>
+            PrototypeContent.Guardians.Where(g => !g.Boss).All(g => Record(profile, g.Id).Wins > 0);
+
+        /// <summary>
+        /// Opens the boss once every other Guardian has been beaten; it then stays open, won or not. Called after each
+        /// win and when a save is loaded (a save from before the boss existed may already qualify). Returns true if
+        /// the profile changed and needs saving.
+        /// </summary>
+        public static bool OpenBoss(PlayerProfile profile)
+        {
+            var boss = PrototypeContent.Boss.Id;
+            if (profile.UnlockedGuardians.Contains(boss) || !BossReady(profile)) return false;
+            profile.UnlockedGuardians.Add(boss);
+            return true;
+        }
+
         public static DungeonState State(PlayerProfile profile, string guardianId, DateTime utcNow)
         {
             if (IsUnlocked(profile, guardianId)) return DungeonState.Open;
+            if (PrototypeContent.GuardianById(guardianId).Boss) return DungeonState.Locked;
             var reopens = ReopensAt(profile, guardianId);
             if (reopens == null) return DungeonState.Locked;
             return utcNow.ToUniversalTime() < reopens ? DungeonState.Resting : DungeonState.Revisit;
@@ -91,21 +111,27 @@ namespace TheArtifacts.Core.Account
         /// <summary>
         /// A win rolls this landmark's reward (Combat Spec 5.1; the first win on this Guardian is the better roll),
         /// stores it on the account, resets the failed attempts, and closes the dungeon: a visit a week or more later
-        /// reopens it (<see cref="RevisitAfter"/>). Returns the artifact.
+        /// reopens it (<see cref="RevisitAfter"/>). Returns the artifact. Beating the last of the Guardians opens the
+        /// boss (<see cref="OpenBoss"/>). A win over the boss gives one of his artifacts, leaves him open, and marks
+        /// the story cleared.
         /// </summary>
         public static ArtifactDef RecordWin(PlayerProfile profile, string guardianId, Random rng, DateTime utcNow)
         {
             RequireUnlocked(profile, guardianId);
             var record = Upsert(profile, guardianId);
+            var boss = PrototypeContent.GuardianById(guardianId).Boss;
             var artifact = Rewards.Roll(PrototypeContent.LootPool(guardianId), firstWin: record.Wins == 0, rng);
             record.Wins++;
             record.FailedSinceWin = 0;
             record.LastWinUtc = Stamp(utcNow);
-            profile.UnlockedGuardians.Remove(guardianId);
+            // The boss stays open, and beating him clears the story.
+            if (boss) profile.StoryCleared = true;
+            else profile.UnlockedGuardians.Remove(guardianId);
 
             var owned = profile.Artifacts.FirstOrDefault(a => a.Id == artifact.Id);
             if (owned == null) profile.Artifacts.Add(new OwnedArtifact { Id = artifact.Id, Count = 1 });
             else owned.Count++;
+            OpenBoss(profile);
             return artifact;
         }
 

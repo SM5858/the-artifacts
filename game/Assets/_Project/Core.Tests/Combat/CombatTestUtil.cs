@@ -10,8 +10,24 @@ namespace TheArtifacts.Core.Tests.Combat
     {
         public const float Dt = 1f / 30f;
 
+        /// <summary>
+        /// A fight against the Columbia Lion without the artifacts it wears, so a rule can be checked against plain
+        /// numbers (its tier's defences only). What the artifacts add to a Guardian has tests of its own.
+        /// </summary>
         public static CombatSim Sim(PlayerBuild build, string tier, string strategy, params string[] skills) =>
-            new CombatSim(build, new GuardianSetup(tier, skills, strategy), seed: 1);
+            new CombatSim(build, new GuardianSetup(tier, skills, strategy), seed: 1, Bare("columbia_lion"));
+
+        /// <summary>A Guardian as it is but wearing nothing.</summary>
+        public static GuardianProfile Bare(string guardianId)
+        {
+            var g = PrototypeContent.GuardianById(guardianId);
+            return new GuardianProfile
+            {
+                Id = g.Id, Name = g.Name, Type = g.Type, Landmark = g.Landmark, StoryCard = g.StoryCard, BodyRadius = g.BodyRadius,
+                Def = g.Def, Res = g.Res, Boss = g.Boss, ArenaRadius = g.ArenaRadius, HpMultiplier = g.HpMultiplier, LootPool = g.LootPool,
+                Immunities = g.Immunities, LoreTargets = g.LoreTargets, WeakPoints = g.WeakPoints, Gimmick = g.Gimmick,
+            };
+        }
 
         /// <summary>Steps until the condition holds or the time limit passes.</summary>
         public static void RunUntil(CombatSim sim, Func<CombatSim, bool> done, float maxSeconds,

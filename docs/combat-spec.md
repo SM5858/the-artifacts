@@ -264,6 +264,24 @@ After 60 s the arena's edge closes in at 0.12 m/s down to a radius of 9 m. It pu
 
 A campus fight is fought at the Guardian's own landmark: the arena (radius 20 m, 4.8) is centred on it, with no search for open ground and no scaling, and the campus ground is its floor. Buildings reaching into the arena are cut into 4 m pieces, and the fountains and the tree stand whole; each is an obstacle with 500 HP that blocks movement (the player's start moves to a clear spot 12 m away if one covers it). A Fire Bolt bursts on the first obstacle in its way (two break one); a Guardian skill's area smashes what it touches; a chasing Guardian bulldozes through (900 damage per second). Pieces stand again for each attempt. A dense band of violet fog marks the arena's edge.
 
+### 4.13 The boss: the Origin Sage [DECIDED 2026-12-01 by the student]
+
+The course build needs an ending, so the game has a boss: the Origin Sage, the source of every artifact's power and the one whose ring the hunter wears (GDD 6.8). He is the "season boss"; the full game goes on after him.
+
+| | Value | Why |
+|---|---|---|
+| Opens | When each of the three Guardians has been beaten at least once; no visit. He then stays open, won or lost (no weekly rest) | The ending must be reachable in one sitting once the three are done, and repeatable for a recording |
+| Rules | A Guardian's: the same skill pool, tiers by gear score, adaptive setup from the in-game agent, fallback, enrage, phase two, the closing rift | No new combat system; the last fight is also the agent's |
+| Type, defences | Elemental; Def 40, Res 40; no immunities; no lore mechanic yet | The first use of the Elemental type |
+| Size | 7 m tall, body radius 2.5 m | He is fought from in front of him, at range of his skills' larger areas (4.8) |
+| Arena | Radius 40 m (twice the usual); the rift closes from there | Room to run from a body this size |
+| Health | 1.5 × his tier's | The longest fight |
+| Easing | After 10 failed attempts, although his pool is Mythic | The ending must stay within reach |
+| Reward | One of the items he holds, his Staff or his Sword (5.3), even odds, on every win. The first win also marks the story cleared; each win shows the ending | [DECIDED 2026-12-01 by the student] |
+| What he wears | His Staff and his Sword, in his right and left hand, like every Guardian but the Book Keeper (5.3, Guardians wear artifacts): their stats, passives and skills (**Holy Arrow**, **Judgement**) are his | [DECIDED 2026-12-01 by the student] |
+
+All numbers are first values, not yet played. [PROPOSED] for the full game: a mechanic of his own beyond these two skills.
+
 ## 5. Rewards (Q5)
 
 ### 5.1 Drop on a win
@@ -302,6 +320,34 @@ Every artifact has a **trait**, which general items never have (GDD Section 6.6)
 | | Columbia Lion's Pelt | helm | Mythic | +200 HP, +15 Def, +10 Speed | Take 10% less damage. Skill **Beast Form**: Strength +30% and run 20% faster for 10 s, 45 s cooldown (changed 2026-11-30 by the student, who set the 10% and the 10 s; the two stats, their amounts and the cooldown are proposed. Its first trait, surviving a killing blow, went to the Robe) |
 | Columbia bookstore (Book Keeper) | Columbia Blue Mortarboard | helm | Relic | +25 Precision | 20% more damage to Undead |
 | | Columbia Blue Robe | armor | Treasure | +200 HP, +8 Def, +12 Res | Once per fight, survive a killing blow at 1 HP (changed 2026-11-30 by the student from the skill "take 30% less damage for 4 s", which did little in a fight won by not being hit; this was the Pelt's trait until the same day) |
+| Main gate (the Origin Sage, the boss; 4.13) | Staff of the Origin Sage | right hand (staff, ranged) | Mythic | +50 Intelligence, +100 MP | Magic damage +30%. Skill **Holy Arrow** (below), 15 s cooldown |
+| | Sword of the Origin Sage | right hand (one-handed sword: may be the off-hand weapon) | Mythic | +45 Strength, +15 Precision | Her physical damage is **Holy** and +20%. Skill **Judgement** (below), 40 s cooldown |
+
+**Holy [DECIDED 2026-12-01 by the student]:** an element of damage. Holy damage is doubled against an Undead Guardian (Alma Mater); against the others it is ordinary damage of its type. The +30% and +20% above multiply all of the holder's damage of that type, from any source. A win over the Sage gives the Staff or the Sword, even odds (both are Mythic).
+
+**Guardians wear artifacts [DECIDED 2026-12-01 by the student]:** a Guardian is made stronger by artifacts in the same way the player is. Beyond the basic skills of the shared pool (4.2), a Guardian's special skills come from the artifacts it wears, and beating it gives one of them: its loot pool is what it wears. The one exception is the Book Keeper, which wears nothing and drops the Mortarboard and the Robe from a list of its own. What a Guardian wears gives it, as it gives a player:
+
+- **Flat stats:** health, Def, Res and Speed (percent of its move speed) are added to its own and its tier's. Strength and Intelligence (with the artifacts' multipliers) are what its artifact skills are scaled by; a Guardian has none of its own, and its pool skills keep their fixed damage. MP, Agility and Precision do nothing for a Guardian (it has no mana, cooldown reduction or crits).
+- **Passives:** less damage taken, and more damage dealt of a type (for its artifact skills). A passive against a creature type does nothing, since the player has no type.
+- **Skills:** it uses each artifact's skill as the player does, on the artifact's own cooldown. These are outside the pool the agent chooses from: every third skill it uses is the next artifact skill that is ready, whatever its strategy.
+
+| Guardian | Wears | What that gives it |
+|---|---|---|
+| Alma Mater | Wreath, Staff of Alma Mater | +200 HP, +12 Res (412 in all); Intelligence 58.5; **Steel Bind** every 25 s at most |
+| Columbia Lion | Fang, Pelt (not shown on the model; counted as worn) | +200 HP, +15 Def, 10% faster, 10% less damage taken; **Beast Form** every 45 s at most: its skills and blows hit 30% harder and it moves 20% faster for 10 s (the Fang's bonus against Beasts does nothing for it) |
+| Book Keeper | nothing (the exception) | |
+| Origin Sage | his Staff and his Sword, in his hands | Intelligence 50, Strength 45; magic +30%, physical +20% on his artifact skills; **Holy Arrow** every 15 s, **Judgement** every 40 s |
+
+**Skills of held items [DECIDED 2026-12-01 by the student]:** a skill an item gives is defined once and is the same for whoever holds the item, the player who wears it or a Guardian that holds it (`WieldedSkill`): the same shape, wind-up, coefficient and element, scaled by the user's own stat, with the passives of what the user holds. Unlike the earlier equipment skills, these have a wind-up and can miss, and are strong in return [the student: an expected damage near Ultimate Slash's]. The one difference between the two users is not the item's: a Guardian's use is drawn on the floor as a tell, like all its skills (and the tell follows its tier, 4.1), and its shot strikes its whole lane at once where the player's flies down it.
+
+| Skill | What it does (either user) | Numbers | The player | The Guardian that wears it |
+|---|---|---|---|---|
+| Holy Arrow (the Sage's Staff) | After a wind-up, a shot of holy light down a straight lane, aimed when the skill is called | 5 × Intelligence, magic, Holy; wind-up 0.8 s; lane 34 m × 2.4 m | Aimed at the mouse when the key is pressed (else at the Guardian); she may move while casting; loosed from where she stands, it flies at 30 m/s and stops on the first structure or the Guardian's body. With the Staff (Intelligence 90, +30%): 585 before Res. About as much per second of cooldown as Ultimate Slash | The Sage: tell 0.8 s along his facing, then the lane is struck; 5 × 50 × 1.3 = 325; he does not move with it; knocks back 2 m |
+| Judgement (the Sage's Sword) | Twelve swords of light, called 0.25 s apart; each falls on the spot where the target stood when it was called and lands 1 s later, radius 2.6 m | 1 × Strength each (one blow of Ultimate Slash), physical, Holy; no crit | A sword hits if the Guardian's body is still within its radius when it lands. With the Sword (Strength 85, +20%): 102 each, 1,224 in all before Def. Holding the Guardian still (Steel Bind) lands them all | The Sage: twelve circles laid where she stands, each 1 s tell; 1 × 45 × 1.2 = 54 each: keep moving |
+| Steel Bind (the Staff of Alma Mater) | One strike of steel vines on the spot where the target stood, 0.8 s after it is called, radius 2.5 m; a target still there is held in place for 2 s | 0.5 × Intelligence, magic | The Guardian is bound (below). It no longer lands at once: a Guardian that has moved off the spot is missed | Alma Mater: a circle where she stands, tell 0.8 s; 29 damage and she is rooted for 2 s (cannot move or leap) |
+| Beast Form (the Pelt) | The user's Strength +30% and Speed +20% for 10 s; no wind-up | 45 s cooldown | As before | The Lion: its skills and blows hit 30% harder and it moves 20% faster for 10 s (announced with a 1 s tell, like Fury) |
+
+Coefficients, wind-ups, sizes and cooldowns are proposed; none of this has been played, and the three Guardians are harder for it (the bot comparison of 4.7 predates it).
 
 Stats meet the grade budgets of GDD 6.6 (Relic 25, Heirloom 32, Treasure 40, Mythic 55 points), raised for the monthly balance rule. With the per-landmark roll (5.1), a win gives: Alma Mater, Wreath 86% / Staff 14%; Columbia Lion, Fang 86% / Pelt 14%; Book Keeper, Mortarboard 77% / Robe 23%. A first win gives the Fang or Pelt at the Lion (unchanged), the Robe at the bookstore, and the Wreath or the Staff at Alma Mater (86% / 14%; before 2026-11-30 both were Relics). Since Alma Mater became Undead (2026-11-20), the Mortarboard's Undead bonus pays off at Alma Mater, not at the bookstore where it drops.
 

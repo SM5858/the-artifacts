@@ -164,6 +164,9 @@ namespace TheArtifacts.Core.Combat
         public Vec2 Direction { get; internal set; }
         internal float Travelled;
         internal WeakPoint Aim;
+        /// <summary>A held item's shot (<see cref="WieldedSkill"/>, such as Holy Arrow), with the item it came from; null for a spell.</summary>
+        public WieldedSkill Skill { get; internal set; }
+        public string Source { get; internal set; }
         /// <summary>A lore target it was aimed at: it flies to that target and passes the Guardian.</summary>
         internal LoreTarget LoreAim;
     }
@@ -240,7 +243,14 @@ namespace TheArtifacts.Core.Combat
         public Vec2 GuardianPosition { get; private set; }
         public Vec2 GuardianFacing { get; private set; }
         public float GuardianHp { get; private set; }
-        public float GuardianMaxHp => Tier.MaxHp;
+        public float GuardianMaxHp => Tier.MaxHp * Guardian.HpMultiplier + Gear.Hp;
+        /// <summary>What the Guardian has from the artifacts it wears (PrototypeContent.GearOf).</summary>
+        public PrototypeContent.GuardianGear Gear { get; }
+        /// <summary>Its move speed now: the artifacts' Speed, and a speed buff (Beast Form) while it lasts.</summary>
+        public float GuardianMoveSpeed => GuardianRules.MoveSpeed * (1f + Gear.Speed / 100f) * (Time < _speedBuffEnd ? _speedBuff : 1f);
+        float _speedBuffEnd = float.NegativeInfinity, _speedBuff = 1f;
+        /// <summary>The arena's radius at the start of this fight: the Guardian's own, or the usual one.</summary>
+        public float ArenaRadius => Guardian.ArenaRadius > 0f ? Guardian.ArenaRadius : GuardianRules.ArenaRadius;
         public GuardianPhase Phase { get; private set; } = GuardianPhase.Idle;
         public GuardianSkillDef CurrentSkill { get; private set; }
         public bool IsFuryActive => Time < _furyEnd;
@@ -270,8 +280,8 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Alma Mater's ward is up: she takes less damage until the owl is struck (Combat Spec 4.9).</summary>
         public bool IsWarded { get; private set; }
         /// <summary>The arena's radius now: the full radius until the rift starts closing (Combat Spec 4.11).</summary>
-        public float ArenaRadiusNow => Time < GuardianRules.RiftCloseStart ? GuardianRules.ArenaRadius
-            : Math.Max(GuardianRules.RiftMinRadius, GuardianRules.ArenaRadius - (Time - GuardianRules.RiftCloseStart) * GuardianRules.RiftCloseSpeed);
+        public float ArenaRadiusNow => Time < GuardianRules.RiftCloseStart ? ArenaRadius
+            : Math.Max(GuardianRules.RiftMinRadius, ArenaRadius - (Time - GuardianRules.RiftCloseStart) * GuardianRules.RiftCloseSpeed);
         public IReadOnlyList<CombatEvent> Events => _events;
 
         // ---- Private state ----
@@ -323,6 +333,11 @@ namespace TheArtifacts.Core.Combat
         bool _enragedAnnounced, _riftAnnounced, _owlWasOut;
         float _nextGimmick, _riftBurn, _fireBurn;
         readonly float _dealtVsType;
+        int _skillPicks, _ownSkillNext;
+        /// <summary>The skills of the items this Guardian holds, in its own form (PrototypeContent.HeldSkills).</summary>
+        IReadOnlyList<(GuardianSkillDef Skill, float Cooldown)> _heldSkills = new (GuardianSkillDef, float)[0];
+        /// <summary>When each of them can be used again: the items' cooldowns hold for a Guardian too.</summary>
+        readonly Dictionary<string, float> _heldReadyAt = new Dictionary<string, float>();
         readonly float _takenVsType;
 
         /// <param name="guardian">The Guardian's type and immunities; defaults to the prototype Guardian.</param>
@@ -344,7 +359,9 @@ namespace TheArtifacts.Core.Combat
 
             PlayerHp = build.MaxHp;
             PlayerMp = build.MaxMp;
-            GuardianHp = Tier.MaxHp;
+            Gear = PrototypeContent.GearOf(Guardian);
+            GuardianHp = GuardianMaxHp;
+            _heldSkills = Gear.Skills;
             GuardianPosition = Vec2.Zero;
             PlayerPosition = new Vec2(0f, -GuardianRules.StartDistance);
             GuardianFacing = new Vec2(0f, -1f);
@@ -502,6 +519,7 @@ namespace TheArtifacts.Core.Combat
             else if (IsEvading) EvadeStep(dt);
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
+            UpdateWielded();
             UpdateProjectiles(dt);
             UpdateArena(dt);
             if (CheckEnd()) return;
@@ -1003,6 +1021,11 @@ namespace TheArtifacts.Core.Combat
                     if (UpdateManaBolt(p, dt)) _projectiles.RemoveAt(i);
                     continue;
                 }
+                if (p.Skill != null)
+                {
+                    if (UpdateShot(p, dt)) _projectiles.RemoveAt(i);
+                    continue;
+                }
                 var step = Math.Min(PlayerRules.FireBoltSpeed * dt, PlayerRules.FireBoltRange - p.Travelled);
                 var from = p.Position;
                 var to = from + p.Direction * step;
@@ -1122,16 +1145,21 @@ namespace TheArtifacts.Core.Combat
         /// (Combat Spec 2). Attacks may crit; the roll is skipped when the chance is 0 (no Precision, no opening).
         /// </summary>
         /// <param name="stagger">How long the hit staggers the Guardian (0 for reflects and other indirect damage).</param>
-        void DamageGuardian(float amount, string source, DamageType type, bool canCrit = false, float stagger = 0f)
+        void DamageGuardian(float amount, string source, DamageType type, bool canCrit = false, float stagger = 0f, Element element = Element.None)
         {
+            // What she wears: more damage of this type, and physical damage made Holy; Holy doubles against the Undead.
+            amount *= Build.DamageDealt(type);
+            if (type == DamageType.Physical && Build.HolyStrikes) element = Element.Holy;
+            if (element == Element.Holy && Guardian.Type == CreatureType.Undead) amount *= PlayerRules.HolyVsUndead;
             var chance = CritChance;
             var crit = canCrit && chance > 0f && _rng.NextDouble() < chance;
             if (crit) amount *= PlayerRules.CritMultiplier;
             var weakPoint = canCrit && _aimedWeakPoint != null && IsWeakPointExposed(_aimedWeakPoint.Id) ? _aimedWeakPoint : null;
             if (weakPoint != null) amount *= weakPoint.DamageMultiplier;
             else if (IsWarded) amount *= 1f - GuardianRules.WardReduction;
-            var resist = type == DamageType.Physical ? Guardian.Def + Tier.Def : Guardian.Res + Tier.Res;
-            amount *= _dealtVsType * (1f - PlayerRules.Rating(resist));
+            // The Guardian's own defences, its tier's, and those of the artifacts it wears; then their passives on damage taken.
+            var resist = type == DamageType.Physical ? Guardian.Def + Tier.Def + Gear.Def : Guardian.Res + Tier.Res + Gear.Res;
+            amount *= _dealtVsType * (1f - PlayerRules.Rating(resist)) * Gear.DamageTaken;
             GuardianHp = Math.Max(0f, GuardianHp - amount);
             Emit(CombatEventType.GuardianDamaged, source, amount);
             if (crit) Emit(CombatEventType.CriticalHit, source, amount);
@@ -1202,6 +1230,115 @@ namespace TheArtifacts.Core.Combat
             return false;
         }
 
+        // ---------------- Skills of held items, used by the player (WieldedSkill) ----------------
+
+        /// <summary>A strike of the player's on its way down (Judgement's swords): where, how wide, and when it lands.</summary>
+        public sealed class PlayerStrike
+        {
+            public int Id { get; internal set; }
+            public string Source { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float PlacedAt { get; internal set; }
+            public float HitTime { get; internal set; }
+            public string SkillId => Skill.Id;
+            internal WieldedSkill Skill;
+        }
+
+        readonly List<PlayerStrike> _playerStrikes = new List<PlayerStrike>();
+        /// <summary>The player's strikes that have been called and not yet landed.</summary>
+        public IReadOnlyList<PlayerStrike> PlayerStrikes => _playerStrikes;
+        /// <summary>Calls still to come (a Rain's later strikes, a Shot being cast): when, and for a Shot which way.</summary>
+        readonly List<(float Time, string Source, WieldedSkill Skill, Vec2 Direction)> _wieldedCalls = new List<(float, string, WieldedSkill, Vec2)>();
+        int _nextStrikeId;
+        /// <summary>A held item's skill is being cast or is still calling its strikes.</summary>
+        public bool IsWielding => _wieldedCalls.Count > 0;
+
+        float WieldedDamage(WieldedSkill skill) =>
+            skill.Coefficient * (skill.Stat == StatKind.Strength ? PlayerStrength : PlayerIntelligence);
+
+        /// <summary>
+        /// The player uses a held item's skill. A Shot is aimed now (at the aimed point, else at the Guardian) and
+        /// loosed when its wind-up is over, from wherever she then stands. A Rain calls its strikes one by one.
+        /// </summary>
+        void UseWielded(ArtifactDef artifact, WieldedSkill skill)
+        {
+            if (skill.Kind == WieldedKind.Shot)
+            {
+                var dir = (_hasAim ? _aimInput : GuardianPosition) - PlayerPosition;
+                if (dir.LengthSquared < 1e-6f) dir = GuardianPosition - PlayerPosition;
+                if (dir.LengthSquared < 1e-6f) dir = -GuardianFacing;
+                _wieldedCalls.Add((Time + skill.Windup, artifact.Id, skill, dir.Normalized()));
+            }
+            else
+                for (var i = 0; i < skill.Count; i++) _wieldedCalls.Add((Time + i * skill.Interval, artifact.Id, skill, Vec2.Zero));
+            _wieldedCalls.Sort((a, b) => a.Time.CompareTo(b.Time));
+            UpdateWielded();
+        }
+
+        void UpdateWielded()
+        {
+            while (_wieldedCalls.Count > 0 && _wieldedCalls[0].Time <= Time + 1e-6f)
+            {
+                var (_, source, skill, direction) = _wieldedCalls[0];
+                _wieldedCalls.RemoveAt(0);
+                if (skill.Kind == WieldedKind.Shot)
+                    _projectiles.Add(new SpellProjectile
+                    {
+                        Id = ++_nextProjectileId, Kind = Ability.None, Skill = skill, Source = source, Position = PlayerPosition, Direction = direction,
+                    });
+                else
+                    // The strike falls on the spot where the Guardian stands now.
+                    _playerStrikes.Add(new PlayerStrike
+                    {
+                        Id = ++_nextStrikeId, Source = source, Skill = skill, Position = GuardianPosition, Radius = skill.Radius,
+                        PlacedAt = Time, HitTime = Time + skill.Windup,
+                    });
+            }
+            for (var i = 0; i < _playerStrikes.Count;)
+            {
+                var strike = _playerStrikes[i];
+                if (strike.HitTime > Time + 1e-6f) { i++; continue; }
+                _playerStrikes.RemoveAt(i);
+                // It lands: on the Guardian if its body is still within the strike's radius.
+                if (Vec2.Distance(GuardianPosition, strike.Position) <= strike.Radius + Guardian.BodyRadius)
+                {
+                    DamageGuardian(WieldedDamage(strike.Skill), strike.Source, strike.Skill.Damage, element: strike.Skill.Element);
+                    if (strike.Skill.BindSeconds > 0f) ApplyGuardianStatus(GuardianStatus.Bind, strike.Skill.BindSeconds);
+                }
+                else Emit(CombatEventType.SpellMissed, strike.Source, 0f);
+            }
+        }
+
+        /// <summary>A held item's shot in flight: straight on, stopped by the first structure or the Guardian's body.</summary>
+        bool UpdateShot(SpellProjectile p, float dt)
+        {
+            var skill = p.Skill;
+            var radius = skill.Width * 0.5f;
+            var step = Math.Min(skill.Speed * dt, skill.Range - p.Travelled);
+            var from = p.Position;
+            var to = from + p.Direction * step;
+            p.Travelled += step;
+            var wall = FirstObstacleOn(from, to, radius, out var wallAt);
+            var onGuardian = Approach(from, to, GuardianPosition) <= Guardian.BodyRadius + radius;
+            if (wall != null && !(onGuardian && Approach(from, from + (to - from) * wallAt, GuardianPosition) <= Guardian.BodyRadius + radius))
+            {
+                p.Position = from + (to - from) * wallAt;
+                DamageObstacle(wall, WieldedDamage(skill));
+                return true;
+            }
+            if (onGuardian)
+            {
+                p.Position = GuardianPosition - p.Direction * Guardian.BodyRadius;
+                DamageGuardian(WieldedDamage(skill), p.Source, skill.Damage, stagger: PlayerRules.SpellStagger, element: skill.Element);
+                return true;
+            }
+            p.Position = to;
+            if (p.Travelled < skill.Range - 1e-4f) return false;
+            Emit(CombatEventType.SpellMissed, p.Source, 0f);
+            return true;
+        }
+
         /// <param name="amount">The trigger's amount: damage taken or blocked, 0 for an ability.</param>
         void FireTraits(TraitTrigger trigger, Ability ability, float amount, bool guardianInRecovery)
         {
@@ -1237,7 +1374,10 @@ namespace TheArtifacts.Core.Combat
                     _damageTakenBuffs.Add((1f + effect.Value, Time + effect.Duration));
                     break;
                 case TraitEffectKind.DealDamage:
-                    DamageGuardian(effect.Value * PlayerIntelligence, artifact.Id, DamageType.Magic);
+                    DamageGuardian(effect.Value * PlayerIntelligence, artifact.Id, DamageType.Magic, element: effect.Element);
+                    break;
+                case TraitEffectKind.UseSkill:
+                    UseWielded(artifact, effect.Skill);
                     break;
                 case TraitEffectKind.StatBuff:
                     // Casting it again while it runs restarts it; it does not stack with itself.
@@ -1312,7 +1452,18 @@ namespace TheArtifacts.Core.Combat
                     if (TryGimmick()) break;
                     if (Time >= _nextSkillTime)
                     {
-                        var picks = _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng)).ToList();
+                        // A Guardian with skills of its own uses the next of them every third time, whatever its
+                        // strategy (which is not asked that time, so its own rotation loses nothing).
+                        List<string> picks = null;
+                        if (_heldSkills.Count > 0 && ++_skillPicks % 3 == 0)
+                            for (var n = 0; n < _heldSkills.Count && picks == null; n++)
+                            {
+                                var (held, cooldown) = _heldSkills[_ownSkillNext++ % _heldSkills.Count];
+                                if (_heldReadyAt.TryGetValue(held.Id, out var ready) && Time < ready) continue;
+                                _heldReadyAt[held.Id] = Time + cooldown;
+                                picks = new List<string> { held.Id };
+                            }
+                        picks ??= _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng)).ToList();
                         // Enraged, a single skill gets a different one chained after it (Combat Spec 4.10).
                         if (IsEnraged && picks.Count == 1 && Setup.SkillIds.Count > 1)
                         {
@@ -1329,7 +1480,7 @@ namespace TheArtifacts.Core.Combat
                                 if (other != null) picks[n] = other;
                                 else picks.RemoveAt(n);
                             }
-                        foreach (var id in picks) _queued.Enqueue(PrototypeContent.Skill(id));
+                        foreach (var id in picks) _queued.Enqueue(_heldSkills.Select(h => h.Skill).FirstOrDefault(h => h.Id == id) ?? PrototypeContent.Skill(id));
                         // Start-to-start cadence on a fixed schedule, so tick size does not drift it.
                         // If a skill ran past its slot, restart the cadence from now.
                         _nextSkillTime += _strategy.Interval;
@@ -1386,7 +1537,7 @@ namespace TheArtifacts.Core.Combat
         }
 
         /// <summary>A skill that carries the Guardian across the floor (Charge runs to the end of its line).</summary>
-        static bool Moves(GuardianSkillDef skill) => skill != null && skill.Shape == AreaShape.Line;
+        static bool Moves(GuardianSkillDef skill) => skill != null && skill.Shape == AreaShape.Line && !skill.Stays;
 
         void Chase(float dt)
         {
@@ -1395,7 +1546,7 @@ namespace TheArtifacts.Core.Combat
             if (IsGuardianBound) return;  // it turns to face her, but cannot follow
             if (DistanceToGuardian <= GuardianRules.ChaseStopDistance) return;
             var target = PlayerPosition - GuardianFacing * (GuardianRules.ChaseStopDistance + Guardian.BodyRadius);
-            GuardianPosition = Vec2.MoveTowards(GuardianPosition, target, GuardianRules.MoveSpeed * dt);
+            GuardianPosition = Vec2.MoveTowards(GuardianPosition, target, GuardianMoveSpeed * dt);
             // It shoulders through structures in its way (Combat Spec 4.12), held back while they stand.
             if (_obstacles.Count > 0)
                 GuardianPosition = PushOut(GuardianPosition, Guardian.BodyRadius, o => DamageObstacle(o, GuardianRules.BulldozePerSecond * dt));
@@ -1487,6 +1638,7 @@ namespace TheArtifacts.Core.Combat
             {
                 _furyEnd = Time + skill.BuffDuration;
                 _furyMultiplier = skill.BuffDamageMultiplier;
+                if (skill.BuffSpeedMultiplier != 1f) (_speedBuffEnd, _speedBuff) = (Time + skill.BuffDuration, skill.BuffSpeedMultiplier);
                 Emit(CombatEventType.BuffStarted, skill.Id, skill.BuffDuration);
                 return;
             }
@@ -1514,7 +1666,7 @@ namespace TheArtifacts.Core.Combat
                 Emit(CombatEventType.SkillMissed, skill.Id, 0f);
             }
 
-            if (t.Area is LineArea line) GuardianPosition = ClampToArena(line.End);
+            if (t.Area is LineArea line && Moves(skill)) GuardianPosition = ClampToArena(line.End);
         }
 
         /// <summary>Whether a skill's area reaches a structure: any of a grid of points over it.</summary>
