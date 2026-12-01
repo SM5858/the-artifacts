@@ -892,6 +892,18 @@ namespace TheArtifacts.PC.Combat
             _player.GetComponent<Renderer>().enabled = false;
             _playerModel = model.transform;
             _playerMotion = new PlayerMotion(model.transform, _player);
+            // With a set of humanoid clips (SandboxArt.PlayerClips) her limbs are moved by them instead of by code. Any
+            // trouble setting that up leaves her as she was.
+            if (art.PlayerClips != null && art.PlayerClips.Usable)
+            {
+                try
+                {
+                    var clips = PlayerClipPlayer.Create(model, art.PlayerClips.Idle, art.PlayerClips.Run, out var problem);
+                    if (clips != null) _playerMotion.UseClips(clips, art.PlayerClips);
+                    else Debug.LogWarning($"player_clips_not_used: {problem}");
+                }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
             _playerEffects = new PlayerEffects(model.transform);
         }
 

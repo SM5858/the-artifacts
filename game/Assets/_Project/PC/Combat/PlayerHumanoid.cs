@@ -27,6 +27,23 @@ namespace TheArtifacts.PC.Combat
         };
 
         /// <summary>
+        /// Whether her model faces its root's -Z (it does). Moved by humanoid clips she faces the root's +Z, the way the
+        /// clips do, so a model that faces back at rest must be turned half round while clips move her.
+        /// </summary>
+        public static bool FacesBack(GameObject model)
+        {
+            Transform left = null, right = null;
+            foreach (var t in model.GetComponentsInChildren<Transform>(true))
+            {
+                if (left == null && t.name == "UpperLeg_L") left = t;
+                if (right == null && t.name == "UpperLeg_R") right = t;
+            }
+            if (left == null || right == null) return false;
+            var forward = Vector3.Cross(right.position - left.position, model.transform.up);
+            return Vector3.Dot(model.transform.InverseTransformDirection(forward), Vector3.forward) < 0f;
+        }
+
+        /// <summary>
         /// The avatar, or null with the reason in <paramref name="problem"/>. The model must be in its rest pose and is
         /// left in it: it is put in a T-pose only while the avatar is measured (arms straight out to the sides, legs
         /// straight down), which is the reference Humanoid needs and her rest pose is not.

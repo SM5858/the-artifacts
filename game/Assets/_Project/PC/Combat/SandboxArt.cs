@@ -43,6 +43,8 @@ namespace TheArtifacts.PC.Combat
         public GameObject PlayerModel;
         public Material Player;
         public ArtifactModel[] Artifacts = new ArtifactModel[0];
+        /// <summary>Humanoid clips for the player (a bought pack's, assigned by hand); null or without an idle and a run, she moves by code.</summary>
+        public PlayerClipSet PlayerClips;
 
         /// <summary>The material for this Guardian, or null.</summary>
         public Material ForGuardian(string guardianId) =>

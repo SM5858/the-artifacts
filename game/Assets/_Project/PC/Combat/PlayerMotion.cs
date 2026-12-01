@@ -88,6 +88,65 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         public bool Ranged { get; set; }
 
+        // ---------------- Clips: bought or made animation, played in place of the code below when there is a set ----------------
+
+        readonly Dictionary<Transform, Vector3> _restPositions = new Dictionary<Transform, Vector3>();
+        PlayerClipPlayer _clipPlayer;
+        PlayerClipSet _clipSet;
+        int _nextAttack;
+        bool _fallShown;
+        /// <summary>True while her body is moved by animation clips, not by this class's own poses.</summary>
+        public bool UsingClips => _clipPlayer != null;
+
+        /// <summary>
+        /// Has her moved by a set of humanoid clips from now on (null goes back to the poses made in code). This class
+        /// still turns and places her, leaps her in a Lunge, closes her fist on a weapon and swings her cape; her limbs
+        /// are the clips'.
+        /// </summary>
+        public void UseClips(PlayerClipPlayer player, PlayerClipSet set)
+        {
+            _clipPlayer?.Dispose();
+            _clipPlayer = player;
+            _clipSet = player != null ? set : null;
+            // Clips face her the other way from her rest pose (PlayerHumanoid.FacesBack): the model is turned to match.
+            _clipTurn = player != null && PlayerHumanoid.FacesBack(_root.gameObject) ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            _root.localRotation = _rootRotation * _clipTurn;
+        }
+        Quaternion _clipTurn = Quaternion.identity;
+
+        /// <summary>How fast a move's clip is played.</summary>
+        float ClipSpeed(Action action) => action switch
+        {
+            Action.Slash => _clipSet.AttackSpeed,
+            Action.Double or Action.Overpower => _clipSet.DoubleStrikeSpeed,
+            Action.Lunge => _clipSet.LungeSpeed,
+            _ => 1f,
+        };
+
+        /// <summary>Blends a bone from where its clip put it toward a pose made in code (see FrameTurn), by weight.</summary>
+        void Overlay(string bone, float weight, float pitch, float yaw = 0f, float roll = 0f)
+        {
+            if (weight <= 1e-3f || !_bones.TryGetValue(bone, out var b)) return;
+            b.T.localRotation = Quaternion.Slerp(b.T.localRotation, FrameTurn(b.T, pitch, yaw, roll) * b.RestRotation, Mathf.Clamp01(weight));
+        }
+
+        /// <summary>The clip for a move, or null when the set has none for it.</summary>
+        AnimationClip ClipFor(Action action)
+        {
+            if (_clipSet == null) return null;
+            switch (action)
+            {
+                case Action.Slash:
+                    return _clipSet.Attacks != null && _clipSet.Attacks.Length > 0 ? _clipSet.Attacks[_nextAttack++ % _clipSet.Attacks.Length] : null;
+                case Action.Double: return _clipSet.DoubleStrike;
+                case Action.Overpower: return _clipSet.DoubleStrike;
+                case Action.Lunge: return _clipSet.Lunge;
+                case Action.Dash: return _clipSet.Evade;
+                case Action.Cast: return _clipSet.Cast;
+                default: return null;
+            }
+        }
+
         /// <summary>
         /// A staff is a big weapon: her strikes with it take this many times as long as a blade's (the swing is larger
         /// and slower). Only how it looks; the fight's timing is the engine's.
@@ -123,7 +182,11 @@ namespace TheArtifacts.PC.Combat
             _rootPosition = model.localPosition;
             _rootRotation = model.localRotation;
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
-                if (t != model && !_bones.ContainsKey(t.name)) _bones[t.name] = (t, t.localRotation);
+                if (t != model && !_bones.ContainsKey(t.name))
+                {
+                    _bones[t.name] = (t, t.localRotation);
+                    _restPositions[t] = t.localPosition;  // clips move the hips; Reset puts every bone back
+                }
             // At rest the fingers hang from the knuckles (the wrist-to-knuckle line runs the same way) with the palm
             // turned to her left; curling turns them from that line toward her left, about an axis fixed in the hand.
             if (_bones.TryGetValue("Fingers_R", out var fingers) && _bones.TryGetValue("Hand_R", out var hand))
@@ -174,8 +237,14 @@ namespace TheArtifacts.PC.Combat
             {
                 // A blade's auto-attack is shown as it lands; a staff's swing starts earlier (auto_swing, below) and lands after its wind-up.
                 case CombatEventType.GuardianDamaged when e.Id == "auto" && !Ranged: Play(Action.Slash); break;
-                case CombatEventType.GuardianDamaged when e.Id == "ultimate_slash": Play((_ultimateCut++ & 1) == 0 ? Action.Slash : Action.Double); break;
-                case CombatEventType.PlayerDamaged when e.Amount > 0f: _flinch = 1f; break;
+                // Each blow of Ultimate Slash shows a cut, unless a clip set has one clip for the whole of it (below).
+                case CombatEventType.GuardianDamaged when e.Id == "ultimate_slash":
+                    if (_clipPlayer == null || _clipSet.Ultimate == null) Play((_ultimateCut++ & 1) == 0 ? Action.Slash : Action.Double);
+                    break;
+                case CombatEventType.PlayerDamaged when e.Amount > 0f:
+                    _flinch = 1f;
+                    if (_clipPlayer != null && !_clipPlayer.Playing && _clipSet.Hit != null) _clipPlayer.Play(_clipSet.Hit, 0.06f);
+                    break;
                 case CombatEventType.PlayerKnockedBack: _knock = 1f; break;
                 case CombatEventType.DashStarted: Play(Action.Dash); break;
                 case CombatEventType.AbilityUsed:
@@ -183,7 +252,9 @@ namespace TheArtifacts.PC.Combat
                     {
                         case "DoubleStrike": Play(Action.Double); break;
                         case "Lunge": Play(Action.Lunge); break;
-                        case "UltimateSlash": break;  // each blink's blow plays its own cut
+                        case "UltimateSlash":  // each blink's blow plays its own cut, or the set's one clip plays through
+                            if (_clipPlayer != null && _clipSet.Ultimate != null) _clipPlayer.Play(_clipSet.Ultimate, 0.08f, _clipSet.UltimateSpeed * ActionRate);
+                            break;
                         case "Overpower": Play(Action.Overpower); break;
                         case "Evade": Play(Action.Dash); break;
                         case "auto_swing": Play(Action.Slash); break;  // a staff's auto-attack beginning
@@ -202,6 +273,8 @@ namespace TheArtifacts.PC.Combat
             _action = action;
             _actionTime = 0f;
             _actionLength = Clips.TryGetValue(action, out var keys) ? keys[keys.Length - 1].T : seconds;
+            // With a clip set, the move is the set's clip (slowed like the code's own swing for a staff).
+            if (_clipPlayer != null) _clipPlayer.Play(ClipFor(action), 0.1f, ClipSpeed(action) * ActionRate);
         }
 
         /// <summary>Takes in a worn artifact's own bones (a cape's), at rest.</summary>
@@ -253,11 +326,17 @@ namespace TheArtifacts.PC.Combat
             _from = _current = Key.Zero;
             Trail = Aura = _empowered = 0f;
             Empowered = false;
+            _clipPlayer?.Stop();
+            _fallShown = false;
             _lastPosition = null;
             _velocity = Vec2.Zero;
             _root.localPosition = _rootPosition;
-            _root.localRotation = _rootRotation;
-            foreach (var b in _bones.Values) b.T.localRotation = b.RestRotation;
+            _root.localRotation = _rootRotation * _clipTurn;
+            foreach (var b in _bones.Values)
+            {
+                b.T.localRotation = b.RestRotation;
+                if (_restPositions.TryGetValue(b.T, out var at)) b.T.localPosition = at;
+            }
         }
 
         public void Update(CombatSim sim, float dt)
@@ -295,6 +374,17 @@ namespace TheArtifacts.PC.Combat
                     ? Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y))  // each blink lands facing it
                     : Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(face.X, 0f, face.Y)), 1f - Mathf.Exp(-14f * dt));
 
+            if (_clipPlayer != null)
+            {
+                // Beaten, she falls by the set's clip and stays down.
+                if (!alive && !_fallShown && _clipSet.Death != null)
+                {
+                    _fallShown = true;
+                    _clipPlayer.Play(_clipSet.Death, 0.15f, 1f, hold: true);
+                }
+                _clipPlayer.SetLocomotion(_clipSet.Idle, _clipSet.Run);
+                _clipPlayer.Tick(dt, _moving, _clipSet.RunClipSpeed > 0.1f ? speed / _clipSet.RunClipSpeed : 1f);
+            }
             Pose();
             Cape(velocity, dt);
         }
@@ -326,6 +416,9 @@ namespace TheArtifacts.PC.Combat
             if (speed > 0.5f)
                 _frame.rotation = Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(velocity.X, 0f, velocity.Y)),
                     1f - Mathf.Exp(-14f * dt));
+            // On campus her weapons are put away, when the set has clips for that.
+            if (_clipPlayer != null && _clipSet.CampusIdle != null && _clipSet.CampusRun != null) _clipPlayer.SetLocomotion(_clipSet.CampusIdle, _clipSet.CampusRun);
+            _clipPlayer?.Tick(dt, _moving, _clipSet.RunClipSpeed > 0.1f ? speed / _clipSet.RunClipSpeed : 1f);
             Pose();
             Cape(velocity, dt);
         }
@@ -455,6 +548,8 @@ namespace TheArtifacts.PC.Combat
             var crouch = 0.06f * g;
             var scale = Mathf.Max(1e-3f, _frame.lossyScale.y);
             var root = new Vector3(p.Root.x * plant, p.Root.y, p.Root.z * plant);
+            // A clip brings its own steps and crouches; only the Lunge's leap and the reach below are added to it.
+            if (_clipPlayer != null) root = Vector3.zero;
 
             if (_action == Action.Lunge)
             {
@@ -495,7 +590,34 @@ namespace TheArtifacts.PC.Combat
             }
             _root.localPosition = _rootPosition + new Vector3(0f, bob - crouch - 0.05f * f, 0f) + root;
             var knock = Mathf.Sin(Mathf.Clamp01(_knock) * Mathf.PI * 0.5f);
-            _root.localRotation = Quaternion.AngleAxis(-80f * f - 6f * fl - 40f * knock, Vector3.right) * _rootRotation;
+            // (With clips she falls by the set's own clip when it has one, and is not tipped over here.)
+            var tipped = _clipPlayer != null && _clipSet.Death != null ? 0f : f;
+            _root.localRotation = Quaternion.AngleAxis(-80f * tipped - 6f * fl - 40f * knock, Vector3.right) * _rootRotation * _clipTurn;
+            if (_clipPlayer != null)
+            {
+                // A cast has no clip in a sword set: the casting arm is raised over whatever clip is showing, as the code
+                // raises it (the left hand thrust out; with a staff, the staff levelled at the foe).
+                if (cast > 0f && _clipSet.Cast == null)
+                {
+                    var w = Mathf.Max(k, s);
+                    if (Ranged)
+                    {
+                        Overlay("UpperArm_R", w, -25f * k - 50f * s);
+                        Overlay("LowerArm_R", w, -15f * k - 28f * s);
+                    }
+                    else
+                    {
+                        Overlay("UpperArm_L", w, 15f * k - 75f * s, 0f, -12f * k);
+                        Overlay("LowerArm_L", w, -15f * s - 95f * k, 0f, -90f * s);
+                        Overlay("Hand_L", w, -60f * s);
+                    }
+                }
+                // Her limbs are the clips': only her grip on a weapon is still set here.
+                _grip = Damp(_grip, Gripping ? 1f : 0f, 12f, _dt);
+                if (_curlAxis is Vector3 held && _bones.TryGetValue("Fingers_R", out var fist))
+                    fist.T.localRotation = Quaternion.AngleAxis(80f * _grip, held) * fist.RestRotation;
+                return;
+            }
 
             // Legs: a run with folding knees and swinging thighs; the clip's stance (thigh pitch, knee bend) when planted,
             // the thighs turned back against the hips so the feet stay put; bent knees on guard.

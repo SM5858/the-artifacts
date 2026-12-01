@@ -71,12 +71,83 @@ namespace TheArtifacts.PC.Editor
                     Material = MaterialAt(string.Concat(id.Split('_').Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)))),
                 };
             }).Where(a => a.Model != null).ToArray();
+            art.PlayerClips = BuildPlayerClips();
             EditorUtility.SetDirty(art);
             AssetDatabase.SaveAssets();
 
             var assigned = AssignToOpenSandbox(art);
             Debug.Log($"Built sandbox materials and {ArtAssetPath}." +
                       (assigned ? " Assigned to the open combat sandbox scene." : " Open the combat sandbox scene and run this again to assign it."));
+        }
+
+        /// <summary>
+        /// The bought dual-sword animation set (Frank climax, "Frank Dual Sword"; Unity Asset Store), kept out of git in
+        /// Assets/ThirdParty. Its clips are Humanoid; the player's avatar is built from her own skeleton (PlayerHumanoid).
+        /// </summary>
+        public const string DualSwordClips = "Assets/ThirdParty/Frank_RPG_Dual/Assets/Animations/FBX Animation/Root_Motion";
+        public const string PlayerClipsPath = "Assets/_Project/Art/PlayerClips.asset";
+
+        /// <summary>
+        /// Fills the player's clip set from the dual-sword pack when it is in the project, first setting each clip it
+        /// uses to play in place (see <see cref="InPlace"/>). Without the pack the set is left as it is (on a machine
+        /// without the pack its clips are simply missing, and she moves by code).
+        /// </summary>
+        static PlayerClipSet BuildPlayerClips()
+        {
+            var set = AssetDatabase.LoadAssetAtPath<PlayerClipSet>(PlayerClipsPath);
+            if (!AssetDatabase.IsValidFolder(DualSwordClips)) return set;
+            if (set == null)
+            {
+                set = ScriptableObject.CreateInstance<PlayerClipSet>();
+                AssetDatabase.CreateAsset(set, PlayerClipsPath);
+            }
+            AnimationClip Clip(string name, bool loop = false)
+            {
+                var path = $"{DualSwordClips}/Frank_RPG_Dual_{name}.FBX";
+                InPlace(path, loop);
+                var clip = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().FirstOrDefault(c => !c.name.StartsWith("__preview__"));
+                if (clip == null) Debug.LogWarning($"Player clip not found: {path}");
+                return clip;
+            }
+            set.Idle = Clip("Idle", loop: true);
+            set.Run = Clip("Run01", loop: true);
+            set.CampusIdle = Clip("Unequip_Idle", loop: true);
+            set.CampusRun = Clip("Unequip_Run", loop: true);
+            set.Attacks = new[] { Clip("Combo01_1"), Clip("Combo01_2"), Clip("Combo01_3"), Clip("Combo01_4") }.Where(c => c != null).ToArray();
+            set.DoubleStrike = Clip("Combo02_1");
+            set.Lunge = Clip("Air_Combo_3_ZeroHeight");
+            set.Ultimate = Clip("Skill04_InfinitySlash");
+            set.Evade = Clip("Evade_F");
+            set.Hit = Clip("Hit01");
+            set.Death = Clip("Die");
+            EditorUtility.SetDirty(set);
+            Debug.Log($"Player clips set from {DualSwordClips} ({(set.Usable ? "in use" : "idle or run missing: not used")}).");
+            return set;
+        }
+
+        /// <summary>
+        /// The fight moves and turns her itself, so a clip must not carry her away: its turning and its height are kept
+        /// in the pose (she spins, and drops to the floor when she falls), its travel over the ground is left out.
+        /// </summary>
+        static void InPlace(string path, bool loop)
+        {
+            if (!(AssetImporter.GetAtPath(path) is ModelImporter importer)) return;
+            var clips = importer.clipAnimations.Length > 0 ? importer.clipAnimations : importer.defaultClipAnimations;
+            var changed = importer.clipAnimations.Length == 0;
+            foreach (var c in clips)
+            {
+                if (!c.lockRootRotation || !c.keepOriginalOrientation || !c.lockRootHeightY || !c.keepOriginalPositionY || c.lockRootPositionXZ || c.loopTime != loop)
+                    changed = true;
+                c.lockRootRotation = true;
+                c.keepOriginalOrientation = true;
+                c.lockRootHeightY = true;
+                c.keepOriginalPositionY = true;
+                c.lockRootPositionXZ = false;
+                c.loopTime = loop;
+            }
+            if (!changed) return;
+            importer.clipAnimations = clips;
+            importer.SaveAndReimport();
         }
 
         /// <summary>Gives the art asset to the CombatSandbox in the open scene, if there is one, and saves the scene.</summary>
