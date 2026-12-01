@@ -20,6 +20,51 @@ namespace TheArtifacts.Core.Tests.Account
         }
 
         [Test]
+        public void StarterGear_IsOwnedButNotWornByANewAccount_AndGivenOnlyOnce()
+        {
+            var p = new PlayerProfile();
+
+            Assert.That(Progress.GrantStarterGear(p), Is.True);
+            Assert.That(p.Artifacts.Select(a => a.Id), Is.EquivalentTo(PrototypeContent.StarterItemIds));
+            Assert.That(p.Equipped, Is.Empty, "the player puts it on");
+
+            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null);
+            Assert.That(Progress.Build(p).Strength, Is.EqualTo(PrototypeContent.StarterBuild.Strength + 5f));
+            Assert.That(Progress.GrantStarterGear(p), Is.False);
+            Assert.That(p.Artifacts.Count, Is.EqualTo(PrototypeContent.StarterItemIds.Count));
+        }
+
+        [Test]
+        public void StarterGear_GivenToAnOlderSave_LeavesWhatItWearsAlone()
+        {
+            var p = new PlayerProfile();
+            p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_fang", Count = 1 });
+            Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_fang" }), Is.Null);
+
+            Progress.GrantStarterGear(p);
+
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_lions_fang" }));
+            Assert.That(Progress.Owns(p, "hunters_dagger"), Is.True);
+            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null, "the sword takes the Fang's hand");
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger" }));
+        }
+
+        [Test]
+        public void StarterGear_SavedUnderItsFirstIds_IsRenamedOnLoad()
+        {
+            var p = new PlayerProfile { StarterGearGranted = true };
+            foreach (var id in new[] { "training_sword", "padded_tunic", "leather_boots" })
+                p.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+            p.Equipped.AddRange(new[] { "training_sword", "leather_boots" });
+
+            Assert.That(Progress.GrantStarterGear(p), Is.True, "the save changed and must be written back");
+            Assert.That(p.Artifacts.Select(a => a.Id), Is.EquivalentTo(PrototypeContent.StarterItemIds));
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger", "hunters_boots" }));
+            Assert.That(Progress.Build(p).Strength, Is.EqualTo(PrototypeContent.StarterBuild.Strength + 5f));
+            Assert.That(Progress.GrantStarterGear(p), Is.False);
+        }
+
+        [Test]
         public void CheckIn_UnlocksTheDungeon_AndARepeatAddsNoSecondQuest()
         {
             var p = new PlayerProfile();

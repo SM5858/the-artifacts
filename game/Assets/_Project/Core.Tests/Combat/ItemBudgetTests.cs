@@ -21,6 +21,37 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
+        public void StarterGear_IsStandardGeneralItems_WithNoTraitAndNoGearScore()
+        {
+            Assert.That(PrototypeContent.StarterItemIds, Is.Not.Empty);
+            foreach (var id in PrototypeContent.StarterItemIds)
+            {
+                var item = PrototypeContent.Artifact(id);
+                Assert.That(item.General, Is.EqualTo(GeneralGrade.Standard), id);
+                Assert.That(item.Trait, Is.Empty, id);
+                Assert.That(ItemBudget.Points(item), Is.EqualTo(ItemBudget.Points(GeneralGrade.Standard)), id);
+            }
+            Assert.That(PrototypeContent.StarterItemIds.Select(id => PrototypeContent.Artifact(id).Slot), Is.Unique);
+            Assert.That(PrototypeContent.Build(PrototypeContent.WithStarterGear()).GearScore, Is.Zero, "general items do not move the Guardian's tier band");
+            Assert.That(PrototypeContent.Artifacts.Any(a => a.IsGeneral), Is.False);
+            Assert.That(PrototypeContent.Guardians.SelectMany(g => g.LootPool).Intersect(PrototypeContent.StarterItemIds), Is.Empty);
+        }
+
+        [Test]
+        public void WithStarterGear_FillsOnlyTheSlotsTheArtifactsLeaveEmpty()
+        {
+            Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots" }));
+            Assert.That(PrototypeContent.WithStarterGear("columbia_lions_fang", "columbia_blue_robe"),
+                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_boots" }));
+
+            var bare = PrototypeContent.StarterBuild;
+            var worn = PrototypeContent.Build(PrototypeContent.WithStarterGear());
+            Assert.That(worn.Strength - bare.Strength, Is.EqualTo(5f));
+            Assert.That(worn.MaxHp - bare.MaxHp, Is.EqualTo(50f));
+            Assert.That(worn[StatKind.Def] - bare[StatKind.Def], Is.EqualTo(5f));
+        }
+
+        [Test]
         public void Grades_RiseInOrder()
         {
             var points = new[] { GeneralGrade.Standard, GeneralGrade.Fine, GeneralGrade.Superior, GeneralGrade.Masterpiece }

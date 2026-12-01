@@ -25,6 +25,8 @@ namespace TheArtifacts.Core.Account
         /// <summary>Equipped artifact ids, in equip order (the default skill bar follows it).</summary>
         public List<string> Equipped = new List<string>();
         public List<GuardianRecord> Guardians = new List<GuardianRecord>();
+        /// <summary>The starter gear was handed out (<see cref="Progress.GrantStarterGear"/>); false in saves from before it existed.</summary>
+        public bool StarterGearGranted;
     }
 
     [Serializable]

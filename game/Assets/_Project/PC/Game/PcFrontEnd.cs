@@ -374,7 +374,7 @@ namespace TheArtifacts.PC.Game
             var icon = Icon(a.Id);
             if (icon != null) GUI.DrawTexture(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), icon, ScaleMode.ScaleToFit);
             else GUI.Label(new Rect(r.x + 4f, r.y + 6f, r.width - 8f, r.height - 12f), a.Name, _tile);
-            Fill(new Rect(r.x, r.yMax - 4f, r.width, 4f), RarityColor(a.Rarity));
+            Fill(new Rect(r.x, r.yMax - 4f, r.width, 4f), GradeColor(a));
             if (count > 1) GUI.Label(new Rect(r.xMax - 30f, r.y + 2f, 28f, 18f), $"x{count}", _small);
         }
 
@@ -382,12 +382,12 @@ namespace TheArtifacts.PC.Game
         void Popup(Rect screen, ArtifactDef a, Event e)
         {
             var r = new Rect(screen.center.x - 190f, screen.center.y - 130f, 380f, 250f);
-            Fill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), RarityColor(a.Rarity));
+            Fill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), GradeColor(a));
             Fill(r, new Color(0.07f, 0.07f, 0.09f, 0.98f));
             var icon = Icon(a.Id);
             if (icon != null) GUI.DrawTexture(new Rect(r.x + 14f, r.y + 14f, 96f, 96f), icon, ScaleMode.ScaleToFit);
             GUI.Label(new Rect(r.x + 122f, r.y + 14f, r.width - 136f, 48f), a.Name, _tile);
-            GUI.Label(new Rect(r.x + 122f, r.y + 62f, r.width - 136f, 22f), $"{a.Rarity}   {Progress.SlotName(a.Slot)}", _small);
+            GUI.Label(new Rect(r.x + 122f, r.y + 62f, r.width - 136f, 22f), $"{(a.IsGeneral ? $"{a.General} (general item)" : a.Rarity.ToString())}   {Progress.SlotName(a.Slot)}", _small);
             GUI.Label(new Rect(r.x + 14f, r.y + 120f, r.width - 28f, 44f), a.Description, _wrapPlain);
             GUI.Label(new Rect(r.x + 14f, r.y + 166f, r.width - 28f, 40f), StatLine(a), _wrapPlain);
             if (GUI.Button(new Rect(r.xMax - 100f, r.yMax - 40f, 86f, 28f), "Close")
@@ -415,6 +415,9 @@ namespace TheArtifacts.PC.Game
             _icons[id] = icon;
             return icon;
         }
+
+        /// <summary>A general item is plain white; an artifact has its grade's colour.</summary>
+        static Color GradeColor(ArtifactDef a) => a.IsGeneral ? new Color(0.9f, 0.9f, 0.9f) : RarityColor(a.Rarity);
 
         static Color RarityColor(Rarity rarity) => rarity switch
         {

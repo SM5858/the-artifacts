@@ -79,6 +79,16 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 | Gear score | 0 | 6 |
 | Expected DPS (ideal / realistic 70% uptime) | 54 / 38 | recompute in Q15 |
 
+**Starter gear [DECIDED 2026-11-30 by the student] (GDD 6.6):** every account owns three **Standard general items** from the start (5 points each, no trait), so nobody has to fight bare-handed before the full game's tutorial exists to hand them out. They are **owned, not worn**: the player puts them on from the equipment page.
+
+| Item | Slot | Stats |
+|---|---|---|
+| Hunter's Dagger | right hand | +5 Strength |
+| Hunter's Vest | armor | +50 HP |
+| Hunter's Boots | boots | +5 Def |
+
+They are not artifacts: they add nothing to the gear score (a new account stays in the T1–T3 range, 4.6), are in no loot pool, and are not listed to the Guardian agent (their stats are in the totals it sees). A slot holds one item, so the sword shares the right hand with the Fang or the Staff and the tunic shares the armor slot with the Robe. With all three on, a player has HP 1050, Strength 45, Def 5 (4.8%). The table above is the bare build (`StarterBuild`), which is what a new account wears until the player equips something; the rule tests and the bot results in 4.7 are measured on it and have not been rerun with the starter gear on.
+
 ## 4. Guardian
 
 ### 4.1 Stat tiers (Q11)

@@ -28,6 +28,10 @@ namespace TheArtifacts.PC.Combat
         /// <summary>Radians of run cycle per metre: about 3.1 m per cycle, 2.2 strides a second at her 7 m/s run.</summary>
         const float Stride = 2.0f;
 
+        /// <summary>Degrees each thigh closes in toward her middle at a full run, so her feet land under her (see Leg).</summary>
+        const float RunAdduction = 10f;
+        /// <summary>Extra degrees the thigh rises in the knee drive of each running stride (see Leg); 0 was the old, low stride.</summary>
+        const float KneeLift = 22f;
         float _time, _runPhase, _moving, _guard, _flinch, _fall, _dt, _leap = -1f, _gap;
 
         /// <summary>
@@ -108,6 +112,7 @@ namespace TheArtifacts.PC.Combat
                 var along = (fingers.T.position - hand.T.position).normalized;
                 _curlAxis = hand.T.InverseTransformDirection(Vector3.Cross(along, -frame.right).normalized);
             }
+            RelaxLeftArm(frame);
             foreach (var (bone, child) in new[] { ("UpperArm_R", "LowerArm_R"), ("LowerArm_R", "Hand_R"), ("UpperArm_L", "LowerArm_L"), ("LowerArm_L", "Hand_L") })
                 if (_bones.TryGetValue(bone, out var b) && _bones.TryGetValue(child, out var c))
                     _along[bone] = b.T.InverseTransformDirection((c.T.position - b.T.position).normalized);
@@ -115,6 +120,32 @@ namespace TheArtifacts.PC.Combat
             if (_bones.TryGetValue("LowerArm_R", out var fore))
                 _bladeAxis = fore.T.InverseTransformDirection(frame.TransformDirection(new Vector3(0f, -0.43f, 0.9f).normalized));
             if (_bones.TryGetValue("Chest", out var chest)) _chestRest = Quaternion.Inverse(frame.rotation) * chest.T.rotation;
+        }
+
+        /// <summary>
+        /// The model's own rest pose holds her left forearm out in front, palm up (it was generated cupping a spell orb),
+        /// which read as carrying something. This makes the arm's rest a relaxed hang, the mirror of her right arm: the
+        /// forearm down beside the thigh with the palm turned in toward it, and the hand in line with the forearm. Every
+        /// left-arm move in Pose is then a turn from this hang. Directions are (her right, up, forward); the hand's own
+        /// rest direction is its head-to-tail line in tools/blender/rig_guardians.py (Unity imports no tail for it).
+        /// </summary>
+        void RelaxLeftArm(Transform frame)
+        {
+            if (!_bones.TryGetValue("LowerArm_L", out var fore) || !_bones.TryGetValue("Hand_L", out var hand)) return;
+            var along = (hand.T.position - fore.T.position).normalized;
+            var down = frame.TransformDirection(new Vector3(-0.06f, -0.19f, 0.03f).normalized);
+            var swing = Quaternion.FromToRotation(along, down);
+            // Twist about the forearm so the palm (up at rest) faces in, toward her body.
+            var palm = Vector3.ProjectOnPlane(swing * frame.up, down);
+            var inward = Vector3.ProjectOnPlane(frame.right, down);
+            var turn = Quaternion.AngleAxis(Vector3.SignedAngle(palm, inward, down), down) * swing;
+            var handNow = turn * frame.TransformDirection(new Vector3(-0.05f, 0f, 0.11f).normalized);
+            var handDown = frame.TransformDirection(new Vector3(-0.03f, -0.978f, 0.206f).normalized);
+
+            fore.T.rotation = turn * fore.T.rotation;
+            hand.T.rotation = Quaternion.FromToRotation(handNow, handDown) * hand.T.rotation;
+            _bones["LowerArm_L"] = (fore.T, fore.T.localRotation);
+            _bones["Hand_L"] = (hand.T, hand.T.localRotation);
         }
 
         /// <summary>Starts the move for a combat event about the player (an ability used, an auto-attack landing, a hit taken).</summary>
@@ -429,18 +460,27 @@ namespace TheArtifacts.PC.Combat
             // Legs: a run with folding knees and swinging thighs; the clip's stance (thigh pitch, knee bend) when planted,
             // the thighs turned back against the hips so the feet stay put; bent knees on guard.
             var stand = 1f - m;
-            void Leg(string upper, string lower, string foot, float phase, Vector2 clipLeg)
+            // Her rest stance is wide (ankles about 0.2 m either side of her middle, hips 0.1 m), which is right for
+            // standing and striking but made her run bow-legged: running, each thigh closes in (RunAdduction) so the feet
+            // land under her, near one line, and the foot turns back so its sole stays flat. `inward` is +1 for her left
+            // leg and -1 for her right (roll + swings a hanging bone to her right).
+            void Leg(string upper, string lower, string foot, float phase, Vector2 clipLeg, float inward)
             {
                 var swing = Mathf.Sin(phase);
                 var fold = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(phase)), 1.5f);
                 float thigh = clipLeg.x * plant, knee = clipLeg.y * (_leap >= 0f ? 1f : plant);
                 if (_leap >= 0f) thigh = clipLeg.x;
-                Turn(upper, m * (-40f * swing - 15f * fold) - 12f * g * stand + thigh, -p.HipYaw * plant);
-                Turn(lower, m * (15f + 85f * fold) + 22f * g * stand + knee + 30f * f);
-                Turn(foot, m * (-10f + 25f * fold) - 10f * g * stand - 0.7f * (thigh + knee));
+                var close = inward * RunAdduction * m;
+                // The knee drive: as the folded leg comes through and forward (between the fold and the reach), the thigh
+                // lifts further and the knee stays bent, so the knee comes up toward hip height instead of the leg
+                // swinging through low. It is gone by the time the leg reaches out to land.
+                var lift = 2f * Mathf.Max(0f, swing) * Mathf.Max(0f, Mathf.Cos(phase));
+                Turn(upper, m * (-40f * swing - 15f * fold - KneeLift * lift) - 12f * g * stand + thigh, -p.HipYaw * plant, close);
+                Turn(lower, m * (15f + 85f * fold + 25f * lift) + 22f * g * stand + knee + 30f * f);
+                Turn(foot, m * (-10f + 25f * fold) - 10f * g * stand - 0.7f * (thigh + knee), 0f, -close);
             }
-            Leg("UpperLeg_L", "LowerLeg_L", "Foot_L", a, p.LegL);
-            Leg("UpperLeg_R", "LowerLeg_R", "Foot_R", a + Mathf.PI, p.LegR);
+            Leg("UpperLeg_L", "LowerLeg_L", "Foot_L", a, p.LegL, 1f);
+            Leg("UpperLeg_R", "LowerLeg_R", "Foot_R", a + Mathf.PI, p.LegR, -1f);
 
             // The trunk leans into the run and twists against the legs; in an attack the hips lead, then the spine and
             // chest whip round after them, and the chest pitches into the blow.
@@ -472,14 +512,15 @@ namespace TheArtifacts.PC.Combat
             if (_curlAxis is Vector3 curl && _bones.TryGetValue("Fingers_R", out var fingers))
                 fingers.T.localRotation = Quaternion.AngleAxis(80f * _grip, curl) * fingers.RestRotation;
 
-            // The spell hand: swings with the run; thrusts forward, palm out, to cast; across the body on guard; in an
-            // attack it balances the blow (the clip aims it).
+            // The spell hand: hangs at her side (RelaxLeftArm), swings with the run like the weapon arm; winds up bent at
+            // the elbow and thrusts forward, palm out, to cast (the forearm rolls the palm down, the wrist tips the fingers
+            // up); across the body on guard; in an attack it balances the blow (the clip aims it).
             Turn("Shoulder_L", -8f * s - 6f * g);
             Turn("UpperArm_L", run * 45f * Mathf.Sin(a) + 15f * k - 75f * s - 70f * g + 10f * fl, 0f, -12f * k + 20f * g);
             Aim("UpperArm_L", p.UpperL, null, p.ArmL);
-            Turn("LowerArm_L", -50f * run + 55f * s - 25f * k - 100f * g);
+            Turn("LowerArm_L", -70f * run - 15f * s - 95f * k - 100f * g - 15f * stand * (1f - p.ArmL) * (1f - cast), 0f, -90f * s);
             Aim("LowerArm_L", p.ForeL, null, p.ArmL);
-            Turn("Hand_L", -35f * s + 6f * Mathf.Sin(t * 12f) * k);
+            Turn("Hand_L", -60f * s + 6f * Mathf.Sin(t * 12f) * k);
         }
 
         /// <summary>

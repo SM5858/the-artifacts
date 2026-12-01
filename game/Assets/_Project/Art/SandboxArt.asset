@@ -26,3 +26,19 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: 25cd106028f5447a38f25b5e6c1e3837, type: 3}
   PlayerModel: {fileID: 919132149155446097, guid: 69e737ad57a8b4f5398d870d65997e58, type: 3}
   Player: {fileID: 2100000, guid: 78ab22af409344bb28e4d49bb465d958, type: 2}
+  Artifacts:
+  - ArtifactId: columbia_lions_fang
+    Model: {fileID: 919132149155446097, guid: 4471db840b7884d81824ec2f21832378, type: 3}
+    Material: {fileID: 2100000, guid: 3675d4c2ec93745f59f111f99f5c334a, type: 2}
+  - ArtifactId: columbia_blue_robe
+    Model: {fileID: 919132149155446097, guid: 047857cdbbf5c41d88c293a3eddd6629, type: 3}
+    Material: {fileID: 2100000, guid: aa1a04378218345e6bd1e579f7898dd2, type: 2}
+  - ArtifactId: hunters_dagger
+    Model: {fileID: 919132149155446097, guid: 7d34fb2ae7fd2453593f45b3fa5e85b1, type: 3}
+    Material: {fileID: 2100000, guid: 916c25919a7e344798b77c6159a457e7, type: 2}
+  - ArtifactId: hunters_vest
+    Model: {fileID: 919132149155446097, guid: e448bc2168b8e485ba74a7ea12e49470, type: 3}
+    Material: {fileID: 2100000, guid: a24492428368f459aa36a36ba10444d0, type: 2}
+  - ArtifactId: hunters_boots
+    Model: {fileID: 919132149155446097, guid: 19028ec3e254d4702a272b385310ead9, type: 3}
+    Material: {fileID: 2100000, guid: 0d5dee7161e6b479b92e2919b519d34a, type: 2}

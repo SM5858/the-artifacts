@@ -109,6 +109,32 @@ namespace TheArtifacts.Core.Account
             return artifact;
         }
 
+        /// <summary>
+        /// Gives the starter gear once (new accounts, and saves from before it existed): each item is owned but not
+        /// worn; the player puts it on from the equipment page. Returns true if the profile changed and needs saving.
+        /// </summary>
+        public static bool GrantStarterGear(PlayerProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var renamed = RenameItems(profile);
+            if (profile.StarterGearGranted) return renamed;
+            foreach (var id in PrototypeContent.StarterItemIds)
+                if (!Owns(profile, id)) profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+            profile.StarterGearGranted = true;
+            return true;
+        }
+
+        /// <summary>Gives items whose id changed (PrototypeContent.RenamedItemIds) their new id. Returns true if any did.</summary>
+        static bool RenameItems(PlayerProfile profile)
+        {
+            var changed = false;
+            foreach (var owned in profile.Artifacts)
+                if (PrototypeContent.RenamedItemIds.TryGetValue(owned.Id, out var id)) { owned.Id = id; changed = true; }
+            for (var i = 0; i < profile.Equipped.Count; i++)
+                if (PrototypeContent.RenamedItemIds.TryGetValue(profile.Equipped[i], out var id)) { profile.Equipped[i] = id; changed = true; }
+            return changed;
+        }
+
         public static bool Owns(PlayerProfile profile, string artifactId) => profile.Artifacts.Any(a => a.Id == artifactId);
 
         /// <summary>Equips exactly these artifacts, in this order. Returns null on success, or why it was refused.</summary>

@@ -325,6 +325,12 @@ namespace TheArtifacts.Core.Combat
         public string Description;
         public ArtifactSlot Slot;
         public Rarity Rarity;
+        /// <summary>
+        /// Set for a general item (GDD 6.6), which is not an artifact: it has a general grade, no artifact grade (so it
+        /// adds nothing to the gear score), and never a trait.
+        /// </summary>
+        public GeneralGrade? General;
+        public bool IsGeneral => General.HasValue;
         public float Hp, Mp, Strength, Intelligence, Agility, Def, Res, Precision, Speed;
         /// <summary>The artifact's trait (Combat Spec 5.4).</summary>
         public IReadOnlyList<TraitPart> Trait = new TraitPart[0];
@@ -558,13 +564,51 @@ namespace TheArtifacts.Core.Combat
         /// <summary>A skill by id: the setup skills, then the Guardians' own (the lion's roar and pounce).</summary>
         public static GuardianSkillDef Skill(string id) =>
             Skills.FirstOrDefault(s => s.Id == id) ?? (id == LionRoar.Id ? LionRoar : id == LionPounce.Id ? LionPounce : null);
+        /// <summary>An equippable item by id: an artifact or a general item.</summary>
         public static ArtifactDef Artifact(string id) => Artifacts.FirstOrDefault(a => a.Id == id)
+            ?? GeneralItems.FirstOrDefault(a => a.Id == id)
             ?? throw new ArgumentException($"Unknown artifact '{id}'.");
+
+        /// <summary>
+        /// Starter gear [DECIDED 2026-11-30 by the student]: three Standard general items (GDD 6.6: 5 points each, no
+        /// trait) that every account owns from the start, so nobody has to fight a Guardian bare-handed before the full
+        /// game's tutorial exists to hand them out. They are owned, not worn: the player puts them on from the equipment
+        /// page. They are not artifacts: no gear score, never in a loot pool. The sword and the tunic share a slot with
+        /// an artifact (one or the other); nothing else fills the boots slot yet.
+        /// </summary>
+        public static readonly IReadOnlyList<ArtifactDef> GeneralItems = new[]
+        {
+            new ArtifactDef { Id = "hunters_dagger", Name = "Hunter's Dagger", Description = "A plain, reliable dagger. No trait.",
+                Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Strength = 5f },
+            new ArtifactDef { Id = "hunters_vest", Name = "Hunter's Vest", Description = "Quilted canvas and leather. No trait.",
+                Slot = ArtifactSlot.Armor, General = GeneralGrade.Standard, Hp = 50f },
+            new ArtifactDef { Id = "hunters_boots", Name = "Hunter's Boots", Description = "Sturdy leather ankle boots. No trait.",
+                Slot = ArtifactSlot.Boots, General = GeneralGrade.Standard, Def = 5f },
+        };
+
+        /// <summary>Ids the starter gear had for a few hours on 2026-11-30, before the student's designs; saves are renamed on load.</summary>
+        public static readonly IReadOnlyDictionary<string, string> RenamedItemIds = new Dictionary<string, string>
+        {
+            { "training_sword", "hunters_dagger" }, { "padded_tunic", "hunters_vest" }, { "leather_boots", "hunters_boots" },
+        };
+
+        /// <summary>What a new account owns (not worn until the player equips it).</summary>
+        public static readonly IReadOnlyList<string> StarterItemIds = GeneralItems.Select(a => a.Id).ToArray();
+
+        /// <summary>These items plus the starter gear for every slot they leave empty: a player who has put all of it on.</summary>
+        public static string[] WithStarterGear(params string[] artifactIds)
+        {
+            var taken = artifactIds.Select(id => Artifact(id).Slot).ToArray();
+            return artifactIds.Concat(StarterItemIds.Where(id => !taken.Contains(Artifact(id).Slot))).ToArray();
+        }
 
         public static PlayerBuild Build(params string[] artifactIds) =>
             new PlayerBuild(Base, artifactIds.Select(Artifact));
 
-        /// <summary>Starter test build: no artifacts (Combat Spec 3.3).</summary>
+        /// <summary>
+        /// Starter test build: no items at all (Combat Spec 3.3), which is also what a new account wears until the player
+        /// equips the starter gear (<see cref="StarterItemIds"/>).
+        /// </summary>
         public static PlayerBuild StarterBuild => Build();
 
         /// <summary>Geared test build: one artifact from each landmark (Combat Spec 3.3, 5.3).</summary>

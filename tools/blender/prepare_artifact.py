@@ -3,6 +3,14 @@ Turns a generated held artifact (Tripo image-to-3D, imported by MCP for Blender)
 texture set, posed in the player's hand. Run inside Blender with the generated object and the rigged player
 (rig_guardians.py: rig("player"), so the scene has "player" and "player_rig") in the scene:
 
+    # Hunter's Dagger (starter gear; art_source/generated/starter_dagger_sheet.png): 8k triangles, 0.34 m, the grip at
+    # a fifth of its length from the pommel; its axes were measured on the generation (the long axis, and the blade's
+    # wide direction), and it is held like the Fang.
+    obj = decimate("GEN_starter_dagger", "hunters_dagger", 8000)
+    orient(obj, grip=(-0.119, 0.286, 0.024), to_tip=(0.458, -0.884, -0.098), edge=(-0.776, -0.451, 0.44), length=0.34)
+    hold(obj, "player_rig", "Hand_R", **HOLDS["columbia_lions_fang"])
+    export(obj, repo)
+
     # Lion's Fang (art_source/generated/lions_fang_sheet.png): measured on the generation, see orient().
     obj = decimate("GEN_lions_fang", "columbia_lions_fang", 16000)
     orient(obj, grip=(-0.236, 0.036, 0.223), to_tip=(0.709, -0.146, -0.689), edge=(0.209, -0.89, 0.404), length=0.40)
@@ -104,8 +112,8 @@ def hold(obj, rig_name, bone, grip, to_tip, edge):
     obj.matrix_world = world
 
 
-def export(obj, repo=REPO):
-    """The texture set for SandboxArtMenu and the FBX, at the held pose in the player's rest space."""
+def export_textures(obj, repo=REPO):
+    """The texture set for SandboxArtMenu (Art/Materials/<SetName>/), from the generated material's images."""
     artifact_id = obj.name
     name = _set_name(artifact_id)
     tex_dir = os.path.join(repo, GAME, "Materials", name)
@@ -141,6 +149,13 @@ def export(obj, repo=REPO):
     channel(images["ORM"], 0, os.path.join(tex_dir, f"{name}_AO.png"))
     channel(images["ORM"], 1, os.path.join(tex_dir, f"{name}_Roughness.png"))
     channel(images["ORM"], 2, os.path.join(tex_dir, f"{name}_Metallic.png"))
+    return tex_dir
+
+
+def export(obj, repo=REPO):
+    """The texture set for SandboxArtMenu and the FBX, at the held pose in the player's rest space."""
+    artifact_id = obj.name
+    tex_dir = export_textures(obj, repo)
 
     # Export unparented at its world pose, with player.fbx's settings, so both import into the same space.
     parent, parent_type, parent_bone, world = obj.parent, obj.parent_type, obj.parent_bone, obj.matrix_world.copy()

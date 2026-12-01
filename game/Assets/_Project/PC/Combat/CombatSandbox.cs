@@ -242,6 +242,7 @@ namespace TheArtifacts.PC.Combat
         void Start()
         {
             _testProfile = new PlayerProfile();
+            Progress.GrantStarterGear(_testProfile);
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
             _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop);
             BuildWorld();
@@ -856,7 +857,9 @@ namespace TheArtifacts.PC.Combat
         /// <summary>
         /// Puts the build's artifacts that have a model on the player: each FBX's root is its pose in the model's rest
         /// space (tools/blender/prepare_artifact.py), so it is placed under the model while she is at rest, then moved
-        /// to its slot's bone keeping that pose. Call right after PlayerMotion.Reset, which puts her at rest.
+        /// to its slot's bone keeping that pose. Clothing (the vest, the boots; tools/blender/prepare_clothing.py) is
+        /// instead skinned to her own skeleton: its bones carry her bones' names, so its mesh is bound to hers and
+        /// bends with her. Call right after PlayerMotion.Reset, which puts her at rest.
         /// </summary>
         void WearArtifacts(PlayerBuild build)
         {
@@ -865,14 +868,32 @@ namespace TheArtifacts.PC.Combat
             _playerMotion?.Unwear();
             if (art == null || _playerModel == null) return;
             var gripping = false;
+            // Her own bones by name, read before anything is added under her (a worn item's copies would shadow them).
+            var ownBones = new Dictionary<string, Transform>();
+            foreach (var t in _playerModel.GetComponentsInChildren<Transform>(true))
+                if (!ownBones.ContainsKey(t.name)) ownBones[t.name] = t;
             foreach (var artifact in build.Artifacts)
             {
                 var model = art.ArtifactFor(artifact.Id);
+                if (model.Model == null) continue;
+                var skins = model.Model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                var clothing = skins.Length > 0 && skins.All(s => s.bones.Length > 0 && s.bones.All(b => b != null && ownBones.ContainsKey(b.name)));
                 var bone = BoneFor(artifact.Slot);
-                var socket = bone != null ? _playerModel.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == bone) : null;
-                if (model.Model == null || socket == null) continue;
+                var socket = bone != null && ownBones.TryGetValue(bone, out var found) ? found : null;
+                if (!clothing && socket == null) continue;
                 var worn = Instantiate(model.Model, _playerModel, false);
-                worn.transform.SetParent(socket, true);
+                if (clothing)
+                {
+                    foreach (var skin in worn.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        skin.bones = skin.bones.Select(b => ownBones[b.name]).ToArray();
+                        if (skin.rootBone != null && ownBones.TryGetValue(skin.rootBone.name, out var root)) skin.rootBone = root;
+                    }
+                    // Its own copy of the skeleton now moves nothing.
+                    foreach (Transform child in worn.transform)
+                        if (child.GetComponentInChildren<SkinnedMeshRenderer>(true) == null) Destroy(child.gameObject);
+                }
+                else worn.transform.SetParent(socket, true);
                 foreach (var skin in worn.GetComponentsInChildren<SkinnedMeshRenderer>(true)) skin.updateWhenOffscreen = true;
                 if (model.Material != null)
                     foreach (var r in worn.GetComponentsInChildren<Renderer>(true))
