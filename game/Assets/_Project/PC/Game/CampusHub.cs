@@ -76,6 +76,183 @@ namespace TheArtifacts.PC.Game
         /// <summary>The two fountains of Low Plaza (map units).</summary>
         static readonly Vector2[] Fountains = { new Vector2(486.2f, 590.5f), new Vector2(537.8f, 590.5f) };
 
+        // ---------------- Relief: the campus climbs from south to north, by the stairs the map draws ----------------
+
+        /// <summary>
+        /// Ground heights in metres [DECIDED 2026-11-30 by the student: the campus is not flat; the stairs drawn on the
+        /// map are stairs, and it rises from south to north]. College Walk is 0. South Field lies below it; Low Plaza, the
+        /// upper campus around Low Library, Low's own podium and the north campus behind Uris each stand higher.
+        /// </summary>
+        const float SouthField = -1.2f, LowPlaza = 1.2f, UpperCampus = 3.2f, LowPodium = 5.2f, NorthCampus = 5.6f;
+        /// <summary>
+        /// Low Plaza's sunken floor, and the middle of the south campus that South Field's stairs lead down to (map units,
+        /// west and east edges). The plaza stops short of Dodge and Kent: between each and the plaza's side stair runs a
+        /// walk at the upper campus's level [2026-11-30, the student: those stairs do not lead into the buildings].
+        /// </summary>
+        const float PlazaWest = 460f, PlazaEast = 565f, FieldWest = 456f, FieldEast = 570f;
+        /// <summary>The height of one step, about; each stair is cut into the whole number of steps nearest to it.</summary>
+        const float Riser = 0.16f;
+
+        /// <summary>
+        /// The stairs, traced from the map (map units: left, top, right, bottom): each climbs from <c>low</c> at one edge
+        /// to <c>high</c> at the opposite one; <c>rises</c> names the edge where it is high (N, W or E). The ground under
+        /// a stair is a slope; with <c>steps</c> it is covered by stone steps, without it stays a slope (a lawn bank).
+        /// </summary>
+        static readonly (float x0, float y0, float x1, float y1, float low, float high, char rises, bool steps)[] Stairs =
+        {
+            (FieldWest, 647.6f, FieldEast, 651.8f, SouthField, 0f, 'N', true),            // College Walk down to South Field
+            (405.7f, 676.4f, 425f, 681.5f, SouthField, 0f, 'N', true),                    // into the quad before Furnald
+            (600f, 674f, 619f, 680.5f, SouthField, 0f, 'N', true),                        // into the quad before Hartley
+            (PlazaWest, 604.5f, PlazaEast, 611f, 0f, LowPlaza, 'N', true),                // College Walk up to Low Plaza
+            (488.9f, 566f, 535.7f, 579f, LowPlaza, UpperCampus, 'N', true),               // the Alma Mater's steps
+            (PlazaWest, 566f, 488.9f, 579f, LowPlaza, UpperCampus, 'N', false),           // the lawn bank west of them
+            (535.7f, 566f, PlazaEast, 579f, LowPlaza, UpperCampus, 'N', false),           // the lawn bank east of them
+            (PlazaWest, 588f, 466.5f, 593.6f, LowPlaza, UpperCampus, 'W', true),          // Low Plaza's west side stair, up to the walk by Dodge
+            (558.5f, 588f, PlazaEast, 593.6f, LowPlaza, UpperCampus, 'E', true),          // Low Plaza's east side stair, up to the walk by Kent
+            (497f, 546.4f, 527f, 558.7f, UpperCampus, LowPodium, 'N', true),              // Low Library's steps
+            (465f, 387f, 472f, 399f, UpperCampus, NorthCampus, 'N', true),                // between Havemeyer and Uris
+            (550f, 390f, 573f, 402f, UpperCampus, NorthCampus, 'N', true),                // between Uris and Schermerhorn
+        };
+
+        static int StepCount(float low, float high) => Mathf.Max(2, Mathf.RoundToInt((high - low) / Riser));
+
+        /// <summary>
+        /// How far above the slope she stands on a stair: half a step, so her feet neither sink into the steps (which lie
+        /// on the slope, each top level with the slope at its upper edge) nor hop from one to the next.
+        /// </summary>
+        static float StepLift(float x, float y)
+        {
+            foreach (var s in Stairs)
+                if (s.steps && x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1)
+                    return 0.5f * (s.high - s.low) / StepCount(s.low, s.high);
+            return 0f;
+        }
+
+        /// <summary>The stone steps of every stair; shown only while the relief is on.</summary>
+        readonly List<GameObject> _steps = new List<GameObject>();
+
+        /// <summary>Lays each stair's steps on its slope: equal treads across the stair, the first riser at its low edge.</summary>
+        void BuildSteps(Material stone)
+        {
+            foreach (var s in Stairs)
+            {
+                if (!s.steps) continue;
+                var n = StepCount(s.low, s.high);
+                var along = s.rises == 'N' ? s.y1 - s.y0 : s.x1 - s.x0;  // map units from the low edge to the high edge
+                for (var i = 0; i < n; i++)
+                {
+                    float a = along * i / n, b = along * (i + 1) / n;    // this tread, measured from the low edge
+                    float x0 = s.x0, x1 = s.x1, y0 = s.y0, y1 = s.y1;
+                    if (s.rises == 'N') { y1 = s.y1 - a; y0 = s.y1 - b; }
+                    else if (s.rises == 'W') { x1 = s.x1 - a; x0 = s.x1 - b; }
+                    else { x0 = s.x0 + a; x1 = s.x0 + b; }
+                    float top = s.low + (s.high - s.low) * (i + 1) / n, bottom = s.low - 0.3f;
+                    var centre = Local((x0 + x1) * 0.5f, (y0 + y1) * 0.5f) + Vector3.up * (top + bottom) * 0.5f;
+                    var step = Box("Step", centre, new Vector3((x1 - x0) * MetresPerUnit, top - bottom, (y1 - y0) * MetresPerUnit), stone);
+                    step.gameObject.SetActive(_relief);
+                    _steps.Add(step.gameObject);
+                }
+            }
+        }
+
+        /// <summary>Height of the campus ground at a map point, in metres above College Walk.</summary>
+        public static float HeightAt(float x, float y)
+        {
+            foreach (var s in Stairs)
+            {
+                if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) continue;
+                var t = s.rises == 'N' ? (s.y1 - y) / (s.y1 - s.y0) : s.rises == 'W' ? (s.x1 - x) / (s.x1 - s.x0) : (x - s.x0) / (s.x1 - s.x0);
+                return Mathf.Lerp(s.low, s.high, Mathf.Clamp01(t));
+            }
+            if (y < 395f) return NorthCampus;
+            if (y < 546.4f && y > 470f && x > 476f && x < 549f) return LowPodium;
+            if (y < 566f) return UpperCampus;
+            if (y < 611f) return x > PlazaWest && x < PlazaEast ? LowPlaza : UpperCampus;
+            if (y < 647.6f) return 0f;
+            // South of College Walk: the middle drops at once; the sides stay level as far as their quads' stairs.
+            if (x > FieldWest && x < FieldEast) return SouthField;
+            return y < 679f ? 0f : SouthField;
+        }
+
+        /// <summary>The lowest ground just outside a footprint: where a building stands, so its doors meet the low side.</summary>
+        static float BaseHeight(float x0, float y0, float x1, float y1)
+        {
+            var lowest = float.MaxValue;
+            for (var i = 0; i <= 8; i++)
+            {
+                float x = Mathf.Lerp(x0, x1, i / 8f), y = Mathf.Lerp(y0, y1, i / 8f);
+                lowest = Mathf.Min(lowest, Mathf.Min(Mathf.Min(HeightAt(x, y0 - 1f), HeightAt(x, y1 + 1f)), Mathf.Min(HeightAt(x0 - 1f, y), HeightAt(x1 + 1f, y))));
+            }
+            return lowest;
+        }
+
+        /// <summary>Everything standing on the ground, with the height it is raised by while the relief is on.</summary>
+        readonly List<(Transform t, float height)> _raised = new List<(Transform, float)>();
+        Mesh _groundMesh;
+        Vector3[] _groundFlat, _groundRelief;
+        bool _relief;
+
+        void Raise(Transform t, float height)
+        {
+            if (t == null || Mathf.Abs(height) < 1e-4f) return;
+            _raised.Add((t, height));
+            if (_relief) t.localPosition += Vector3.up * height;
+        }
+
+        /// <summary>
+        /// Turns the relief on (the campus hub) or off (a battle: the fight's rules are flat, so the other dimension it is
+        /// fought in is the campus pressed level). The ground and everything raised on it move together.
+        /// </summary>
+        void SetRelief(bool on)
+        {
+            if (on == _relief) return;
+            _relief = on;
+            foreach (var (t, height) in _raised)
+                if (t != null) t.localPosition += Vector3.up * (on ? height : -height);
+            foreach (var step in _steps) step.SetActive(on);
+            if (_groundMesh != null)
+            {
+                _groundMesh.vertices = on ? _groundRelief : _groundFlat;
+                _groundMesh.RecalculateNormals();
+                _groundMesh.RecalculateBounds();
+            }
+        }
+
+        /// <summary>The map as a grid that follows the relief (a vertex every map unit, half a metre, so a ledge is that narrow).</summary>
+        Mesh MapGrid()
+        {
+            const float step = 1f;
+            int nx = Mathf.CeilToInt((CropRight - CropLeft) / step) + 1, ny = Mathf.CeilToInt((CropBottom - CropTop) / step) + 1;
+            _groundFlat = new Vector3[nx * ny];
+            _groundRelief = new Vector3[nx * ny];
+            var uv = new Vector2[nx * ny];
+            for (var j = 0; j < ny; j++)
+            for (var i = 0; i < nx; i++)
+            {
+                float x = Mathf.Min(CropLeft + i * step, CropRight), y = Mathf.Min(CropTop + j * step, CropBottom);
+                var k = j * nx + i;
+                _groundFlat[k] = Local(x, y);
+                _groundRelief[k] = Local(x, y) + Vector3.up * HeightAt(x, y);
+                uv[k] = Uv(x, y);
+            }
+            var triangles = new int[(nx - 1) * (ny - 1) * 6];
+            var n = 0;
+            for (var j = 0; j < ny - 1; j++)
+            for (var i = 0; i < nx - 1; i++)
+            {
+                int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;  // rows run south as j grows, so (a, b, c) faces up
+                triangles[n++] = a; triangles[n++] = b; triangles[n++] = c;
+                triangles[n++] = b; triangles[n++] = d; triangles[n++] = c;
+            }
+            _groundMesh = new Mesh { name = "Map", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            _groundMesh.vertices = _groundFlat;
+            _groundMesh.uv = uv;
+            _groundMesh.triangles = triangles;
+            _groundMesh.RecalculateNormals();
+            _groundMesh.RecalculateBounds();
+            return _groundMesh;
+        }
+
         sealed class Landmark
         {
             public string GuardianId;
@@ -97,7 +274,9 @@ namespace TheArtifacts.PC.Game
         bool _cameraPlaced;
         /// <summary>The campus camera: right-drag turns it around her (yaw) and tilts it (pitch), the wheel zooms (distance).</summary>
         float _yaw, _pitch = DefaultPitch, _distance = DefaultDistance;
-        const float DefaultPitch = 55.6f, DefaultDistance = 23f, MinDistance = 6f, MaxDistance = 70f;
+        // Behind her and a little above (30° down from about 5.5 m up and 9.5 m back), close enough to see her; it was a
+        // steep, far look down (55.6° from 23 m) that made her tiny. The player can still tilt and zoom out to that.
+        const float DefaultPitch = 30f, DefaultDistance = 11f, MinDistance = 6f, MaxDistance = 70f;
 
         /// <summary>The Guardian whose landmark the player stands at, or null.</summary>
         public string Nearby { get; private set; }
@@ -124,10 +303,11 @@ namespace TheArtifacts.PC.Game
             // The streets around the crop, then the map itself.
             var street = new Material(lit);
             street.SetColor("_BaseColor", new Color(0.78f, 0.78f, 0.76f));
-            Box("Streets", new Vector3(0f, -0.06f, 0f), new Vector3(800f, 0.1f, 800f), street);
+            // Under the lowest ground (South Field): at College Walk's level this slab covered the sunken lawns.
+            Box("Streets", new Vector3(0f, SouthField - 0.06f, 0f), new Vector3(800f, 0.1f, 800f), street);
             var ground = new GameObject("Campus Map");
             ground.transform.SetParent(_root, false);
-            ground.AddComponent<MeshFilter>().sharedMesh = MapQuad(CropLeft, CropTop, CropRight, CropBottom, 0f);
+            ground.AddComponent<MeshFilter>().sharedMesh = MapGrid();
             ground.AddComponent<MeshRenderer>().sharedMaterial = map;
 
             // The modelled buildings, when they are in the build; otherwise (and for the rest) a box with its name on the roof.
@@ -148,6 +328,9 @@ namespace TheArtifacts.PC.Game
                 _buildings.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 var label = RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
                 _structures.Add(new Structure { Root = go, Label = label, Map = Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1) });
+                var ground0 = BaseHeight(b.x0, b.y0, b.x1, b.y1);
+                Raise(go.transform, ground0);
+                if (label != null) Raise(label.transform, ground0);
             }
             // Low Library's dome (the box version).
             var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -158,14 +341,17 @@ namespace TheArtifacts.PC.Game
             dome.transform.localPosition = Local(513f, 508.5f) + Vector3.up * 12f;
             dome.transform.localScale = new Vector3(18f, 12f, 18f);
             dome.GetComponent<Renderer>().sharedMaterial = stone;
+            Raise(dome.transform, LowPodium);
 
+            BuildSteps(stone);
             Tree(lit);
             foreach (var f in Fountains) Fountain(Local(f.x, f.y), stone, lit);
 
             foreach (var (id, x, y, yaw) in Landmarks)
             {
                 var at = Local(x, y);
-                var mark = new Landmark { GuardianId = id, Position = _root.TransformPoint(at) };
+                var markHeight = HeightAt(x, y);
+                var mark = new Landmark { GuardianId = id, Position = _root.TransformPoint(at) + Vector3.up * markHeight };
                 mark.Ring = new Material(unlit);
                 // A column of light pouring down onto the open dungeon [DECIDED 2026-11-28]: streaks fall through a bright
                 // core and a wide, faint veil, and splash where they land.
@@ -179,7 +365,11 @@ namespace TheArtifacts.PC.Game
                 mark.SplashTransform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 foreach (var t in new[] { mark.BeamTransform, mark.VeilTransform, mark.SplashTransform }) WhiteVertexColors(t);
                 var pedestal = Box("Pedestal " + id, at + Vector3.up * 0.4f, new Vector3(2.2f, 0.8f, 2.2f), stone);
-                foreach (var t in new[] { ring, mark.BeamTransform, mark.VeilTransform, mark.SplashTransform, pedestal }) _landmarkProps.Add(t.gameObject);
+                foreach (var t in new[] { ring, mark.BeamTransform, mark.VeilTransform, mark.SplashTransform, pedestal })
+                {
+                    _landmarkProps.Add(t.gameObject);
+                    Raise(t, markHeight);
+                }
                 _blocked.Add(new Rect(x - 1.1f / MetresPerUnit, y - 1.1f / MetresPerUnit, 2.2f / MetresPerUnit, 2.2f / MetresPerUnit));
                 var model = statue?.Invoke(id);
                 if (model != null)
@@ -189,6 +379,7 @@ namespace TheArtifacts.PC.Game
                     model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);  // models face -Z (south) at yaw 0
                     FitHeight(model, 3.6f);
                     _landmarkProps.Add(model);
+                    Raise(model.transform, markHeight);
                 }
                 _landmarks.Add(mark);
             }
@@ -206,7 +397,7 @@ namespace TheArtifacts.PC.Game
                     var away = (Spawn - new Vector2(x, y)).normalized;
                     spot = new Vector2(x, y) + away * (Reach * 0.7f / MetresPerUnit);
                 }
-            _player.position = _root.TransformPoint(Local(spot.x, spot.y)) + Vector3.up;
+            _player.position = _root.TransformPoint(Local(spot.x, spot.y)) + Vector3.up * (1f + HeightAt(spot.x, spot.y) + StepLift(spot.x, spot.y));
             _player.rotation = Quaternion.LookRotation(Vector3.forward);
             _motion?.Reset();
             _cameraPlaced = false;
@@ -256,6 +447,7 @@ namespace TheArtifacts.PC.Game
             var landmark = Spawn;
             foreach (var (id, x, y, _) in Landmarks)
                 if (id == guardianId) landmark = new Vector2(x, y);
+            SetRelief(false);  // the fight is on level ground
             _root.localScale = Vector3.one;
             _root.localPosition = -Local(landmark.x, landmark.y) + Vector3.down * 0.03f;  // just under the arena's effects
             foreach (var go in _landmarkProps) go.SetActive(false);
@@ -349,6 +541,7 @@ namespace TheArtifacts.PC.Game
             _pieceViews.Clear();
             _obstacles.Clear();
             if (_rift != null) _rift.SetActive(false);
+            SetRelief(true);
             if (!_inBattle) return;
             _inBattle = false;
             (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance) = _fog;
@@ -646,13 +839,27 @@ namespace TheArtifacts.PC.Game
             var velocity = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(input.x, 0f, input.y) * WalkSpeed;
 
             // Move in map units, then push out of buildings and keep to the campus.
-            var p = ToMap(_player.position) + new Vector2(velocity.x, -velocity.z) * (dt / MetresPerUnit);
+            var start = ToMap(_player.position);
             var r = BodyRadius / MetresPerUnit;
-            foreach (var block in _blocked) p = PushOut(p, block, r);
-            p.x = Mathf.Clamp(p.x, 370f, 655f);
-            p.y = Mathf.Clamp(p.y, 276f, 814f);
+            Vector2 Settle(Vector2 q)
+            {
+                foreach (var block in _blocked) q = PushOut(q, block, r);
+                return new Vector2(Mathf.Clamp(q.x, 370f, 655f), Mathf.Clamp(q.y, 276f, 814f));
+            }
+            // A change of level is crossed only by stairs: a step that would climb or drop faster than a stair does is
+            // a wall or a ledge, and she slides along it instead (east–west first, then north–south).
+            bool Walkable(Vector2 q)
+            {
+                var run = Vector2.Distance(q, start) * MetresPerUnit;
+                return Mathf.Abs(HeightAt(q.x, q.y) - HeightAt(start.x, start.y)) <= 0.9f * run + 0.05f;
+            }
+            var step = new Vector2(velocity.x, -velocity.z) * (dt / MetresPerUnit);
+            var p = Settle(start + step);
+            if (!Walkable(p)) p = Settle(start + new Vector2(step.x, 0f));
+            if (!Walkable(p)) p = Settle(start + new Vector2(0f, step.y));
+            if (!Walkable(p)) p = start;
             var before = _player.position;
-            _player.position = _root.TransformPoint(Local(p.x, p.y)) + Vector3.up;
+            _player.position = _root.TransformPoint(Local(p.x, p.y)) + Vector3.up * (1f + HeightAt(p.x, p.y) + StepLift(p.x, p.y));
             var moved = (_player.position - before) / Mathf.Max(dt, 1e-4f);
             // A footstep each stride on campus.
             _stepDistance += Vector3.Distance(Flat(before), Flat(_player.position));
@@ -679,11 +886,14 @@ namespace TheArtifacts.PC.Game
             }
         }
 
-        /// <summary>Right mouse button held and dragged: turn the camera around her and tilt it; the wheel zooms in and out.</summary>
+        /// <summary>Right mouse button (or Option and the left button) held and dragged: turn the camera around her and tilt it; the wheel zooms in and out.</summary>
         void OrbitCamera(Mouse mouse)
         {
             if (mouse == null) return;
-            if (mouse.rightButton.isPressed)
+            // Right-drag, or Option (Alt) with a left-drag: on a trackpad a held right click is awkward.
+            var kb = Keyboard.current;
+            var option = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
+            if (mouse.rightButton.isPressed || (option && mouse.leftButton.isPressed))
             {
                 var drag = mouse.delta.ReadValue();
                 _yaw += drag.x * 0.25f;
@@ -801,7 +1011,7 @@ namespace TheArtifacts.PC.Game
                 Fill(top, new Color(0f, 0f, 0f, 0.6f));
                 GUI.Label(new Rect(28f, 18f, 450f, 24f), "Columbia University, Morningside campus", label);
                 GUI.Label(new Rect(28f, 42f, 450f, 24f),
-                    $"{GameSession.Account?.Username}   gear score {build.GearScore}   {profile.Artifacts.Count} artifacts", label);
+                    $"{GameSession.Account?.Username}   gear score {build.GearScore}   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", label);
             }
 
             if (_notice != null && Time.time < _noticeUntil)
@@ -818,7 +1028,7 @@ namespace TheArtifacts.PC.Game
 
             var help = new Rect(w * 0.5f - 400f, h - 34f, 800f, 26f);
             Fill(help, new Color(0f, 0f, 0f, 0.55f));
-            GUI.Label(help, "Arrow keys: walk     Right-drag: turn camera     Wheel: zoom     I: equipment     Tab: quest list", center);
+            GUI.Label(help, "Arrow keys: walk     Right-drag or Option+drag: turn camera     Wheel: zoom     I: equipment     Tab: quest list", center);
             GUI.Label(new Rect(w - 420f, h - 24f, 410f, 20f), "Map: Columbia University Morningside campus map (2015)", label);
 
             if (Nearby == null || profile == null) return;
@@ -888,21 +1098,6 @@ namespace TheArtifacts.PC.Game
 
         static Vector2 Uv(float x, float y) =>
             new Vector2((x - CropLeft) / (CropRight - CropLeft), 1f - (y - CropTop) / (CropBottom - CropTop));
-
-        static Mesh MapQuad(float x0, float y0, float x1, float y1, float height)
-        {
-            var mesh = new Mesh { name = "Map" };
-            mesh.vertices = new[]
-            {
-                Local(x0, y1) + Vector3.up * height, Local(x0, y0) + Vector3.up * height,
-                Local(x1, y0) + Vector3.up * height, Local(x1, y1) + Vector3.up * height,
-            };
-            mesh.uv = new[] { Uv(x0, y1), Uv(x0, y0), Uv(x1, y0), Uv(x1, y1) };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
 
         /// <summary>A box on a footprint: stone walls (submesh 0) and the map on its roof (submesh 1), so its name shows from above.</summary>
         static Mesh BuildingMesh(float x0, float y0, float x1, float y1, float height)
@@ -992,6 +1187,8 @@ namespace TheArtifacts.PC.Game
             _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             _buildings.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             _structures.Add(new Structure { Root = model, Map = Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y) });
+            // Low Library stands on its podium, its steps running down from it; the rest stand on the low side of their plot.
+            Raise(model.transform, lowLibrary ? LowPodium : BaseHeight(x0, y0, x1, y1));
             return true;
         }
 
@@ -1083,6 +1280,7 @@ namespace TheArtifacts.PC.Game
                 r.sharedMaterials = r.sharedMaterials.Select(m => BuildingMaterial(m != null ? m.name : "", lit)).ToArray();
             foreach (var c in tree.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
             FitHeight(tree, 9f);
+            Raise(tree.transform, HeightAt(BigTree.x, BigTree.y));
             var r0 = 0.6f / MetresPerUnit;
             _structures.Add(new Structure { Root = tree, Prop = true, Map = new Rect(BigTree.x - r0 * 2f, BigTree.y - r0 * 2f, r0 * 4f, r0 * 4f) });
             _blocked.Add(new Rect(BigTree.x - r0, BigTree.y - r0, r0 * 2f, r0 * 2f));
@@ -1105,6 +1303,7 @@ namespace TheArtifacts.PC.Game
                 Cylinder("Fountain bowl water", at + Vector3.up * 1.85f, new Vector3(1.5f, 0.03f, 1.5f), water),
             }) part.SetParent(fountain, true);
             var map = ToMap(_root.TransformPoint(at));
+            Raise(fountain, HeightAt(map.x, map.y));
             var r = 2.5f / MetresPerUnit;
             _structures.Add(new Structure { Root = fountain.gameObject, Prop = true, Map = new Rect(map.x - r, map.y - r, r * 2f, r * 2f) });
             _blocked.Add(new Rect(map.x - r, map.y - r, r * 2f, r * 2f));
