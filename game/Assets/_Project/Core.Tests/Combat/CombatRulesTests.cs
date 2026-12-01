@@ -127,7 +127,38 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(PrototypeContent.TierFor(gearScore), Is.EqualTo(tier));
             Assert.That((space.MinSkills, space.MaxSkills), Is.EqualTo((skills, skills)));
             Assert.That(space.Strategies, Is.EquivalentTo(strategies.Split(',')));
-            Assert.That(space.SkillPool.Count, Is.EqualTo(8), "the whole pool to choose from");
+            Assert.That(space.SkillPool, Is.EquivalentTo(new[] { "cleave", "maul", "charge", "fury", "iron_sweep", "shrapnel", "resonance", "tempered", "beast_form" }),
+                "the Lion's whole pool to choose from: a Beast's four, Metal's four, and the Pelt's skill");
+        }
+
+        [Test]
+        public void EveryGuardian_GetsItsSkillsFromItsCreatureTypeItsNatureAndWhatItWears()
+        {
+            // Four basic skills for each creature type and each nature, no skill in two pools.
+            foreach (var pool in PrototypeContent.SpeciesPools.Values.Concat(PrototypeContent.NaturePools.Values.Where(v => v.Length > 0)))
+                Assert.That(pool, Has.Length.EqualTo(4));
+            var pooled = PrototypeContent.SpeciesPools.Values.Concat(PrototypeContent.NaturePools.Values).SelectMany(v => v).ToArray();
+            Assert.That(pooled, Is.Unique);
+            Assert.That(pooled, Is.EquivalentTo(PrototypeContent.Skills.Select(k => k.Id)), "every basic skill belongs to a pool");
+            // Every skill gives time to get out: its shortest tell is not above its tell.
+            foreach (var k in PrototypeContent.Skills) Assert.That(k.MinTell, Is.GreaterThan(0f).And.LessThanOrEqualTo(k.Tell), k.Id);
+
+            string[] Pool(string id) => PrototypeContent.PoolFor(PrototypeContent.GuardianById(id)).Select(k => k.Id).ToArray();
+            Assert.That(Pool("alma_mater"), Is.EqualTo(new[] { "bone_spikes", "wail", "frost", "bind", "embers", "rings", "arcane_lance", "hex", "steel_bind" }), "Undead + Mage + her Staff");
+            Assert.That(Pool("columbia_lion"), Is.EqualTo(new[] { "cleave", "maul", "charge", "fury", "iron_sweep", "shrapnel", "resonance", "tempered", "beast_form" }), "Beast + Metal + its Pelt");
+            Assert.That(Pool("book_keeper"), Is.EqualTo(new[] { "slam", "stomp", "crushing_blow", "rubble_throw", "quake", "rockfall", "fissure", "mire" }), "Construct + Earth; it wears nothing");
+            Assert.That(Pool("origin_sage"), Is.EqualTo(new[] { "arc_burst", "prism_beam", "flux_ring", "surge", "embers", "rings", "arcane_lance", "hex", "holy_arrow", "judgement" }), "Elemental + Mage + his Staff and Sword");
+
+            foreach (var g in PrototypeContent.Guardians)
+            {
+                // What the agent may choose is that pool, and the Guardian's own scripted setup is its type's first three.
+                Assert.That(PrototypeContent.AllowedSpaceFor(9, guardian: g).SkillPool, Is.EquivalentTo(Pool(g.Id)), g.Id);
+                var scripted = PrototypeContent.DefaultSetupFor(g.Id);
+                Assert.That(scripted.SkillIds, Is.EqualTo(PrototypeContent.SpeciesPools[g.Type].Take(3)), g.Id);
+                Assert.That((scripted.StatTier, scripted.StrategyId), Is.EqualTo(("T3", "steady")));
+                // A fight can be run with any five of its pool.
+                Assert.DoesNotThrow(() => new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", Pool(g.Id).Reverse().Take(5).ToArray(), "combo"), 1, g), g.Id);
+            }
         }
 
         [TestCase(0, "T1")]  // already at the lowest tier: nothing below
@@ -1133,9 +1164,10 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(DamageTo(worn, CombatEventType.GuardianDamaged, "double_strike") / DamageTo(bare, CombatEventType.GuardianDamaged, "double_strike"),
                 Is.EqualTo(0.9f * (1f - PlayerRules.Rating(tierDef + 15f)) / (1f - PlayerRules.Rating(tierDef))).Within(1e-3f));
 
-            // Beast Form comes round every third skill, but only when the Pelt's 45 s cooldown allows.
+            // Beast Form is in its setup and comes round every third skill, but only when the Pelt's 45 s cooldown allows
+            // (another of its skills is used in its place meanwhile).
             var used = new System.Collections.Generic.List<(float At, string Id)>();
-            var fight = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "slam", "cleave", "rings" }, "steady"), 1, lionProfile);
+            var fight = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "maul", "cleave", "beast_form" }, "steady"), 1, lionProfile);
             for (var t = 0f; t < 55f && fight.Outcome == CombatOutcome.Ongoing; t += Dt)
             {
                 var id = fight.Phase == GuardianPhase.Tell ? fight.CurrentSkill?.Id : null;
@@ -1225,12 +1257,12 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void OriginSage_UsesTheSkillsOfWhatHeHolds_EveryThirdTime_AndHisArrowDoesNotMoveHim()
+        public void OriginSage_UsesTheSkillsOfWhatHeHolds_OnTheirCooldowns_AndHisArrowDoesNotMoveHim()
         {
             var sage = PrototypeContent.Boss;
             Assert.That(sage.Held, Is.EqualTo(new[] { "sage_staff", "sage_sword" }));
             Assert.That(PrototypeContent.LootPool(sage.Id).Select(a => a.Id), Is.EqualTo(sage.Held), "a win gives what he holds");
-            Assert.That(PrototypeContent.Skills.Select(s => s.Id), Has.No.Member("holy_arrow").And.No.Member("judgement"), "not in the agent's pool");
+            Assert.That(PrototypeContent.Skills.Select(s => s.Id), Has.No.Member("holy_arrow").And.No.Member("judgement"), "not basic skills: they come with the items");
 
             // His skills are the items' own, with the stats the items give him (Intelligence 50, Strength 45; he has none
             // of his own) and the items' passives.
@@ -1243,19 +1275,24 @@ namespace TheArtifacts.Core.Tests.Combat
                 Is.EqualTo((AreaShape.CirclesOnPlayer, 2.6f, 12, 0.25f, 1.0f)));
             Assert.That(judgement.BaseDamage, Is.EqualTo(1f * 45f * 1.2f).Within(1e-3f), "the sword's +45 Strength and +20% physical are his too");
 
-            var sim = SimVs(sage.Id, PrototypeContent.StarterBuild);
-            var used = new System.Collections.Generic.List<string>();
+            // In a setup, his artifact skills take their turn like any other, on the items' cooldowns: Judgement (40 s)
+            // is not used again while it is not ready, and another skill is used in its place.
+            var sim = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "arc_burst", "holy_arrow", "judgement" }, "steady"), 1, sage);
+            var used = new System.Collections.Generic.List<(float At, string Id)>();
             Vec2? before = null;
             var movedByArrow = 0f;
-            for (var t = 0f; t < 60f && sim.Outcome == CombatOutcome.Ongoing && used.Count < 6; t += Dt)
+            for (var t = 0f; t < 36f && sim.Outcome == CombatOutcome.Ongoing; t += Dt)
             {
                 var skill = sim.Phase == GuardianPhase.Tell ? sim.CurrentSkill?.Id : null;
-                if (skill != null && (used.Count == 0 || used[used.Count - 1] != skill)) used.Add(skill);
+                if (skill != null && (used.Count == 0 || used[used.Count - 1].Id != skill || sim.Time - used[used.Count - 1].At > 4f)) used.Add((sim.Time, skill));
                 if (skill == "holy_arrow") before ??= sim.GuardianPosition;
                 else if (before != null) { movedByArrow = Vec2.Distance(before.Value, sim.GuardianPosition); before = null; }
                 sim.Step(Dt, new PlayerInput(new Vec2(1f, 0f), Ability.None));
             }
-            Assert.That(used.Take(6), Is.EqualTo(new[] { "slam", "cleave", "holy_arrow", "rings", "slam", "judgement" }));
+            Assert.That(used.Select(u => u.Id).Take(3), Is.EqualTo(new[] { "arc_burst", "holy_arrow", "judgement" }));
+            Assert.That(used.Count(u => u.Id == "judgement"), Is.EqualTo(1), "its 40 s cooldown holds for him too");
+            Assert.That(used.Count, Is.GreaterThanOrEqualTo(4), "he goes on with his other skills meanwhile");
+            Assert.That(used.Skip(3).Select(u => u.Id), Has.No.Member("judgement"));
             Assert.That(movedByArrow, Is.LessThan(0.5f), "an arrow is shot, not charged");
         }
 

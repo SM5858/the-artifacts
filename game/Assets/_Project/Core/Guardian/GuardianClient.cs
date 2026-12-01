@@ -90,8 +90,8 @@ namespace TheArtifacts.Core.Guardian
         public async Task<FightSetup> ConfigureAsync(GuardianCall call)
         {
             if (call == null) throw new ArgumentNullException(nameof(call));
-            if (!call.Adaptive) return Scripted();
-            if (_backend == null || SessionFlagged) return Local(FallbackReason.ServiceUnavailable, 0);
+            if (!call.Adaptive) return Scripted(call.GuardianId);
+            if (_backend == null || SessionFlagged) return Local(call.GuardianId, FallbackReason.ServiceUnavailable, 0);
 
             var started = DateTime.UtcNow;
             GuardianDecision decision;
@@ -104,40 +104,41 @@ namespace TheArtifacts.Core.Guardian
                     {
                         cts.Cancel();
                         Observe(request);
-                        return Local(FallbackReason.Timeout, Elapsed(started));
+                        return Local(call.GuardianId, FallbackReason.Timeout, Elapsed(started));
                     }
                     decision = await request.ConfigureAwait(false);
                 }
                 catch (Exception)
                 {
                     SessionFlagged = true;
-                    return Local(FallbackReason.ServiceUnavailable, Elapsed(started));
+                    return Local(call.GuardianId, FallbackReason.ServiceUnavailable, Elapsed(started));
                 }
             }
 
             var latency = Elapsed(started);
-            if (decision == null) return Local(FallbackReason.Malformed, latency);
+            if (decision == null) return Local(call.GuardianId, FallbackReason.Malformed, latency);
             if (decision.FallbackReason == nameof(FallbackReason.ServiceUnavailable)) SessionFlagged = true;
 
             // The server's own fallback is the default Guardian; use this client's copy of it.
             if (decision.UsedFallback)
-                return new FightSetup(PrototypeContent.DefaultSetup, SetupSource.Server, decision.FallbackReason, null, false, latency);
+                return new FightSetup(PrototypeContent.DefaultSetupFor(call.GuardianId), SetupSource.Server, decision.FallbackReason, null, false, latency);
 
             // The server validated the model's setup already; check it again against the content this client ships with.
             var eased = PrototypeContent.IsEased(call.GuardianId, call.AttemptsOnThisGuardian);
-            var space = PrototypeContent.AllowedSpaceFor(PrototypeContent.Build(call.EquippedArtifactIds).GearScore, eased);
+            var space = PrototypeContent.AllowedSpaceFor(PrototypeContent.Build(call.EquippedArtifactIds).GearScore, eased, PrototypeContent.GuardianById(call.GuardianId));
             var setup = decision.ToSetup();
             var reason = GuardianSetupValidator.Check(setup, TimeSpan.Zero, space);
-            if (reason != FallbackReason.None) return Local(reason, latency);
+            if (reason != FallbackReason.None) return Local(call.GuardianId, reason, latency);
 
             return new FightSetup(setup, SetupSource.Server, nameof(FallbackReason.None), decision.Announcement, decision.Eased, latency);
         }
 
-        static FightSetup Scripted() =>
-            new FightSetup(PrototypeContent.DefaultSetup, SetupSource.Scripted, nameof(FallbackReason.None), null, false, 0);
+        // The Guardian's own scripted setup (PrototypeContent.DefaultSetupFor): its creature type's first three skills.
+        static FightSetup Scripted(string guardianId) =>
+            new FightSetup(PrototypeContent.DefaultSetupFor(guardianId), SetupSource.Scripted, nameof(FallbackReason.None), null, false, 0);
 
-        static FightSetup Local(FallbackReason reason, long latencyMs) =>
-            new FightSetup(PrototypeContent.DefaultSetup, SetupSource.LocalFallback, reason.ToString(), null, false, latencyMs);
+        static FightSetup Local(string guardianId, FallbackReason reason, long latencyMs) =>
+            new FightSetup(PrototypeContent.DefaultSetupFor(guardianId), SetupSource.LocalFallback, reason.ToString(), null, false, latencyMs);
 
         static long Elapsed(DateTime started) => (long)(DateTime.UtcNow - started).TotalMilliseconds;
 

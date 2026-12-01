@@ -46,6 +46,12 @@ namespace TheArtifacts.Core.Combat
             }
         }
 
+        static bool Direct(GuardianSkillDef s) =>
+            s != null && ((s.Shape == AreaShape.Cone && s.AngleDegrees <= 90f) || (s.Shape == AreaShape.Line && !s.Stays));
+        static bool Reaches(GuardianSkillDef s) => s.Shape == AreaShape.Line || s.Shape == AreaShape.CirclesOnPlayer;
+        static bool Surrounds(GuardianSkillDef s) =>
+            s.Shape == AreaShape.Circle || s.Shape == AreaShape.Ring || (s.Shape == AreaShape.Cone && s.AngleDegrees > 90f);
+
         sealed class Steady : GuardianStrategy
         {
             int _next;
@@ -66,8 +72,9 @@ namespace TheArtifacts.Core.Combat
 
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
+                // It favours its quick, direct blows: a narrow cone (a cleave) and a rush (a charge).
                 var weighted = ctx.SkillIds
-                    .SelectMany(id => Enumerable.Repeat(id, id == "cleave" || id == "charge" ? FavoredWeight : 1))
+                    .SelectMany(id => Enumerable.Repeat(id, Direct(PrototypeContent.Skill(id)) ? FavoredWeight : 1))
                     .ToArray();
                 return new[] { weighted[ctx.Rng.Next(weighted.Length)] };
             }
@@ -104,10 +111,10 @@ namespace TheArtifacts.Core.Combat
 
             public override IReadOnlyList<string> Pick(StrategyContext ctx)
             {
-                var wanted = ctx.DistanceToPlayer > FarDistance
-                    ? new[] { "charge", "embers", "bind" }
-                    : new[] { "slam", "rings", "frost" };
-                var available = wanted.Where(ctx.SkillIds.Contains).ToArray();
+                // Far from her, the skills that reach her wherever she is (a line, circles laid on her); close, the ones
+                // around itself (a circle, a ring, a wide cone).
+                var far = ctx.DistanceToPlayer > FarDistance;
+                var available = ctx.SkillIds.Where(id => PrototypeContent.Skill(id) is { } s && (far ? Reaches(s) : Surrounds(s))).ToArray();
                 if (available.Length > 0)
                     return new[] { available[ctx.Rng.Next(available.Length)] };
 

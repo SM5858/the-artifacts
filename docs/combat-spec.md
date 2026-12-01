@@ -141,7 +141,31 @@ Tell is the T3 value; tiers scale it (4.1). Minimum tell = worst-case escape fro
 
 Guardian auto-attacks (off since 2026-11-28) are physical.
 
-A setup picks **3 or 4** skills from the pool.
+A setup picks **3 or 4** skills from the pool. (Superseded twice: 4 or 5 since 2026-11-30, and from the Guardian's own pool since 2026-12-01, below.)
+
+**Pools by creature type and nature [DECIDED 2026-12-01 by the student]:** there is no longer one pool for every Guardian. Each creature type has four basic skills and each nature (a Guardian's second tag: what it is made of or how it fights) has four; a Guardian's pool is its type's four, its nature's four, and the skills of the artifacts it wears (up to two; 5.3), ten at most. The agent chooses the setup's 4 or 5 skills from that pool (4.6). To design a new Guardian is to give it a type, a nature and artifacts; no skill is designed for it. The six skills above and the two crowd-control skills are now in these pools; the other twenty are new [which skills, and all their numbers, PROPOSED; none played]. Every skill uses the shapes above: a cone, a circle or ring around the Guardian, a line (a rush that moves it, or a lane it shoots down), areas laid on the player, or a buff.
+
+| Creature type | Its four skills |
+|---|---|
+| Beast | Cleave, **Maul** (circle 4 m, tell 1.1 s, 210, knocks back), Charge, Fury |
+| Undead | **Bone Spikes** (lane 14 m × 2.6 m, 1.2 s, 210), **Deathly Wail** (ring 3–10 m, 1.4 s, 80, slows 40% for 2.5 s), Frost Wave, Binding Glyph |
+| Construct | Slam, **Stomp** (circle 7 m, 1.8 s, 180, knocks back 4 m), **Crushing Blow** (60° cone, 8 m, 1.5 s, 300), **Rubble Throw** (2 circles on the player, 150 each) |
+| Elemental | **Arc Burst** (circle 6 m, 1.3 s, 220 magic), **Prism Beam** (lane 20 m × 2.2 m, 1.1 s, 230 magic), **Flux Ring** (ring 5–13 m, 1.7 s, 190 magic), **Surge** (+40% damage for 6 s) |
+
+| Nature | Its four skills |
+|---|---|
+| Metal | **Iron Sweep** (140° cone, 5 m, 1.3 s, 180, knocks back), **Shrapnel** (4 circles on the player, 80 each), **Resonance** (ring 3–9 m, 100 magic, slows 40% for 2 s), **Tempered** (+30% damage for 8 s) |
+| Mage | Embers, Shock Rings, **Arcane Lance** (lane 22 m × 2 m, 1.2 s, 240 magic), **Hex** (circle on the player, 60 magic, slows 50% for 3 s) |
+| Earth | **Quake** (circle 9 m, 2.0 s, 200), **Rockfall** (3 circles on the player, 130 each), **Fissure** (lane 16 m × 3 m, 1.3 s, 230), **Mire** (120° cone, 9 m, 60, slows 50% for 3 s) |
+
+| Guardian | Type + nature | Pool |
+|---|---|---|
+| Columbia Lion | Beast + Metal | 8 basic + Beast Form (the Pelt) |
+| Alma Mater | Undead + Mage | 8 basic + Steel Bind (her Staff) |
+| Book Keeper | Construct + Earth | 8 basic (it wears nothing) |
+| Origin Sage | Elemental + Mage | 8 basic + Holy Arrow, Judgement (his Staff and Sword) |
+
+An artifact's skill in a setup takes its turn like any other but keeps the artifact's cooldown: while it is not ready, another of the setup's skills is used in its place. A Guardian's own scripted setup (the fallback, and the non-adaptive mode) is T3, Steady, and the first three skills of its creature type. Strategies no longer name skills: Aggressive favours narrow cones and rushes; Reactive uses lines and areas laid on the player when she is far, and circles, rings and wide cones when she is close (4.3). The Guardians' own mechanics (4.9: the Lion's roar and pounce, Alma Mater's owl, the Book Keeper's fire) are unchanged and are not part of the pools.
 
 ### 4.3 Strategies (Q11)
 
@@ -329,7 +353,7 @@ Every artifact has a **trait**, which general items never have (GDD Section 6.6)
 
 - **Flat stats:** health, Def, Res and Speed (percent of its move speed) are added to its own and its tier's. Strength and Intelligence (with the artifacts' multipliers) are what its artifact skills are scaled by; a Guardian has none of its own, and its pool skills keep their fixed damage. MP, Agility and Precision do nothing for a Guardian (it has no mana, cooldown reduction or crits).
 - **Passives:** less damage taken, and more damage dealt of a type (for its artifact skills). A passive against a creature type does nothing, since the player has no type.
-- **Skills:** it uses each artifact's skill as the player does, on the artifact's own cooldown. These are outside the pool the agent chooses from: every third skill it uses is the next artifact skill that is ready, whatever its strategy.
+- **Skills:** it uses each artifact's skill as the player does, on the artifact's own cooldown. These are part of its pool (4.2): the agent may put them in its setup, and there they take their turn like any skill, except that one that is not ready gives its turn to another.
 
 | Guardian | Wears | What that gives it |
 |---|---|---|

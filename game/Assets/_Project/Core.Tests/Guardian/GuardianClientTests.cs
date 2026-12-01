@@ -54,7 +54,7 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(backend.Calls, Is.EqualTo(0));
             Assert.That(fight.Source, Is.EqualTo(SetupSource.Scripted));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetup.ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).ToString()));
         }
 
         [Test]
@@ -64,7 +64,7 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.LocalFallback));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.ServiceUnavailable)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetup.ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).ToString()));
         }
 
         [Test]
@@ -91,7 +91,7 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.Server));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.Timeout)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetup.ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).ToString()));
             Assert.That(fight.Announcement, Is.Null);
         }
 

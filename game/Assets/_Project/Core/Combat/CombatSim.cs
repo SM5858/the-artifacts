@@ -333,7 +333,6 @@ namespace TheArtifacts.Core.Combat
         bool _enragedAnnounced, _riftAnnounced, _owlWasOut;
         float _nextGimmick, _riftBurn, _fireBurn;
         readonly float _dealtVsType;
-        int _skillPicks, _ownSkillNext;
         /// <summary>The skills of the items this Guardian holds, in its own form (PrototypeContent.HeldSkills).</summary>
         IReadOnlyList<(GuardianSkillDef Skill, float Cooldown)> _heldSkills = new (GuardianSkillDef, float)[0];
         /// <summary>When each of them can be used again: the items' cooldowns hold for a Guardian too.</summary>
@@ -1452,18 +1451,21 @@ namespace TheArtifacts.Core.Combat
                     if (TryGimmick()) break;
                     if (Time >= _nextSkillTime)
                     {
-                        // A Guardian with skills of its own uses the next of them every third time, whatever its
-                        // strategy (which is not asked that time, so its own rotation loses nothing).
-                        List<string> picks = null;
-                        if (_heldSkills.Count > 0 && ++_skillPicks % 3 == 0)
-                            for (var n = 0; n < _heldSkills.Count && picks == null; n++)
-                            {
-                                var (held, cooldown) = _heldSkills[_ownSkillNext++ % _heldSkills.Count];
-                                if (_heldReadyAt.TryGetValue(held.Id, out var ready) && Time < ready) continue;
-                                _heldReadyAt[held.Id] = Time + cooldown;
-                                picks = new List<string> { held.Id };
-                            }
-                        picks ??= _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng)).ToList();
+                        var picks = _strategy.Pick(new StrategyContext(Setup.SkillIds, DistanceToGuardian, _rng)).ToList();
+                        // A skill of an artifact it wears keeps the artifact's cooldown: while it is not ready, another
+                        // of its skills is used in its place (the next in its setup that is ready and not already picked).
+                        for (var n = picks.Count - 1; n >= 0; n--)
+                        {
+                            if (!_heldReadyAt.TryGetValue(picks[n], out var ready) || Time >= ready) continue;
+                            var other = Setup.SkillIds.FirstOrDefault(id => !picks.Contains(id) && !(_heldReadyAt.TryGetValue(id, out var r) && Time < r));
+                            if (other != null) picks[n] = other;
+                            else picks.RemoveAt(n);
+                        }
+                        foreach (var id in picks)
+                        {
+                            var held = _heldSkills.FirstOrDefault(h => h.Skill.Id == id);
+                            if (held.Skill != null) _heldReadyAt[id] = Time + held.Cooldown;
+                        }
                         // Enraged, a single skill gets a different one chained after it (Combat Spec 4.10).
                         if (IsEnraged && picks.Count == 1 && Setup.SkillIds.Count > 1)
                         {

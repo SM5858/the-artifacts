@@ -537,7 +537,63 @@ namespace TheArtifacts.Core.Combat
             // Crowd control [DECIDED 2026-11-28]: little damage, but they set up the next skill (Combo leads with them).
             new GuardianSkillDef { Id = "frost", Name = "Frost Wave", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f, Knockback = 2f },
             new GuardianSkillDef { Id = "bind", Name = "Binding Glyph", Shape = AreaShape.CirclesOnPlayer, Range = 2.5f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 40f, Recovery = 0.5f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Root, StatusDuration = 1.6f },
+            // The pools' further skills [DECIDED 2026-12-01 by the student: four basic skills for each creature type and
+            // each nature; which skills, and their numbers, are proposed]. All use the shapes and effects above.
+            // Beast (with Cleave, Charge, Fury)
+            new GuardianSkillDef { Id = "maul", Name = "Maul", Shape = AreaShape.Circle, Range = 4f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 210f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 3f },
+            // Undead (with Binding Glyph, Frost Wave)
+            new GuardianSkillDef { Id = "bone_spikes", Name = "Bone Spikes", Shape = AreaShape.Line, Stays = true, Range = 14f, Width = 2.6f, Tell = 1.2f, MinTell = 0.7f, BaseDamage = 210f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 2f },
+            new GuardianSkillDef { Id = "wail", Name = "Deathly Wail", Shape = AreaShape.Ring, InnerRadius = 3f, Range = 10f, Tell = 1.4f, MinTell = 0.9f, BaseDamage = 80f, Recovery = 0.8f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 2.5f, SlowFraction = 0.4f },
+            // Construct (with Slam)
+            new GuardianSkillDef { Id = "stomp", Name = "Stomp", Shape = AreaShape.Circle, Range = 7f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.4f, DamageType = DamageType.Physical, Knockback = 4f },
+            new GuardianSkillDef { Id = "crushing_blow", Name = "Crushing Blow", Shape = AreaShape.Cone, AngleDegrees = 60f, Range = 8f, Tell = 1.5f, MinTell = 0.8f, BaseDamage = 300f, Recovery = 1.6f, DamageType = DamageType.Physical, Knockback = 3f },
+            new GuardianSkillDef { Id = "rubble_throw", Name = "Rubble Throw", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.1f, MinTell = 0.9f, BaseDamage = 150f, Recovery = 1.0f, DamageType = DamageType.Physical, Pulses = 2, PulseInterval = 0.7f, Knockback = 1.5f },
+            // Elemental
+            new GuardianSkillDef { Id = "arc_burst", Name = "Arc Burst", Shape = AreaShape.Circle, Range = 6f, Tell = 1.3f, MinTell = 0.8f, BaseDamage = 220f, Recovery = 1.2f, DamageType = DamageType.Magic },
+            new GuardianSkillDef { Id = "prism_beam", Name = "Prism Beam", Shape = AreaShape.Line, Stays = true, Range = 20f, Width = 2.2f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 230f, Recovery = 1.0f, DamageType = DamageType.Magic },
+            new GuardianSkillDef { Id = "flux_ring", Name = "Flux Ring", Shape = AreaShape.Ring, InnerRadius = 5f, Range = 13f, Tell = 1.7f, MinTell = 1.0f, BaseDamage = 190f, Recovery = 1.2f, DamageType = DamageType.Magic },
+            new GuardianSkillDef { Id = "surge", Name = "Surge", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 6f, BuffDamageMultiplier = 1.4f },
+            // Metal
+            new GuardianSkillDef { Id = "iron_sweep", Name = "Iron Sweep", Shape = AreaShape.Cone, AngleDegrees = 140f, Range = 5f, Tell = 1.3f, MinTell = 0.7f, BaseDamage = 180f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 3f },
+            new GuardianSkillDef { Id = "shrapnel", Name = "Shrapnel", Shape = AreaShape.CirclesOnPlayer, Range = 2.2f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 80f, Recovery = 0.8f, DamageType = DamageType.Physical, Pulses = 4, PulseInterval = 0.4f },
+            new GuardianSkillDef { Id = "resonance", Name = "Resonance", Shape = AreaShape.Ring, InnerRadius = 3f, Range = 9f, Tell = 1.4f, MinTell = 0.9f, BaseDamage = 100f, Recovery = 0.8f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 2f, SlowFraction = 0.4f },
+            new GuardianSkillDef { Id = "tempered", Name = "Tempered", Shape = AreaShape.None, Tell = 1.0f, MinTell = 0.5f, Recovery = 0f, BuffDuration = 8f, BuffDamageMultiplier = 1.3f },
+            // Mage (with Embers, Shock Rings)
+            new GuardianSkillDef { Id = "arcane_lance", Name = "Arcane Lance", Shape = AreaShape.Line, Stays = true, Range = 22f, Width = 2f, Tell = 1.2f, MinTell = 0.7f, BaseDamage = 240f, Recovery = 1.0f, DamageType = DamageType.Magic },
+            new GuardianSkillDef { Id = "hex", Name = "Hex", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.8f, BaseDamage = 60f, Recovery = 0.5f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f },
+            // Earth
+            new GuardianSkillDef { Id = "quake", Name = "Quake", Shape = AreaShape.Circle, Range = 9f, Tell = 2.0f, MinTell = 1.2f, BaseDamage = 200f, Recovery = 1.5f, DamageType = DamageType.Physical, Knockback = 2f },
+            new GuardianSkillDef { Id = "rockfall", Name = "Rockfall", Shape = AreaShape.CirclesOnPlayer, Range = 3f, Tell = 1.0f, MinTell = 0.9f, BaseDamage = 130f, Recovery = 0.8f, DamageType = DamageType.Physical, Pulses = 3, PulseInterval = 0.5f, Knockback = 1.5f },
+            new GuardianSkillDef { Id = "fissure", Name = "Fissure", Shape = AreaShape.Line, Stays = true, Range = 16f, Width = 3f, Tell = 1.3f, MinTell = 0.7f, BaseDamage = 230f, Recovery = 1.2f, DamageType = DamageType.Physical, Knockback = 2f },
+            new GuardianSkillDef { Id = "mire", Name = "Mire", Shape = AreaShape.Cone, AngleDegrees = 120f, Range = 9f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 60f, Recovery = 0.6f, DamageType = DamageType.Physical, PlayerStatus = PlayerStatus.Slow, StatusDuration = 3f, SlowFraction = 0.5f },
         };
+
+        /// <summary>
+        /// The four basic skills of each creature type and of each nature [DECIDED 2026-12-01 by the student]. A Guardian
+        /// is designed by giving it a type, a nature and the artifacts it wears: its skills follow (<see cref="PoolFor"/>).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<CreatureType, string[]> SpeciesPools = new Dictionary<CreatureType, string[]>
+        {
+            { CreatureType.Beast, new[] { "cleave", "maul", "charge", "fury" } },
+            { CreatureType.Undead, new[] { "bone_spikes", "wail", "frost", "bind" } },
+            { CreatureType.Construct, new[] { "slam", "stomp", "crushing_blow", "rubble_throw" } },
+            { CreatureType.Elemental, new[] { "arc_burst", "prism_beam", "flux_ring", "surge" } },
+        };
+        public static readonly IReadOnlyDictionary<GuardianNature, string[]> NaturePools = new Dictionary<GuardianNature, string[]>
+        {
+            { GuardianNature.None, new string[0] },
+            { GuardianNature.Metal, new[] { "iron_sweep", "shrapnel", "resonance", "tempered" } },
+            { GuardianNature.Mage, new[] { "embers", "rings", "arcane_lance", "hex" } },
+            { GuardianNature.Earth, new[] { "quake", "rockfall", "fissure", "mire" } },
+        };
+
+        /// <summary>
+        /// Everything a Guardian can bring to a fight, which is what the in-game agent chooses its setup from: the four
+        /// skills of its creature type, the four of its nature, and the skills of the artifacts it wears (up to ten).
+        /// </summary>
+        public static IReadOnlyList<GuardianSkillDef> PoolFor(GuardianProfile guardian) =>
+            SpeciesPools[guardian.Type].Concat(NaturePools[guardian.Nature]).Select(id => Skills.First(s => s.Id == id))
+                .Concat(HeldSkills(guardian)).ToArray();
 
         public static readonly IReadOnlyList<string> StrategyIds = new[] { "steady", "aggressive", "combo", "reactive" };
 
@@ -738,7 +794,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The three prototype Guardians (GDD 6.4, Combat Spec 4.5). Def and Res are per Guardian, not per tier.</summary>
         public static readonly IReadOnlyList<GuardianProfile> Guardians = new[]
         {
-            new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Res = 400f, BodyRadius = 0.8f,
+            new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
                 Gimmick = GuardianGimmick.OwlWard,
                 Landmark = "Alma Mater statue", LootPool = AlmaItems, Held = AlmaItems,
                 StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of Alma Mater's robe. Students say " +
@@ -749,12 +805,12 @@ namespace TheArtifacts.Core.Combat
                 {
                     new WeakPoint { Id = "owl", Name = "Owl", FirstAppearance = 12f, Interval = 15f, Duration = 3f, DamageMultiplier = 2f },
                 } },
-            new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, BodyRadius = 1.8f,
+            new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.Roar,
                 Landmark = "Columbia Lion statue", LootPool = LionItems, Held = LionItems,
                 StoryCard = "The lion has stood for Columbia for more than a century. It keeps no secrets and plays no tricks: " +
                     "read its moves, step out of its reach, and strike when it tires." },
-            new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, BodyRadius = 1.8f,
+            new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, Nature = GuardianNature.Earth, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.SpreadingFire,
                 Landmark = "Columbia bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
                 StoryCard = "The keeper has guarded these shelves longer than anyone remembers, and it fears for its books " +
@@ -771,7 +827,7 @@ namespace TheArtifacts.Core.Combat
             // health of his tier; he plays by the Guardians' rules (the same skill pool, tiers and adaptive setup) and
             // has no lore mechanic. He also uses the skills his staff and sword give the player (Holy Arrow, Judgement),
             // and a win gives one of the two. Beating him is the ending of the course build.
-            new GuardianProfile { Id = "origin_sage", Name = "The Origin Sage", Type = CreatureType.Elemental, BodyRadius = 2.5f,
+            new GuardianProfile { Id = "origin_sage", Name = "The Origin Sage", Type = CreatureType.Elemental, Nature = GuardianNature.Mage, BodyRadius = 2.5f,
                 Boss = true, ArenaRadius = 40f, HpMultiplier = 1.5f, Def = 40f, Res = 40f,
                 // He holds his staff and his sword: he uses their skills, and a win gives one of them.
                 Landmark = "Main Gate", Held = SageItems, LootPool = SageItems,
@@ -883,8 +939,15 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Geared test build: one artifact from each landmark (Combat Spec 3.3, 5.3).</summary>
         public static PlayerBuild GearedBuild => Build("wreath_of_alma_mater", "columbia_lions_fang", "columbia_blue_robe");
 
-        /// <summary>Scripted baseline and fallback (Combat Spec 4.4).</summary>
+        /// <summary>The scripted baseline for rule checks and the bot comparison (Combat Spec 4.4): three plain skills, whatever the Guardian.</summary>
         public static GuardianSetup DefaultSetup => new GuardianSetup("T3", new[] { "cleave", "slam", "charge" }, "steady");
+
+        /// <summary>
+        /// A Guardian's own scripted setup, used when the agent is not asked or its answer cannot be used: T3, Steady, and
+        /// the first three skills of its creature type's pool. The same for every challenger.
+        /// </summary>
+        public static GuardianSetup DefaultSetupFor(string guardianId) =>
+            new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "steady");
 
         /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
         public const int MinSkills = 4;
@@ -905,19 +968,22 @@ namespace TheArtifacts.Core.Combat
             return Tiers[index].Id;
         }
 
-        /// <summary>How many skills the Guardian brings at a tier: 4 up to T2, 5 from T3 (of the pool's 8).</summary>
+        /// <summary>How many skills the Guardian brings at a tier: 4 up to T2, 5 from T3 (of its pool of up to 10).</summary>
         public static int SkillCountFor(string tier) => tier == "T1" || tier == "T2" ? 4 : 5;
 
         /// <summary>The strategies allowed at a tier: Steady alone at T1, Steady or Reactive at T2, all four from T3.</summary>
         public static IReadOnlyList<string> StrategiesFor(string tier) =>
             tier == "T1" ? new[] { "steady" } : tier == "T2" ? new[] { "steady", "reactive" } : StrategyIds;
 
-        /// <summary>What the agent may choose for this challenger: the one tier the engine set, with its skill count and strategies.</summary>
-        public static AllowedSetupSpace AllowedSpaceFor(int gearScore, bool eased = false)
+        /// <summary>
+        /// What the agent may choose for this challenger against this Guardian (the Columbia Lion when none is given):
+        /// the one tier the engine set, with its skill count and strategies, and the Guardian's own pool of skills.
+        /// </summary>
+        public static AllowedSetupSpace AllowedSpaceFor(int gearScore, bool eased = false, GuardianProfile guardian = null)
         {
             var tier = TierFor(gearScore, eased);
             var count = SkillCountFor(tier);
-            return new AllowedSetupSpace(new[] { tier }, Skills.Select(s => s.Id), StrategiesFor(tier), count, count);
+            return new AllowedSetupSpace(new[] { tier }, PoolFor(guardian ?? Guardian).Select(s => s.Id), StrategiesFor(tier), count, count);
         }
 
         /// <summary>Failed attempts before easing unlocks on a Guardian whose best reward is Heirloom or lower.</summary>

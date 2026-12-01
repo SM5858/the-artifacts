@@ -73,6 +73,13 @@ namespace TheArtifacts.Core.Combat
     public enum CreatureType { Construct, Beast, Elemental, Undead }
 
     /// <summary>
+    /// A Guardian's second tag beside its creature type [DECIDED 2026-12-01 by the student]: what it is made of or how
+    /// it fights. Each creature type and each nature has a pool of four basic skills (PrototypeContent.SpeciesPools,
+    /// NaturePools); a Guardian's skills are those two pools and the skills of the artifacts it wears. The list is open.
+    /// </summary>
+    public enum GuardianNature { None, Metal, Mage, Earth }
+
+    /// <summary>
     /// Statuses the player can put on a Guardian; a Guardian may be immune. Stun, Petrify and Fear interrupt its tell
     /// and leave it unable to act. Bind [DECIDED 2026-11-30 by the student] only holds it where it stands: it cannot
     /// walk or charge, but it still turns and uses its other skills.
@@ -85,6 +92,8 @@ namespace TheArtifacts.Core.Combat
         public string Id;
         public string Name;
         public CreatureType Type;
+        /// <summary>Its second tag (<see cref="GuardianNature"/>): with <see cref="Type"/> it sets its basic skills.</summary>
+        public GuardianNature Nature;
         /// <summary>The real-world landmark whose visit unlocks this Guardian's dungeon.</summary>
         public string Landmark;
         /// <summary>
@@ -114,8 +123,8 @@ namespace TheArtifacts.Core.Combat
         /// The artifacts it wears [DECIDED 2026-12-01 by the student]: a Guardian is made stronger by artifacts exactly
         /// as the player is, and beating it gives one of them. Their flat stats, passives and skills are its own
         /// (PrototypeContent.GearOf): more health, Def, Res and speed, less damage taken, and their skills, used as the
-        /// player uses them and on the items' own cooldowns. Those skills are outside the shared pool the in-game agent
-        /// chooses from: every third skill it uses is the next of them that is ready, whatever its strategy.
+        /// player uses them and on the items' own cooldowns. Those skills join its two basic pools as what the in-game
+        /// agent chooses its setup from (PrototypeContent.PoolFor).
         /// The Book Keeper is the one exception: it wears nothing, and its loot is its own list.
         /// Whether the model shows them is a matter of art (the Sage's staff and sword are in his hands; the lion's
         /// fang and pelt are simply counted as worn).
