@@ -214,13 +214,24 @@ namespace TheArtifacts.PC.Game
             {
                 _groundMesh.vertices = on ? _groundRelief : _groundFlat;
                 _groundMesh.RecalculateNormals();
+                _groundMesh.RecalculateTangents();  // the detail normal map is laid in tangent space
                 _groundMesh.RecalculateBounds();
             }
         }
 
-        /// <summary>The map as a grid that follows the relief (a vertex every map unit, half a metre, so a ledge is that narrow).</summary>
-        Mesh MapGrid()
+        /// <summary>What a cell of the ground is surfaced with, read from the map's colour there: 0 grass, 1 paving, 2 Low Plaza's brick.</summary>
+        static int Surface(Color32 c) =>
+            c.g > c.r + 25 && c.g > c.b + 25 ? 0 : c.r > 120 && c.r > c.g + 50 && c.r > c.b + 50 ? 2 : 1;
+
+        /// <summary>
+        /// The map as a grid that follows the relief (a vertex every map unit, half a metre, so a ledge is that narrow), in
+        /// three submeshes by surface (<see cref="Surface"/>) so each can carry its own detail texture.
+        /// </summary>
+        Mesh MapGrid(Texture2D map)
         {
+            Color32[] pixels = null;
+            try { if (map != null && map.isReadable) pixels = map.GetPixels32(); }
+            catch (Exception e) { Debug.LogWarning($"campus_map_unreadable: {e.Message}"); }
             const float step = 1f;
             int nx = Mathf.CeilToInt((CropRight - CropLeft) / step) + 1, ny = Mathf.CeilToInt((CropBottom - CropTop) / step) + 1;
             _groundFlat = new Vector3[nx * ny];
@@ -235,20 +246,28 @@ namespace TheArtifacts.PC.Game
                 _groundRelief[k] = Local(x, y) + Vector3.up * HeightAt(x, y);
                 uv[k] = Uv(x, y);
             }
-            var triangles = new int[(nx - 1) * (ny - 1) * 6];
-            var n = 0;
+            var triangles = new[] { new List<int>(), new List<int>(), new List<int>() };
             for (var j = 0; j < ny - 1; j++)
             for (var i = 0; i < nx - 1; i++)
             {
                 int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;  // rows run south as j grows, so (a, b, c) faces up
-                triangles[n++] = a; triangles[n++] = b; triangles[n++] = c;
-                triangles[n++] = b; triangles[n++] = d; triangles[n++] = c;
+                var surface = 1;
+                if (pixels != null)
+                {
+                    // The map's colour at the middle of the cell (the image's rows run up from its bottom).
+                    var at = Uv(CropLeft + (i + 0.5f) * step, CropTop + (j + 0.5f) * step);
+                    int px = Mathf.Clamp((int)(at.x * map.width), 0, map.width - 1), py = Mathf.Clamp((int)(at.y * map.height), 0, map.height - 1);
+                    surface = Surface(pixels[py * map.width + px]);
+                }
+                triangles[surface].AddRange(new[] { a, b, c, b, d, c });
             }
             _groundMesh = new Mesh { name = "Map", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             _groundMesh.vertices = _groundFlat;
             _groundMesh.uv = uv;
-            _groundMesh.triangles = triangles;
+            _groundMesh.subMeshCount = 3;
+            for (var s = 0; s < 3; s++) _groundMesh.SetTriangles(triangles[s], s);
             _groundMesh.RecalculateNormals();
+            _groundMesh.RecalculateTangents();
             _groundMesh.RecalculateBounds();
             return _groundMesh;
         }
@@ -296,6 +315,16 @@ namespace TheArtifacts.PC.Game
             var texture = LoadMap();
             if (texture != null) map.SetTexture("_BaseMap", texture);
             else map.SetColor("_BaseColor", new Color(0.55f, 0.7f, 0.55f));
+            // The ground close up [2026-12-01, the student: the map alone was too plain underfoot]: the map still gives
+            // every place its colour, and a tiling detail texture over it gives the surface (blades of grass, the walks'
+            // hexagonal pavers, Low Plaza's brick), lit and shadowed like everything else. Without the textures the map
+            // is drawn as before.
+            var grounds = new[]
+            {
+                GroundMaterial(lit, texture, "grass", 3f) ?? map,
+                GroundMaterial(lit, texture, "paving", 2.4f) ?? map,
+                GroundMaterial(lit, texture, "plaza", 2f) ?? map,
+            };
             var stone = new Material(lit);
             stone.SetColor("_BaseColor", new Color(0.86f, 0.82f, 0.74f));
             stone.SetFloat("_Smoothness", 0.1f);
@@ -307,8 +336,8 @@ namespace TheArtifacts.PC.Game
             Box("Streets", new Vector3(0f, SouthField - 0.06f, 0f), new Vector3(800f, 0.1f, 800f), street);
             var ground = new GameObject("Campus Map");
             ground.transform.SetParent(_root, false);
-            ground.AddComponent<MeshFilter>().sharedMesh = MapGrid();
-            ground.AddComponent<MeshRenderer>().sharedMaterial = map;
+            ground.AddComponent<MeshFilter>().sharedMesh = MapGrid(texture);
+            ground.AddComponent<MeshRenderer>().sharedMaterials = grounds;
 
             // The modelled buildings, when they are in the build; otherwise (and for the rest) a box with its name on the roof.
             var lowLibrary = false;
@@ -323,7 +352,8 @@ namespace TheArtifacts.PC.Game
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
                 // Roofs in the wall stone [DECIDED 2026-11-28: the map's blue is only map colouring]; the name lies on top.
-                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { stone, stone };
+                var wall = BuildingMaterial("LimestoneLight", lit);
+                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { wall, wall };
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 _buildings.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 var label = RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
@@ -1026,9 +1056,9 @@ namespace TheArtifacts.PC.Game
                 GUI.color = old;
             }
 
-            var help = new Rect(w * 0.5f - 400f, h - 34f, 800f, 26f);
+            var help = new Rect(w * 0.5f - 470f, h - 34f, 940f, 26f);
             Fill(help, new Color(0f, 0f, 0f, 0.55f));
-            GUI.Label(help, "Arrow keys: walk     Right-drag or Option+drag: turn camera     Wheel: zoom     I: equipment     Tab: quest list", center);
+            GUI.Label(help, "Arrows: walk    Right-drag or Option+drag: camera    Wheel: zoom    I: equipment    S: stats    K: skills    Tab: quests", center);
             GUI.Label(new Rect(w - 420f, h - 24f, 410f, 20f), "Map: Columbia University Morningside campus map (2015)", label);
 
             if (Nearby == null || profile == null) return;
@@ -1068,6 +1098,93 @@ namespace TheArtifacts.PC.Game
         };
 
         // ---------------- Building the campus ----------------
+
+        readonly Dictionary<string, Texture2D> _campusTextures = new Dictionary<string, Texture2D>();
+
+        /// <summary>
+        /// A surface texture from StreamingAssets/campus (CC0, ambientCG; GDD Section 12), or null when it is missing.
+        /// Loaded from the file like the map, so nothing depends on Unity's import settings: a normal map is read as
+        /// plain linear colour, which the shader unpacks correctly on desktop (x from red, y from green, alpha 1).
+        /// </summary>
+        Texture2D CampusTexture(string file, bool linear)
+        {
+            if (_campusTextures.TryGetValue(file, out var cached)) return cached;
+            Texture2D texture = null;
+            try
+            {
+                var path = Path.Combine(Application.streamingAssetsPath, "campus", file);
+                if (File.Exists(path))
+                {
+                    texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+                    if (texture.LoadImage(File.ReadAllBytes(path)))
+                    {
+                        texture.wrapMode = TextureWrapMode.Repeat;
+                        texture.anisoLevel = 8;
+                    }
+                    else texture = null;
+                }
+            }
+            catch (Exception e) { Debug.LogWarning($"campus_texture_missing file={file}: {e.Message}"); }
+            return _campusTextures[file] = texture;
+        }
+
+        /// <summary>
+        /// The ground's material for one surface: the map as its colour, with <c>name</c>_detail.jpg laid over it as URP
+        /// Lit's detail map (centred on mid-grey, so it changes the texture and not the colour) and <c>name</c>_normal.jpg,
+        /// each repeating every <paramref name="tile"/> metres. Null when the map or the detail texture is missing.
+        /// </summary>
+        Material GroundMaterial(Shader lit, Texture2D map, string name, float tile)
+        {
+            var detail = CampusTexture(name + "_detail.jpg", false);
+            if (lit == null || map == null || detail == null) return null;
+            var m = new Material(lit);
+            m.SetTexture("_BaseMap", map);
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Smoothness", 0.08f);
+            m.SetFloat("_Metallic", 0f);
+            // The detail maps repeat over the map's own UVs: so many times across its width and its height.
+            var repeat = new Vector2((CropRight - CropLeft) * MetresPerUnit / tile, (CropBottom - CropTop) * MetresPerUnit / tile);
+            m.SetTexture("_DetailAlbedoMap", detail);
+            m.SetTextureScale("_DetailAlbedoMap", repeat);
+            m.SetFloat("_DetailAlbedoMapScale", 1f);
+            var normal = CampusTexture(name + "_normal.jpg", true);
+            if (normal != null)
+            {
+                m.SetTexture("_DetailNormalMap", normal);
+                m.SetTextureScale("_DetailNormalMap", repeat);
+                m.SetFloat("_DetailNormalMapScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.EnableKeyword("_DETAIL_MULX2");
+            return m;
+        }
+
+        /// <summary>
+        /// Gives a building's meshes UVs in metres, laid flat against whichever way each face looks (walls by their
+        /// length and height, roofs by the ground), so a wall texture repeats at its true size on every building
+        /// whatever UVs the model came with. Meshes that cannot be read are left as they are.
+        /// </summary>
+        static void WallUvs(GameObject building)
+        {
+            foreach (var filter in building.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (filter.sharedMesh == null || !filter.sharedMesh.isReadable) continue;
+                var mesh = filter.mesh;  // this building's own copy
+                var vertices = mesh.vertices;
+                var normals = mesh.normals;
+                if (normals.Length != vertices.Length) continue;
+                var uv = new Vector2[vertices.Length];
+                for (var i = 0; i < vertices.Length; i++)
+                {
+                    var p = filter.transform.TransformPoint(vertices[i]);
+                    var n = filter.transform.TransformDirection(normals[i]);
+                    float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+                    uv[i] = ay >= ax && ay >= az ? new Vector2(p.x, p.z) : ax >= az ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y);
+                }
+                mesh.uv = uv;
+                mesh.RecalculateTangents();  // for the wall's normal map, from the new UVs
+            }
+        }
 
         static Texture2D LoadMap()
         {
@@ -1111,13 +1228,15 @@ namespace TheArtifacts.PC.Game
             {
                 var i = vertices.Count;
                 vertices.AddRange(new[] { a, a + up, b + up, b });
-                uvs.AddRange(new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right });
+                // In metres along the wall and up it, so the wall texture keeps its true size (see WallUvs).
+                var length = Vector3.Distance(a, b);
+                uvs.AddRange(new[] { Vector2.zero, new Vector2(0f, height), new Vector2(length, height), new Vector2(length, 0f) });
                 walls.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
             }
             Wall(sw, se); Wall(se, ne); Wall(ne, nw); Wall(nw, sw);
             var r = vertices.Count;
             vertices.AddRange(new[] { sw + up, nw + up, ne + up, se + up });
-            uvs.AddRange(new[] { Uv(x0, y1), Uv(x0, y0), Uv(x1, y0), Uv(x1, y1) });
+            uvs.AddRange(new[] { new Vector2(sw.x, sw.z), new Vector2(nw.x, nw.z), new Vector2(ne.x, ne.z), new Vector2(se.x, se.z) });
             var mesh = new Mesh { name = "Building" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
@@ -1125,6 +1244,7 @@ namespace TheArtifacts.PC.Game
             mesh.SetTriangles(walls, 0);
             mesh.SetTriangles(new[] { r, r + 1, r + 2, r, r + 2, r + 3 }, 1);
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -1187,6 +1307,7 @@ namespace TheArtifacts.PC.Game
             _blocked.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             _buildings.Add(Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y));
             _structures.Add(new Structure { Root = model, Map = Rect.MinMaxRect(sw.x, ne.y, ne.x, sw.y) });
+            WallUvs(model);
             // Low Library stands on its podium, its steps running down from it; the rest stand on the low side of their plot.
             Raise(model.transform, lowLibrary ? LowPodium : BaseHeight(x0, y0, x1, y1));
             return true;
@@ -1220,6 +1341,30 @@ namespace TheArtifacts.PC.Game
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", smooth);
             m.SetFloat("_Metallic", metal);
+            // Masonry gets a wall texture [2026-12-01]: a grey one, so the colour above still decides the stone or brick,
+            // with its normal map; it repeats every `tile` metres over the building's UVs, which are in metres (WallUvs).
+            var (file, normalFile, tile, mean) = key switch
+            {
+                "Brick" or "BrickRed" => ("brick.jpg", "brick_normal.jpg", 1.6f, 0.78f),
+                "Concrete" or "Dome" => ("concrete.jpg", "stone_normal.jpg", 3f, 0.85f),
+                "Window" or "Glass" or "Door" or "Verdigris" or "Bronze" or "Bark" or "Leaves" => (null, null, 1f, 1f),
+                _ => ("limestone.jpg", "stone_normal.jpg", 2.4f, 0.85f),  // limestone, in courses of blocks
+            };
+            var wall = file != null ? CampusTexture(file, false) : null;
+            if (wall != null)
+            {
+                m.SetTexture("_BaseMap", wall);
+                m.SetTextureScale("_BaseMap", Vector2.one / tile);
+                // The texture is that light on average: the colour is raised to keep the building as bright as it was.
+                m.SetColor("_BaseColor", new Color(Mathf.Min(1f, color.r / mean), Mathf.Min(1f, color.g / mean), Mathf.Min(1f, color.b / mean)));
+                var normal = CampusTexture(normalFile, true);
+                if (normal != null)
+                {
+                    m.SetTexture("_BumpMap", normal);
+                    m.SetFloat("_BumpScale", 1f);
+                    m.EnableKeyword("_NORMALMAP");
+                }
+            }
             return _buildingMaterials[key] = m;
         }
 
