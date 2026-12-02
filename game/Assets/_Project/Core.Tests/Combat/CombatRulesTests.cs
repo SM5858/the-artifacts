@@ -149,6 +149,15 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(Pool("book_keeper"), Is.EqualTo(new[] { "slam", "stomp", "crushing_blow", "rubble_throw", "quake", "rockfall", "fissure", "mire" }), "Construct + Earth; it wears nothing");
             Assert.That(Pool("origin_sage"), Is.EqualTo(new[] { "arc_burst", "prism_beam", "flux_ring", "surge", "embers", "rings", "arcane_lance", "hex", "holy_arrow", "judgement" }), "Elemental + Mage + his Staff and Sword");
 
+            // A skill looks and sounds like the pool it comes from; a worn item's skill has a look of its own.
+            Assert.That(Pool("columbia_lion").Select(PrototypeContent.ThemeOf), Is.EqualTo(Enumerable.Repeat(SkillTheme.Beast, 4)
+                .Concat(Enumerable.Repeat(SkillTheme.Metal, 4)).Append(SkillTheme.Artifact)));
+            Assert.That(Pool("book_keeper").Select(PrototypeContent.ThemeOf), Is.EqualTo(Enumerable.Repeat(SkillTheme.Construct, 4)
+                .Concat(Enumerable.Repeat(SkillTheme.Earth, 4))));
+            Assert.That(Pool("origin_sage").Select(PrototypeContent.ThemeOf), Is.EqualTo(Enumerable.Repeat(SkillTheme.Elemental, 4)
+                .Concat(Enumerable.Repeat(SkillTheme.Mage, 4)).Concat(Enumerable.Repeat(SkillTheme.Artifact, 2))));
+            Assert.That(PrototypeContent.ThemeOf("bone_spikes"), Is.EqualTo(SkillTheme.Undead));
+
             foreach (var g in PrototypeContent.Guardians)
             {
                 // What the agent may choose is that pool, and the Guardian's own scripted setup is its type's first three.

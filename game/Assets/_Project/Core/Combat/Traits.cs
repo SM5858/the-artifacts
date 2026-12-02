@@ -73,6 +73,13 @@ namespace TheArtifacts.Core.Combat
     public enum CreatureType { Construct, Beast, Elemental, Undead }
 
     /// <summary>
+    /// What a Guardian's skill looks and sounds like [DECIDED 2026-12-01 by the student]: the creature type or the
+    /// nature whose pool it comes from, or Artifact for a worn item's skill, which has a look of its own. A skill's
+    /// shape gives the effect its form and this gives it colour, particles and sound, so no skill needs its own design.
+    /// </summary>
+    public enum SkillTheme { Beast, Undead, Construct, Elemental, Metal, Mage, Earth, Artifact }
+
+    /// <summary>
     /// A Guardian's second tag beside its creature type [DECIDED 2026-12-01 by the student]: what it is made of or how
     /// it fights. Each creature type and each nature has a pool of four basic skills (PrototypeContent.SpeciesPools,
     /// NaturePools); a Guardian's skills are those two pools and the skills of the artifacts it wears. The list is open.

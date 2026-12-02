@@ -595,6 +595,32 @@ namespace TheArtifacts.Core.Combat
             SpeciesPools[guardian.Type].Concat(NaturePools[guardian.Nature]).Select(id => Skills.First(s => s.Id == id))
                 .Concat(HeldSkills(guardian)).ToArray();
 
+        /// <summary>
+        /// The look and sound of a Guardian's skill: its creature type's or its nature's when it comes from one of
+        /// those pools, Artifact for any other (a worn item's skill).
+        /// </summary>
+        public static SkillTheme ThemeOf(string skillId)
+        {
+            foreach (var pool in SpeciesPools)
+                if (pool.Value.Contains(skillId))
+                    return pool.Key switch
+                    {
+                        CreatureType.Beast => SkillTheme.Beast,
+                        CreatureType.Undead => SkillTheme.Undead,
+                        CreatureType.Construct => SkillTheme.Construct,
+                        _ => SkillTheme.Elemental,
+                    };
+            foreach (var pool in NaturePools)
+                if (pool.Value.Contains(skillId))
+                    return pool.Key switch
+                    {
+                        GuardianNature.Metal => SkillTheme.Metal,
+                        GuardianNature.Mage => SkillTheme.Mage,
+                        _ => SkillTheme.Earth,
+                    };
+            return SkillTheme.Artifact;
+        }
+
         public static readonly IReadOnlyList<string> StrategyIds = new[] { "steady", "aggressive", "combo", "reactive" };
 
         /// <summary>The Columbia Lion's roar (its gimmick, never chosen by a setup): it slows whoever is near.</summary>
