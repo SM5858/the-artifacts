@@ -10,7 +10,7 @@ namespace TheArtifacts.PC.Combat
     /// the aim preview while F or T is held (the fireball's line, the lightning's circle), and a ring under the player while
     /// she is slowed or rooted. Everything is built in code from additive, unlit materials; nothing here changes the fight.
     /// </summary>
-    public sealed class SpellEffects
+    public sealed partial class SpellEffects
     {
         const float BallHeight = 1.3f;
         static readonly Color FireCore = new Color(1f, 0.85f, 0.45f);
@@ -146,6 +146,7 @@ namespace TheArtifacts.PC.Combat
                 FallingSword(spot, 2.4f, strike.HitTime - sim.Time, strike.Radius);
             }
             UpdateSwords();
+            UpdateSkillEffects();
         }
 
         readonly HashSet<int> _holyBolts = new HashSet<int>(), _seenStrikes = new HashSet<int>();
@@ -286,6 +287,7 @@ namespace TheArtifacts.PC.Combat
             _sparks.Clear();
             foreach (var rg in _rings) if (rg.Ring != null) Object.Destroy(rg.Ring.gameObject);
             _rings.Clear();
+            ResetSkillEffects();
             _seenLightning = float.NegativeInfinity;
             _aimLine.enabled = _aimCircle.enabled = _statusRing.enabled = false;
         }
@@ -640,6 +642,7 @@ namespace TheArtifacts.PC.Combat
         readonly List<LineRenderer> _vines = new List<LineRenderer>();
         Material _steel;
         float _vinesFrom = -100f, _vinesUntil = -100f, _vineRadius = 1f, _vineHeight = 3f;
+        bool _vinesOnPlayer;
 
         /// <summary>
         /// Starts the bind: vines of steel break out of the floor in a ring around the Guardian, climb it in coils (half
@@ -647,8 +650,10 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         /// <param name="radius">The Guardian's body radius.</param>
         /// <param name="height">The Guardian's height: the vines climb to about three quarters of it.</param>
-        public void SteelBind(Vector3 guardian, float radius, float height, float seconds)
+        /// <param name="onPlayer">The Guardian's own Steel Bind: the vines hold her instead (her radius and height given).</param>
+        public void SteelBind(Vector3 guardian, float radius, float height, float seconds, bool onPlayer = false)
         {
+            _vinesOnPlayer = onPlayer;
             if (_vines.Count == 0)
             {
                 var lit = Shader.Find("Universal Render Pipeline/Lit");
@@ -690,7 +695,7 @@ namespace TheArtifacts.PC.Combat
             // How much of each vine is out of the floor: it climbs fast, holds, then sinks back.
             var grow = Mathf.Clamp01((now - _vinesFrom) / VineGrow);
             var reach = grow * grow * (3f - 2f * grow) * (1f - Mathf.Clamp01((now - _vinesUntil) / VineRetract));
-            var centre = TelegraphMeshes.ToWorld(sim.GuardianPosition, 0f);
+            var centre = TelegraphMeshes.ToWorld(_vinesOnPlayer ? sim.PlayerPosition : sim.GuardianPosition, 0f);
             for (var v = 0; v < _vines.Count; v++)
             {
                 var start = v * Mathf.PI * 2f / _vines.Count;

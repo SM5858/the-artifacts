@@ -771,7 +771,11 @@ namespace TheArtifacts.PC.Combat
                 if (!_inMenu && _playerMotion != null) _playerEffects?.Update(_playerMotion);
                 if (!_inMenu)
                 {
-                    _spellEffects ??= new SpellEffects(transform, _camera);
+                    if (_spellEffects == null)
+                    {
+                        _spellEffects = new SpellEffects(transform, _camera);
+                        if (art != null) _spellEffects.ImpactPrefab = theme => art.ImpactFor(theme.ToString());
+                    }
                     var mouse = MouseFloor();
                     _spellEffects.Update(_sim, _aiming, mouse.HasValue ? new Vector2(mouse.Value.X, mouse.Value.Y) : (Vector2?)null);
                 }
@@ -1426,6 +1430,10 @@ namespace TheArtifacts.PC.Combat
             var active = new HashSet<Telegraph>(_sim.ActiveTelegraphs.Where(t => t.Area != null));
             foreach (var gone in _telegraphViews.Keys.Where(t => !active.Contains(t)).ToArray())
             {
+                // It ran out (not cleared with the fight): the skill lands, in its shape and its theme. Holy Arrow and
+                // Judgement are drawn by HolyEffects, the same as the player's own.
+                if (_sim.Time >= gone.HitTime - 0.05f && gone.Skill.Id != "holy_arrow" && gone.Skill.Id != "judgement")
+                    _spellEffects?.SkillLanded(gone.Skill, gone.Area, EffectTheme(gone.Skill.Id), gone.Skill.Shape == AreaShape.Line && !gone.Skill.Stays);
                 Destroy(_telegraphViews[gone].go);
                 _telegraphViews.Remove(gone);
             }
@@ -1457,6 +1465,29 @@ namespace TheArtifacts.PC.Combat
 
         // ---------------- HUD ----------------
 
+        /// <summary>
+        /// The theme a Guardian's skill is drawn and heard in: its pool's, and for the artifact skills without an effect
+        /// of their own, the one nearest what they are (Steel Bind is steel, Beast Form a beast's).
+        /// </summary>
+        static SkillTheme EffectTheme(string skillId) => skillId switch
+        {
+            "steel_bind" => SkillTheme.Metal,
+            "beast_form" => SkillTheme.Beast,
+            _ => PrototypeContent.ThemeOf(skillId),
+        };
+
+        static GameAudio.Sound ThemeSound(SkillTheme theme) => theme switch
+        {
+            SkillTheme.Beast => GameAudio.Sound.SkillBeast,
+            SkillTheme.Undead => GameAudio.Sound.SkillUndead,
+            SkillTheme.Construct => GameAudio.Sound.SkillConstruct,
+            SkillTheme.Elemental => GameAudio.Sound.SkillElemental,
+            SkillTheme.Metal => GameAudio.Sound.SkillMetal,
+            SkillTheme.Mage => GameAudio.Sound.SkillMage,
+            SkillTheme.Earth => GameAudio.Sound.SkillEarth,
+            _ => GameAudio.Sound.GuardianSkill,
+        };
+
         /// <summary>The fight's sounds: blades on a melee hit, a cry with Lunge and Ultimate Slash, wind with Evade, stone falling.</summary>
         static void PlaySound(CombatEvent e)
         {
@@ -1486,10 +1517,10 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.AbilityUsed when e.Id == "FireBolt":
                     GameAudio.Play(GameAudio.Sound.Fire, 0.8f, 0.3f);
                     break;
-                // A Guardian skill landing (hit or dodged); one sound for its areas.
+                // A Guardian skill landing (hit or dodged): the sound of its theme.
                 case CombatEventType.SkillHit:
                 case CombatEventType.SkillMissed:
-                    GameAudio.Play(GameAudio.Sound.GuardianSkill, 0.9f, 0.25f);
+                    GameAudio.Play(ThemeSound(EffectTheme(e.Id)), 0.9f, 0.25f);
                     break;
                 // Struck by the Guardian; not the rift's or the fire's ticks.
                 case CombatEventType.PlayerDamaged when e.Amount > 0f && e.Id != "rift" && e.Id != "spreading_fire":
@@ -1502,6 +1533,10 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.BuffStarted when e.Id == "beast_form":
                 case CombatEventType.AbilityUsed when e.Id == "columbia_lions_pelt":
                     GameAudio.Play(GameAudio.Sound.Roar, 1f, 0.5f);
+                    break;
+                // Any other buff: a beast's is a roar too, the rest sound of their theme.
+                case CombatEventType.BuffStarted:
+                    GameAudio.Play(EffectTheme(e.Id) == SkillTheme.Beast ? GameAudio.Sound.Roar : ThemeSound(EffectTheme(e.Id)), 0.9f, 0.5f);
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "Evade":
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.15f);
@@ -1617,6 +1652,15 @@ namespace TheArtifacts.PC.Combat
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "DoubleStrike") _doubleHits = 0;
                 _playerMotion?.OnEvent(e);
                 HolyEffects(e);
+                // A Guardian's buff: its theme's light closes in on it and climbs it (Beast Form included).
+                if (e.Type == CombatEventType.BuffStarted)
+                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, EffectTheme(e.Id));
+                // Her own Beast Form (the Lion's Pelt): the same aura, round her.
+                if (e.Type == CombatEventType.AbilityUsed && e.Id == "columbia_lions_pelt")
+                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 0.45f, 1.8f, SkillTheme.Beast);
+                // The Guardian's own Steel Bind catches her: the same vines, round her.
+                if (e.Type == CombatEventType.SkillHit && e.Id == "steel_bind")
+                    _spellEffects?.SteelBind(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 0.45f, 1.8f, PrototypeContent.Skill("steel_bind").StatusDuration, onPlayer: true);
                 // Steel Bind: vines of steel come up out of the floor and coil round the Guardian for as long as it is bound.
                 if (e.Type == CombatEventType.StatusApplied && e.Id == "Bind")
                     _spellEffects?.SteelBind(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, e.Amount);
