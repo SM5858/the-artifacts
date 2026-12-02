@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ae8d85531efb4bda8639c55136b05af, type: 3}
+  m_Name: GuardianClips_origin_sage
+  m_EditorClassIdentifier: TheArtifacts.PC::TheArtifacts.PC.Combat.GuardianClipSet
+  Idle: {fileID: 7400000, guid: fc0fd42bb73bdee47805ce4a5fb8b6b6, type: 2}
+  Move: {fileID: 7400000, guid: fd24b575dbedb5649bd2dbdaab6de75d, type: 2}
+  MoveClipSpeed: 0
+  Skills:
+  - SkillId: bone_spikes
+    Clip: {fileID: 7400000, guid: 2dacabb8b71e88f49a226ae7b9362789, type: 2}
+    Impact: 0.18
+  - SkillId: wail
+    Clip: {fileID: 7400000, guid: e7fa2649ef6368046b13d5575312cdf4, type: 2}
+    Impact: 0.17
+  - SkillId: frost
+    Clip: {fileID: 7400000, guid: 1e19f4ad0a973854b9118cca5949171c, type: 2}
+    Impact: 0.12
+  - SkillId: bind
+    Clip: {fileID: 7400000, guid: 13e3856767a4a37418744b2b5ab7610e, type: 2}
+    Impact: 1.07
+  - SkillId: embers
+    Clip: {fileID: 7400000, guid: 0eec190871ddea04aa9c498c77ab13a9, type: 2}
+    Impact: 0.4
+  - SkillId: rings
+    Clip: {fileID: 7400000, guid: c4c54b2ad3fca394fa08488c2ef75328, type: 2}
+    Impact: 0.47
+  - SkillId: arcane_lance
+    Clip: {fileID: 7400000, guid: 4995b49a50928d34db1b13ec100555f2, type: 2}
+    Impact: 0.12
+  - SkillId: hex
+    Clip: {fileID: 7400000, guid: d018ec10f2107434ea29e6a8cfa25e41, type: 2}
+    Impact: 0.18
+  - SkillId: arc_burst
+    Clip: {fileID: 7400000, guid: d779c75ea65be5f47a50189fc4910abf, type: 2}
+    Impact: 1.03
+  - SkillId: prism_beam
+    Clip: {fileID: 7400000, guid: 3b5d1dbd1ba82f24c8895d07d1c94b59, type: 2}
+    Impact: 0.18
+  - SkillId: flux_ring
+    Clip: {fileID: 7400000, guid: 21e9275575efdf143a53ff7392ef1403, type: 2}
+    Impact: 0.83
+  - SkillId: surge
+    Clip: {fileID: 7400000, guid: 10eca16823940cd468a4aff9a20ff89c, type: 2}
+    Impact: 0.7
+  - SkillId: steel_bind
+    Clip: {fileID: 7400000, guid: 14f8edb79229fa348854dd0ba0e37efc, type: 2}
+    Impact: 0.7
+  - SkillId: holy_arrow
+    Clip: {fileID: 7400000, guid: f1691a9d15db7ec41b14538a23df42f3, type: 2}
+    Impact: 0.17
+  - SkillId: judgement
+    Clip: {fileID: 7400000, guid: d893c49b8ca7eda4c97ca293278c7909, type: 2}
+    Impact: 0.33
+  - SkillId: '*'
+    Clip: {fileID: 7400000, guid: f0c0aff9a0ddb3540bcf4071dc632add, type: 2}
+    Impact: 0.32
+  Auto: {fileID: 7400000, guid: a7ff90b4ac9f79849b8c5c43d2e67a8d, type: 2}
+  AutoImpact: 0.3
+  Hit: {fileID: 7400000, guid: 3214f53931f165f4d863bc4146587915, type: 2}
+  Death: {fileID: 7400000, guid: 193a6b3e3fb931746842e9841f0b029a, type: 2}

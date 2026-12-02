@@ -18,12 +18,19 @@ MonoBehaviour:
   - GuardianId: alma_mater
     Material: {fileID: 2100000, guid: 0557ad64292984da6a43cea6682e514e, type: 2}
     Model: {fileID: 919132149155446097, guid: 61fa5af378dee4b0aa0ddefdb36b96ee, type: 3}
+    Clips: {fileID: 11400000, guid: 7f529696020e840baad1a87c7485b81d, type: 2}
   - GuardianId: columbia_lion
     Material: {fileID: 2100000, guid: 6175346517bb84f7cb06b2fe9dbe4b4b, type: 2}
     Model: {fileID: 919132149155446097, guid: f350fa929cc6b4674bed47b068858d4c, type: 3}
+    Clips: {fileID: 0}
   - GuardianId: book_keeper
     Material: {fileID: 2100000, guid: fe4cede6dc5a744bba6363009048c806, type: 2}
     Model: {fileID: 919132149155446097, guid: 25cd106028f5447a38f25b5e6c1e3837, type: 3}
+    Clips: {fileID: 11400000, guid: 7b9b477ff0f914097ab8ee8604355b1d, type: 2}
+  - GuardianId: origin_sage
+    Material: {fileID: 2100000, guid: edfa774a4dcba48498587c95e8d1d8ed, type: 2}
+    Model: {fileID: 919132149155446097, guid: c713386c01468445889eb4ccd35d70b3, type: 3}
+    Clips: {fileID: 11400000, guid: 3f61ba89835ee4a36ae9cf0768caaf31, type: 2}
   PlayerModel: {fileID: 919132149155446097, guid: 69e737ad57a8b4f5398d870d65997e58, type: 3}
   Player: {fileID: 2100000, guid: 78ab22af409344bb28e4d49bb465d958, type: 2}
   Artifacts:
@@ -42,3 +49,23 @@ MonoBehaviour:
   - ArtifactId: hunters_boots
     Model: {fileID: 919132149155446097, guid: 19028ec3e254d4702a272b385310ead9, type: 3}
     Material: {fileID: 2100000, guid: 0d5dee7161e6b479b92e2919b519d34a, type: 2}
+  - ArtifactId: staff_of_alma_mater
+    Model: {fileID: 919132149155446097, guid: 0e76cc1fa2c8943ada39f7b57d855f2f, type: 3}
+    Material: {fileID: 2100000, guid: b6c9f541999ba4f9db1d10adacd2ee84, type: 2}
+  - ArtifactId: columbia_lions_pelt
+    Model: {fileID: 919132149155446097, guid: ca40a07d09c974efabb2a135fbffcbbc, type: 3}
+    Material: {fileID: 2100000, guid: 3ca52d48561774da79b797c5f5681e73, type: 2}
+  - ArtifactId: sage_staff
+    Model: {fileID: 919132149155446097, guid: cc9ec1f81edc2417d89e149f09e18e4f, type: 3}
+    Material: {fileID: 2100000, guid: 52df2282f01b24689a89d6773520cb7d, type: 2}
+  - ArtifactId: sage_sword
+    Model: {fileID: 919132149155446097, guid: 64af40b3dcfbd40c89da1b0b09f3e5cd, type: 3}
+    Material: {fileID: 2100000, guid: 922ce543045e04b27b551fc3d7aa8744, type: 2}
+  - ArtifactId: boss_sage_staff
+    Model: {fileID: 919132149155446097, guid: f3df92d7085534126b8888fee9064171, type: 3}
+    Material: {fileID: 0}
+  - ArtifactId: boss_sage_sword
+    Model: {fileID: 919132149155446097, guid: 05710d22b0f754f3c91ee7b3a34a8c95, type: 3}
+    Material: {fileID: 0}
+  PlayerClips: {fileID: 11400000, guid: d821321bb63f341f0970fd34cc48dc52, type: 2}
+  SkillEffects: []

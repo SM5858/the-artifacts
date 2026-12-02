@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ae8d85531efb4bda8639c55136b05af, type: 3}
+  m_Name: GuardianClips_book_keeper
+  m_EditorClassIdentifier: TheArtifacts.PC::TheArtifacts.PC.Combat.GuardianClipSet
+  Idle: {fileID: -5252816984213320552, guid: 5bec3e715624e7b4ba473550fcc3bf80, type: 3}
+  Move: {fileID: 6016072765218545851, guid: e4f94d735475e104a8460ab056c00675, type: 3}
+  MoveClipSpeed: 0
+  Skills:
+  - SkillId: slam
+    Clip: {fileID: -7942747323634436130, guid: e45854c8ada326e43903c9f6e95a17ff, type: 3}
+    Impact: 1.85
+  - SkillId: stomp
+    Clip: {fileID: 6878021032130425509, guid: 6c40d1c54d02c464c9dec2c9993a56da, type: 3}
+    Impact: 1.68
+  - SkillId: crushing_blow
+    Clip: {fileID: -4304836385353429653, guid: 169dce66ac6ede94198f2c3df2eb855c, type: 3}
+    Impact: 1.85
+  - SkillId: rubble_throw
+    Clip: {fileID: -761432444427217757, guid: 6528edae5a72c5a4692ec78cdcf496b9, type: 3}
+    Impact: 4.95
+  - SkillId: quake
+    Clip: {fileID: -4010540947120490694, guid: c1d035eaaff697049bf1e6b06d0cdff2, type: 3}
+    Impact: 1.02
+  - SkillId: rockfall
+    Clip: {fileID: -3557598459210001959, guid: 1100b5f9cd9ca2b45b745d720ad97d97, type: 3}
+    Impact: 1.32
+  - SkillId: fissure
+    Clip: {fileID: 3618418563803250505, guid: d5cc85281c3fd2441a495f5075a4a27c, type: 3}
+    Impact: 1.67
+  - SkillId: mire
+    Clip: {fileID: 4439475109427540760, guid: af51ac0e8fb3af14b96b7af514b823f8, type: 3}
+    Impact: 1.08
+  - SkillId: '*'
+    Clip: {fileID: -4803799412613337196, guid: e5d02732102c716459b34b606788cc47, type: 3}
+    Impact: 1
+  Auto: {fileID: 4189676145174806922, guid: 204afb417297b654486ad9633f29511f, type: 3}
+  AutoImpact: 1.98
+  Hit: {fileID: 4603362818969334597, guid: 9c73f82c3967f274a9033cbfdcb004f4, type: 3}
+  Death: {fileID: 2144818588510171651, guid: 0bcd976a01f3f234589f308de98a4408, type: 3}
