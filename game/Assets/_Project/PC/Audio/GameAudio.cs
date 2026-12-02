@@ -12,7 +12,8 @@ namespace TheArtifacts.PC
     /// </summary>
     public static class GameAudio
     {
-        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory, UltimateCry, Hurt, Lightning, Fire, GuardianSkill, Roar }
+        public enum Sound { Clang, Swish, Cry, Step, StepStone, Whoosh, Crumble, Bag, Equip, Victory, UltimateCry, Hurt, Lightning, Fire, GuardianSkill, Roar,
+            SkillBeast, SkillUndead, SkillConstruct, SkillElemental, SkillMetal, SkillMage, SkillEarth }
 
         /// <summary>
         /// Sounds the student chose from downloaded libraries [DECIDED 2026-11-28 by the student], trimmed into
@@ -32,6 +33,15 @@ namespace TheArtifacts.PC
             [Sound.GuardianSkill] = new[] { "Audio/guardian_skill" },
             // Beast Form (the Lion's Pelt). No recording yet: until Art/Resources/Audio/roar.wav exists, Roar() below is used.
             [Sound.Roar] = new[] { "Audio/roar" },
+            // A Guardian's skill landing, one sound to each theme (creature type or nature). No recordings yet: the
+            // synthesised ones below are used until Art/Resources/Audio/skill_<theme>.wav exists.
+            [Sound.SkillBeast] = new[] { "Audio/skill_beast" },
+            [Sound.SkillUndead] = new[] { "Audio/skill_undead" },
+            [Sound.SkillConstruct] = new[] { "Audio/skill_construct" },
+            [Sound.SkillElemental] = new[] { "Audio/skill_elemental" },
+            [Sound.SkillMetal] = new[] { "Audio/skill_metal" },
+            [Sound.SkillMage] = new[] { "Audio/skill_mage" },
+            [Sound.SkillEarth] = new[] { "Audio/skill_earth" },
         };
 
         const int Rate = 44100;
@@ -98,6 +108,13 @@ namespace TheArtifacts.PC
                 Sound.Bag => Bag(rng),
                 Sound.Equip => Equip(rng),
                 Sound.Roar => Roar(rng),
+                Sound.SkillBeast => SkillBeast(rng),
+                Sound.SkillUndead => SkillUndead(rng),
+                Sound.SkillConstruct => SkillConstruct(rng),
+                Sound.SkillElemental => SkillElemental(rng),
+                Sound.SkillMetal => SkillMetal(rng),
+                Sound.SkillMage => SkillMage(rng),
+                Sound.SkillEarth => SkillEarth(rng),
                 _ => new float[1],
             };
             Normalize(data, sound == Sound.Step || sound == Sound.StepStone ? 0.5f : 0.9f);
@@ -291,6 +308,162 @@ namespace TheArtifacts.PC
                 var centre = 250f + 800f * Mathf.Sin(Mathf.PI * u);
                 var n = Noise(r);
                 d[i] = (a.Next(n, centre) + 0.35f * b.Next(n, centre * 1.6f)) * env;
+            }
+            return d;
+        }
+
+        // ---------------- A Guardian's skill landing, by theme ----------------
+
+        /// <summary>Beast: claws tearing through the air (a harsh sweep of noise falling in pitch) over a low snarl.</summary>
+        static float[] SkillBeast(System.Random r)
+        {
+            var d = Buffer(0.55f);
+            var tear = new BandPass { Q = 2.5f };
+            var throat = new BandPass { Q = 3f };
+            var phase = 0f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var rip = tear.Next(Noise(r), 3200f * Mathf.Exp(-t * 5f) + 500f) * Mathf.Exp(-t * 9f) * Mathf.Min(1f, t * 200f);
+                phase += (110f - 60f * t) / Rate;
+                var pulse = Mathf.Pow(1f - phase % 1f, 4f) * 2f - 0.4f;
+                var snarl = throat.Next(pulse + 0.3f * Noise(r), 420f) * Mathf.Exp(-t * 5f) * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * 28f * t));
+                d[i] = rip * 2.2f + snarl * 0.9f;
+            }
+            return d;
+        }
+
+        /// <summary>Undead: a hollow, breathy wail that sags, and dry bones knocking.</summary>
+        static float[] SkillUndead(System.Random r)
+        {
+            var d = Buffer(0.9f);
+            var breath = new BandPass { Q = 6f };
+            var p1 = 0f; var p2 = 0f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var u = i / (float)d.Length;
+                var env = Mathf.Sin(Mathf.PI * Mathf.Pow(u, 0.5f)) * Mathf.Exp(-t * 1.5f);
+                var f = (340f - 120f * u) * (1f + 0.02f * Mathf.Sin(2f * Mathf.PI * 6f * t));
+                p1 += f / Rate; p2 += f * 1.498f / Rate;
+                var voice = Mathf.Sin(2f * Mathf.PI * p1) + 0.5f * Mathf.Sin(2f * Mathf.PI * p2);
+                d[i] = (voice * 0.5f + breath.Next(Noise(r), f * 2f) * 1.6f) * env;
+            }
+            for (var k = 0; k < 6; k++)
+            {
+                var start = (int)((0.02f + 0.3f * (float)r.NextDouble()) * Rate);
+                var bone = new BandPass { Q = 9f };
+                var freq = 900f + 1400f * (float)r.NextDouble();
+                for (var i = 0; i < Rate / 25 && start + i < d.Length; i++)
+                    d[start + i] += bone.Next(i < 40 ? Noise(r) : 0f, freq) * 2.5f * Mathf.Exp(-i / (float)Rate * 90f);
+            }
+            return d;
+        }
+
+        /// <summary>Construct: a great weight of stone coming down (a deep thud and its dull boom), grit skittering after.</summary>
+        static float[] SkillConstruct(System.Random r)
+        {
+            var d = Buffer(0.8f);
+            var boom = new LowPass(); var boom2 = new LowPass();
+            var grit = new BandPass { Q = 1.2f };
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var thud = Mathf.Sin(2f * Mathf.PI * (70f - 35f * Mathf.Min(1f, t * 4f)) * t) * Mathf.Exp(-t * 7f) * 1.5f;
+                var body = boom2.Next(boom.Next(Noise(r), 300f), 300f) * 6f * Mathf.Exp(-t * 6f);
+                var dust = grit.Next(Noise(r), 2500f) * 0.25f * Mathf.Exp(-t * 4f) * Mathf.Min(1f, t * 20f);
+                d[i] = thud + body + dust;
+            }
+            return d;
+        }
+
+        /// <summary>Elemental: raw power let go: a bright crack, then a glassy shimmer of high partials dying away.</summary>
+        static float[] SkillElemental(System.Random r)
+        {
+            var d = Buffer(0.7f);
+            var crack = new BandPass { Q = 1.5f };
+            var partials = new[] { 1760f, 2637f, 3520f, 4699f, 5274f };
+            var offsets = new float[partials.Length];
+            for (var k = 0; k < offsets.Length; k++) offsets[k] = (float)r.NextDouble() * 6.28f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var snap = crack.Next(Noise(r), 5000f) * Mathf.Exp(-t * 30f) * 2.5f;
+                var shimmer = 0f;
+                for (var k = 0; k < partials.Length; k++)
+                    shimmer += Mathf.Sin(2f * Mathf.PI * partials[k] * (1f + 0.004f * Mathf.Sin(2f * Mathf.PI * (5f + k) * t)) * t + offsets[k])
+                               * Mathf.Exp(-t * (4f + 1.5f * k)) / (k + 1f);
+                var hum = Mathf.Sin(2f * Mathf.PI * 220f * t) * Mathf.Exp(-t * 8f) * 0.5f;
+                d[i] = snap + shimmer * 0.7f + hum;
+            }
+            return d;
+        }
+
+        /// <summary>Metal: a hammer on an anvil: a hard knock and a ring of partials that do not agree, slow to fade.</summary>
+        static float[] SkillMetal(System.Random r)
+        {
+            var d = Buffer(1.0f);
+            var knock = new BandPass { Q = 2f };
+            var partials = new[] { 523f, 1318f, 2145f, 3170f, 4410f };
+            var detune = 1f + 0.03f * ((float)r.NextDouble() - 0.5f);
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var hit = knock.Next(Noise(r), 1800f) * Mathf.Exp(-t * 45f) * 3f + Mathf.Sin(2f * Mathf.PI * 90f * t) * Mathf.Exp(-t * 25f);
+                var ring = 0f;
+                for (var k = 0; k < partials.Length; k++)
+                    ring += Mathf.Sin(2f * Mathf.PI * partials[k] * detune * t) * Mathf.Exp(-t * (3.5f + 1.2f * k)) / (1f + 0.5f * k);
+                d[i] = hit + ring * 0.6f;
+            }
+            return d;
+        }
+
+        /// <summary>Mage: a spell let go: a tone that swells and climbs with a quick tremor, and a small bell where it lands.</summary>
+        static float[] SkillMage(System.Random r)
+        {
+            var d = Buffer(0.8f);
+            var air = new BandPass { Q = 5f };
+            var phase = 0f;
+            var bellAt = 0.28f;
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var rise = Mathf.Clamp01(t / bellAt);
+                var f = 180f + 620f * rise * rise;
+                phase += f / Rate;
+                var swell = (Mathf.Sin(2f * Mathf.PI * phase) + 0.4f * Mathf.Sin(4f * Mathf.PI * phase))
+                            * rise * (t < bellAt ? 1f : Mathf.Exp(-(t - bellAt) * 14f)) * (0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * 22f * t));
+                var hiss = air.Next(Noise(r), f * 3f) * rise * Mathf.Exp(-Mathf.Max(0f, t - bellAt) * 10f);
+                var b = t - bellAt;
+                var bell = b < 0f ? 0f : (Mathf.Sin(2f * Mathf.PI * 1245f * b) + 0.5f * Mathf.Sin(2f * Mathf.PI * 1865f * b) + 0.3f * Mathf.Sin(2f * Mathf.PI * 2794f * b)) * Mathf.Exp(-b * 7f);
+                d[i] = swell * 0.6f + hiss * 0.8f + bell * 0.6f;
+            }
+            return d;
+        }
+
+        /// <summary>Earth: the ground breaking: a sharp crack, a long low rumble under it, stones settling.</summary>
+        static float[] SkillEarth(System.Random r)
+        {
+            var d = Buffer(1.1f);
+            var crack = new BandPass { Q = 1.2f };
+            var low = new LowPass(); var low2 = new LowPass();
+            for (var i = 0; i < d.Length; i++)
+            {
+                var t = i / (float)Rate;
+                var snap = crack.Next(Noise(r), 1400f) * Mathf.Exp(-t * 28f) * 3f;
+                var rumble = low2.Next(low.Next(Noise(r), 140f), 140f) * 14f * Mathf.Exp(-t * 3f) * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * 13f * t));
+                var sub = Mathf.Sin(2f * Mathf.PI * 42f * t) * Mathf.Exp(-t * 4f);
+                d[i] = snap + rumble + sub;
+            }
+            for (var k = 0; k < 14; k++)
+            {
+                var at = 0.1f + 0.7f * Mathf.Pow((float)r.NextDouble(), 1.5f);
+                var start = (int)(at * Rate);
+                var stone = new BandPass { Q = 5f };
+                var freq = 400f + 1500f * (float)r.NextDouble();
+                var amp = 0.5f * Mathf.Exp(-at * 2f);
+                for (var i = 0; i < Rate / 20 && start + i < d.Length; i++)
+                    d[start + i] += amp * stone.Next(Noise(r), freq) * 3f * Mathf.Exp(-i / (float)Rate * 70f);
             }
             return d;
         }

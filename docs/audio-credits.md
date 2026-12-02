@@ -15,4 +15,6 @@ Sounds the student chose [DECIDED 2026-11-28], trimmed for the game into `game/A
 
 Every other sound (swish, battle grunt, evade wind, crumbling, bag, buckle, and the roar of Beast Form) is synthesised in code: `game/Assets/_Project/PC/Audio/GameAudio.cs`.
 
+A Guardian's skill landing has one sound per theme (beast, undead, construct, elemental, metal, mage, earth), also synthesised; they are stand-ins too: a recording saved as `game/Assets/_Project/Art/Resources/Audio/skill_<theme>.wav` replaces each with no code change (add its row to the table above). An artifact's skill without a theme keeps the recorded impact (`guardian_skill`).
+
 The roar is a stand-in: a recording saved as `game/Assets/_Project/Art/Resources/Audio/roar.wav` replaces it with no code change (add its row to the table above).
