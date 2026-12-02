@@ -68,4 +68,4 @@ MonoBehaviour:
     Model: {fileID: 919132149155446097, guid: 05710d22b0f754f3c91ee7b3a34a8c95, type: 3}
     Material: {fileID: 0}
   PlayerClips: {fileID: 11400000, guid: d821321bb63f341f0970fd34cc48dc52, type: 2}
-  SkillEffects: []
+  SkillVfx: {fileID: 11400000, guid: 7ec1a1eb04f5d417aa8c3cb41b39b407, type: 2}

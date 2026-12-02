@@ -1,0 +1,223 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fce3e7520c264b5eb9236f2f6a59e256, type: 3}
+  m_Name: SkillVfx
+  m_EditorClassIdentifier: TheArtifacts.PC::TheArtifacts.PC.Combat.SkillVfxSet
+  Entries:
+  - Key: maul
+    Prefab: {fileID: 8261863830751486762, guid: 3c6eeea540bba5645bf792d0ab122343, type: 3}
+    Size: 2
+    Wide: 0
+    Lead: 0.1
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: fury
+    Prefab: {fileID: 238067511612421944, guid: 9cf7be17ddfff6741ae71a4fcebe14e9, type: 3}
+    Size: 2.5
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 3
+    Centered: 0
+  - Key: beast_form
+    Prefab: {fileID: 3359967810067511896, guid: 75db5ee6bb9ea09499277200ec80547c, type: 3}
+    Size: 3.5
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: bone_spikes
+    Prefab: {fileID: 2486747614383868123, guid: 19cb552a239220c458bc486ba29adf9d, type: 3}
+    Size: 30
+    Wide: 12.5
+    Lead: 1.3
+    Yaw: 0
+    Life: 3.5
+    Centered: 0
+  - Key: wail
+    Prefab: {fileID: 8239208338100407230, guid: 3ed55b016e4e37946b447cf29b76264c, type: 3}
+    Size: 2.5
+    Wide: 0
+    Lead: 0.2
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: frost
+    Prefab: {fileID: 4103323871155870228, guid: 0c85e640f0ffe844c9f97a08267e5a47, type: 3}
+    Size: 12
+    Wide: 0
+    Lead: 0.15
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: bind
+    Prefab: {fileID: 7548048738931386766, guid: bcbf7104f77391f499c9f4fdf270dfa2, type: 3}
+    Size: 5
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: slam
+    Prefab: {fileID: 7656799409781645083, guid: bfbe80309b924664cbbd2b7eb331ec58, type: 3}
+    Size: 2
+    Wide: 0
+    Lead: 0.65
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: stomp
+    Prefab: {fileID: 4534472219751448391, guid: 0d3b84929431f0847ada90a51eb92439, type: 3}
+    Size: 3.5
+    Wide: 0
+    Lead: 0.1
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: crushing_blow
+    Prefab: {fileID: 7020666445635519374, guid: 466ac83fa24e8d846af9d9a5ddae0a37, type: 3}
+    Size: 3
+    Wide: 0
+    Lead: 0.1
+    Yaw: 0
+    Life: 1.5
+    Centered: 0
+  - Key: rubble_throw
+    Prefab: {fileID: 4176722222347411552, guid: 1f177ea52429b9744994e76328a93ef9, type: 3}
+    Size: 3.5
+    Wide: 0
+    Lead: 2.4
+    Yaw: 0
+    Life: 4.5
+    Centered: 0
+  - Key: flux_ring
+    Prefab: {fileID: 148748773051692018, guid: c956323acf2211b4c9c5dc54bee1af54, type: 3}
+    Size: 2.5
+    Wide: 0
+    Lead: 1
+    Yaw: 0
+    Life: 3
+    Centered: 0
+  - Key: surge
+    Prefab: {fileID: 7136878053465724469, guid: fc08e8dda592cc44c8f3440fee4f15d5, type: 3}
+    Size: 3
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 3
+    Centered: 0
+  - Key: shrapnel
+    Prefab: {fileID: 7655122164742170907, guid: 2bb7b5c5ee3629245b08ec286ae4f95d, type: 3}
+    Size: 2
+    Wide: 0
+    Lead: 1
+    Yaw: 0
+    Life: 3
+    Centered: 0
+  - Key: resonance
+    Prefab: {fileID: 3216644147603577513, guid: c18daab5db06d4340b7ab75cf8ae6f54, type: 3}
+    Size: 2.5
+    Wide: 0
+    Lead: 0.25
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: embers
+    Prefab: {fileID: 6528984064122373961, guid: b555d99e5ab215c4cb352fe5ee100531, type: 3}
+    Size: 1.3
+    Wide: 0
+    Lead: 0.05
+    Yaw: 0
+    Life: 1.5
+    Centered: 0
+  - Key: hex
+    Prefab: {fileID: 6467944678449839131, guid: fbda66c051f711642a75975a22cfd371, type: 3}
+    Size: 3
+    Wide: 0
+    Lead: 0.1
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: rings
+    Prefab: {fileID: 7573919297127359847, guid: 7b4c7ca05155ab04b9010c46a397cbfe, type: 3}
+    Size: 4
+    Wide: 0
+    Lead: 0.6
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: arcane_lance
+    Prefab: {fileID: 1882450931540654530, guid: a7cd55a4ae8ff824d8ff78c0d417e936, type: 3}
+    Size: 28
+    Wide: 5
+    Lead: 0.2
+    Yaw: 0
+    Life: 1.2
+    Centered: 0
+  - Key: quake
+    Prefab: {fileID: 4132871630596505070, guid: 5837dab9203695d42b97c0b8344d114c, type: 3}
+    Size: 3
+    Wide: 0
+    Lead: 0.2
+    Yaw: 0
+    Life: 2.5
+    Centered: 0
+  - Key: rockfall
+    Prefab: {fileID: 5253208322498677091, guid: 1d86c261008cd194da660cc44af98eb5, type: 3}
+    Size: 3
+    Wide: 0
+    Lead: 2.4
+    Yaw: 0
+    Life: 4.5
+    Centered: 0
+  - Key: fissure
+    Prefab: {fileID: 6823382081726896423, guid: 94b7afbbeca30544cb4831942bc69b82, type: 3}
+    Size: 18
+    Wide: 9.4
+    Lead: 2.4
+    Yaw: 90
+    Life: 4.5
+    Centered: 1
+  - Key: mire
+    Prefab: {fileID: 8431508204232195048, guid: 61678c3e0a066704583cec4e423a26f6, type: 3}
+    Size: 13
+    Wide: 0
+    Lead: 0.4
+    Yaw: -90
+    Life: 2
+    Centered: 0
+  - Key: judgement
+    Prefab: {fileID: 3614218329662480312, guid: 110765dd73bf6ca42b659ea398893def, type: 3}
+    Size: 1.5
+    Wide: 0
+    Lead: 0.1
+    Yaw: 0
+    Life: 2
+    Centered: 0
+  - Key: fire_bolt
+    Prefab: {fileID: 4845592117469527273, guid: 528bd96167c2c76419169e275150cc0f, type: 3}
+    Size: 1
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 0
+    Centered: 0
+  - Key: fire_bolt_hit
+    Prefab: {fileID: 7267510285996851043, guid: d3d31d2369cf8f04fb0f0667a872a6d1, type: 3}
+    Size: 1.3
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 2
+    Centered: 0
