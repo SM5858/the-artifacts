@@ -774,7 +774,7 @@ namespace TheArtifacts.PC.Combat
                     if (_spellEffects == null)
                     {
                         _spellEffects = new SpellEffects(transform, _camera);
-                        if (art != null) _spellEffects.ImpactPrefab = theme => art.ImpactFor(theme.ToString());
+                        if (art != null) _spellEffects.Vfx = art.SkillVfx;
                     }
                     var mouse = MouseFloor();
                     _spellEffects.Update(_sim, _aiming, mouse.HasValue ? new Vector2(mouse.Value.X, mouse.Value.Y) : (Vector2?)null);
@@ -1430,10 +1430,10 @@ namespace TheArtifacts.PC.Combat
             var active = new HashSet<Telegraph>(_sim.ActiveTelegraphs.Where(t => t.Area != null));
             foreach (var gone in _telegraphViews.Keys.Where(t => !active.Contains(t)).ToArray())
             {
-                // It ran out (not cleared with the fight): the skill lands, in its shape and its theme. Holy Arrow and
-                // Judgement are drawn by HolyEffects, the same as the player's own.
-                if (_sim.Time >= gone.HitTime - 0.05f && gone.Skill.Id != "holy_arrow" && gone.Skill.Id != "judgement")
-                    _spellEffects?.SkillLanded(gone.Skill, gone.Area, EffectTheme(gone.Skill.Id), gone.Skill.Shape == AreaShape.Line && !gone.Skill.Stays);
+                // It ran out (the skill lands, in its bought effect or in its shape and theme) or was broken off. Holy
+                // Arrow and Judgement are drawn by HolyEffects, the same as the player's own.
+                if (gone.Skill.Id != "holy_arrow" && gone.Skill.Id != "judgement")
+                    _spellEffects?.TelegraphGone(gone, _sim.Time >= gone.HitTime - 0.05f, EffectTheme(gone.Skill.Id), gone.Skill.Shape == AreaShape.Line && !gone.Skill.Stays);
                 Destroy(_telegraphViews[gone].go);
                 _telegraphViews.Remove(gone);
             }
@@ -1451,6 +1451,7 @@ namespace TheArtifacts.PC.Combat
                     _telegraphViews[t] = view;
                 }
 
+                if (t.Skill.Id != "holy_arrow" && t.Skill.Id != "judgement") _spellEffects?.TelegraphShown(t, _sim.Time);
                 var placed = t.HitTime - t.Tell;
                 var progress = Mathf.Clamp01((_sim.Time - placed) / t.Tell);
                 var tint = t.Skill.IsCrowdControl
@@ -1654,10 +1655,10 @@ namespace TheArtifacts.PC.Combat
                 HolyEffects(e);
                 // A Guardian's buff: its theme's light closes in on it and climbs it (Beast Form included).
                 if (e.Type == CombatEventType.BuffStarted)
-                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, EffectTheme(e.Id));
+                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f), _sim.Guardian.BodyRadius, _guardianTop, EffectTheme(e.Id), e.Id);
                 // Her own Beast Form (the Lion's Pelt): the same aura, round her.
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "columbia_lions_pelt")
-                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 0.45f, 1.8f, SkillTheme.Beast);
+                    _spellEffects?.BuffAura(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 0.45f, 1.8f, SkillTheme.Beast, "beast_form");
                 // The Guardian's own Steel Bind catches her: the same vines, round her.
                 if (e.Type == CombatEventType.SkillHit && e.Id == "steel_bind")
                     _spellEffects?.SteelBind(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), 0.45f, 1.8f, PrototypeContent.Skill("steel_bind").StatusDuration, onPlayer: true);

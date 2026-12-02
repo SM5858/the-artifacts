@@ -65,6 +65,7 @@ namespace TheArtifacts.PC.Editor
                 new SandboxArt.GuardianMaterial { GuardianId = "origin_sage", Material = MaterialAt("OriginSage"), Model = ModelAt("origin_sage") },
             };
             for (var i = 0; i < art.Guardians.Length; i++) art.Guardians[i].Clips = BuildGuardianClips(art.Guardians[i].GuardianId);
+            art.SkillVfx = BuildSkillVfx();
             art.PlayerModel = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerModelPath);
             art.Player = MaterialAt("Player");
             art.Artifacts = ArtifactModelIds.Select(id =>
@@ -162,6 +163,81 @@ namespace TheArtifacts.PC.Editor
             ("quake", "attack_jumpAtk", 1.02f), ("rockfall", "attack04", 1.32f), ("fissure", "attack03", 1.67f), ("mire", "attack_whirlwind", 1.08f),
             ("*", "attack_ground02", 1.00f),
         };
+
+        const string FxRoot = "Assets/ThirdParty/Piloto Studio";
+        const string FxA = FxRoot + "/Super Realistic FX Bundle/ARPG Realistic ";
+        const string FxB = FxRoot + "/Super Realistic FX Bundle 02/Realistic ";
+
+        /// <summary>
+        /// A bought effect for each skill that has one fitting it (Super Realistic FX Bundle, Piloto Studio), chosen
+        /// and measured from renders of each: the key, the prefab, the metres it covers as made (and its width, for a
+        /// line), the seconds from its start to its blow, a turn to face it forward, the seconds it is kept, and
+        /// whether a line is made about its middle. Skills not listed keep the effect made in code: no effect in the
+        /// bundle read as theirs (the claw sweep, the charge, the Elemental burst and beam, Holy Arrow, Steel Bind's
+        /// vines), or the bundle's rendered too faintly to tell.
+        /// </summary>
+        static readonly (string Key, string Path, float Size, float Wide, float Lead, float Yaw, float Life, bool Centered)[] SkillVfx =
+        {
+            // Beast
+            ("maul", FxB + "Druid/ARPG_Druid_Tiger_Bite", 2f, 0f, 0.1f, 0f, 2f, false),
+            ("fury", FxA + "GroundSlams/ARPG_GroundSlams_Rage", 2.5f, 0f, 0f, 0f, 3f, false),
+            ("beast_form", FxB + "Druid/ARPG_Druid_Wolf_Empower", 3.5f, 0f, 0f, 0f, 2f, false),
+            // Undead
+            ("bone_spikes", FxA + "Bonemist/SpikeLines", 30f, 12.5f, 1.3f, 0f, 3.5f, false),
+            ("wail", FxA + "Necromancy Pack/Mid/Shockwave", 2.5f, 0f, 0.2f, 0f, 2.5f, false),
+            ("frost", FxA + "Deathice/DeathIce_ConeFrezing", 12f, 0f, 0.15f, 0f, 2f, false),
+            ("bind", FxA + "Bonemist/NecroPrison", 5f, 0f, 0f, 0f, 2.5f, false),
+            // Construct
+            ("slam", FxA + "GroundSlams/ARPG_GroundSlams_GroundHit_Stronger", 2f, 0f, 0.65f, 0f, 2.5f, false),
+            ("stomp", FxA + "GroundSlams/ARPG_GroundSlams_Rocks_Out", 3.5f, 0f, 0.1f, 0f, 2f, false),
+            ("crushing_blow", FxA + "GroundSlams/ARPG_GroundSlams_Cone_Burst", 3f, 0f, 0.1f, 0f, 1.5f, false),
+            ("rubble_throw", FxA + "Earth Bending/Complex/Big Falling Rock", 3.5f, 0f, 2.4f, 0f, 4.5f, false),
+            // Elemental
+            ("flux_ring", FxA + "Wind Starter Pack/Simple/5) Circular AoE (out)", 2.5f, 0f, 1f, 0f, 3f, false),
+            ("surge", FxA + "Lightning Starter Kit/Blue/10) Mini Shock Nova Buff blue", 3f, 0f, 0f, 0f, 3f, false),
+            // Metal
+            ("shrapnel", FxA + "Golden Spells/Silver/Silver_AmbarBlade", 2f, 0f, 1f, 0f, 3f, false),
+            ("resonance", FxA + "Golden Spells/Silver/Silver_BladeStorm", 2.5f, 0f, 0.25f, 0f, 2f, false),
+            // Mage
+            ("embers", FxA + "Arcane/Simple/ARPG_Arcane__Explotion_Nova", 1.3f, 0f, 0.05f, 0f, 1.5f, false),
+            ("hex", FxA + "Arcane/ARPG_Arcane_Curse", 3f, 0f, 0.1f, 0f, 2.5f, false),
+            ("rings", FxA + "Arcane/ARPG_Arcane_Circle", 4f, 0f, 0.6f, 0f, 2.5f, false),
+            ("arcane_lance", FxA + "Arcane/Simple/ARPG_Arcane__Big_Beam", 28f, 5f, 0.2f, 0f, 1.2f, false),
+            // Earth
+            ("quake", FxA + "Earth Bending/Small/Tectonic Slam", 3f, 0f, 0.2f, 0f, 2.5f, false),
+            ("rockfall", FxA + "Earth Bending/Medium/Rock Cluster Explosions", 3f, 0f, 2.4f, 0f, 4.5f, false),
+            ("fissure", FxA + "Earth Bending/Complex/Fissure", 18f, 9.4f, 2.4f, 90f, 4.5f, true),
+            ("mire", FxA + "Earth Bending/Medium/Sunder", 13f, 0f, 0.4f, -90f, 2f, false),
+            // The Sword of the Origin Sage, hers or his: each of Judgement's swords.
+            ("judgement", FxA + "Paladin_Pack/ARPG_Paladin_Sword_Shock", 1.5f, 0f, 0.1f, 0f, 2f, false),
+            // The player's Fire Bolt: in flight, and where it ends.
+            ("fire_bolt", FxA + "Essentials Fire/Prefabs/Ranged/Red/Projectile_Orb", 1f, 0f, 0f, 0f, 0f, false),
+            ("fire_bolt_hit", FxA + "Essentials Fire/Prefabs/AoE/Explotion_Nova", 1.3f, 0f, 0f, 0f, 2f, false),
+        };
+
+        /// <summary>
+        /// The set of bought skill effects, filled from the bundle when it is in the project. Without the bundle the
+        /// set is left as it is: its prefabs are then missing and every skill is drawn by code.
+        /// </summary>
+        static SkillVfxSet BuildSkillVfx()
+        {
+            const string path = "Assets/_Project/Art/SkillVfx.asset";
+            var set = AssetDatabase.LoadAssetAtPath<SkillVfxSet>(path);
+            if (!AssetDatabase.IsValidFolder(FxRoot)) return set;
+            if (set == null)
+            {
+                set = ScriptableObject.CreateInstance<SkillVfxSet>();
+                AssetDatabase.CreateAsset(set, path);
+            }
+            set.Entries = SkillVfx.Select(v =>
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(v.Path + ".prefab");
+                if (prefab == null) Debug.LogWarning($"Skill effect not found for {v.Key}: {v.Path}.prefab");
+                return new SkillVfxSet.Entry { Key = v.Key, Prefab = prefab, Size = v.Size, Wide = v.Wide, Lead = v.Lead, Yaw = v.Yaw, Life = v.Life, Centered = v.Centered };
+            }).Where(e => e.Prefab != null).ToArray();
+            EditorUtility.SetDirty(set);
+            return set;
+        }
 
         /// <summary>
         /// The clip set for a Guardian that stands like a person, filled from its pack when the pack is in the project

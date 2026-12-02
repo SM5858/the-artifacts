@@ -77,7 +77,9 @@ namespace TheArtifacts.PC.Combat
                         Ring(new Vector3(at.x, 0.12f, at.z), 0.4f, 3.5f, 0.35f, HolyGold);
                     }
                     ball = (holy ? BoltInFlight(at, Color.white, HolyGold, 1.5f)
-                        : mana ? BoltInFlight(at, ManaCore, ManaEdge, 0.55f) : BoltInFlight(at, FireCore, FireEdge, 1f), at);
+                        : mana ? BoltInFlight(at, ManaCore, ManaEdge, 0.55f)
+                        : Bought("fire_bolt", out var orb) ? BoughtBolt(orb, at) : BoltInFlight(at, FireCore, FireEdge, 1f), at);
+                    if (!holy && !mana && Bought("fire_bolt", out _)) _boughtBolts.Add(p.Id);
                 }
                 if (_holyBolts.Contains(p.Id))
                 {
@@ -86,8 +88,13 @@ namespace TheArtifacts.PC.Combat
                     for (var k = 0; k < 2; k++)
                         Spark(at, Random.onUnitSphere * Random.Range(1.5f, 4f), Random.Range(0.25f, 0.5f), k == 0 ? Color.white : HolyGold, 0.2f);
                 }
+                // A bought bolt points the way it flies and keeps its size; one made here flickers.
+                if (_boughtBolts.Contains(p.Id))
+                {
+                    if ((at - ball.Last).sqrMagnitude > 1e-6f) ball.Go.transform.rotation = Quaternion.LookRotation(at - ball.Last);
+                }
+                else ball.Go.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(Time.time * 40f + p.Id));
                 ball.Go.transform.position = at;
-                ball.Go.transform.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin(Time.time * 40f + p.Id));
                 _balls[p.Id] = (ball.Go, at);
             }
             foreach (var id in new List<int>(_balls.Keys))
@@ -102,6 +109,11 @@ namespace TheArtifacts.PC.Combat
                     // A Mana Bolt ends in a small pale flash, not a fireball's blast.
                     Burst(last, 0.3f, 1.6f, 0.15f, Color.white, 0f);
                     Burst(last, 0.5f, 2.8f, 0.3f, ManaEdge, 5f);
+                }
+                else if (_boughtBolts.Remove(id) | Bought("fire_bolt_hit", out var blast))
+                {
+                    if (blast.Prefab != null) Spawn(blast, last, Quaternion.identity, Vector3.one * ((onGuardian ? 2.6f : 1.4f) / Mathf.Max(0.1f, blast.Size)), 1f);
+                    else Explode(last, onGuardian ? 1f : 0.45f);
                 }
                 else Explode(last, onGuardian ? 1f : 0.45f);
                 Object.Destroy(go);
@@ -150,6 +162,25 @@ namespace TheArtifacts.PC.Combat
         }
 
         readonly HashSet<int> _holyBolts = new HashSet<int>(), _seenStrikes = new HashSet<int>();
+        readonly HashSet<int> _boughtBolts = new HashSet<int>();
+
+        /// <summary>A bought bolt in flight (the fireball), with a light of its own so it lights the floor like the one made here.</summary>
+        GameObject BoughtBolt(SkillVfxSet.Entry e, Vector3 at)
+        {
+            var go = Object.Instantiate(e.Prefab, at, Quaternion.identity, _parent);
+            foreach (var p in go.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = p.main;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            }
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = FireEdge;
+            light.range = 12f;
+            light.intensity = 8f;
+            light.shadows = LightShadows.None;
+            return go;
+        }
 
         /// <summary>Where a Holy Arrow ends: a white-gold blast, a pillar of light, shockwaves and a shower of sparks.</summary>
         void HolyBlast(Vector3 at, float size)
@@ -201,6 +232,14 @@ namespace TheArtifacts.PC.Combat
         {
             if (_flat == null) return;
             if (mark > 0f && delay > 0.05f) Ring(new Vector3(floor.x, 0.12f, floor.z), mark, mark * 0.3f, delay, HolyGold);
+            if (Bought("judgement", out var bought))
+            {
+                // The bought sword strike, timed so that its blow falls when the sword would land.
+                var at = new Vector3(floor.x, 0f, floor.z);
+                var size = Vector3.one * (scale * 0.75f * 1.5f / Mathf.Max(0.1f, bought.Size));
+                Later(Mathf.Max(0f, delay - bought.Lead), () => Spawn(bought, at, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), size, 1f));
+                return;
+            }
             var m = new Material(_flat);
             m.SetColor("_BaseColor", HolyGold * 1.6f);
             var sword = new GameObject("Sword of Light").transform;
@@ -273,6 +312,7 @@ namespace TheArtifacts.PC.Combat
             foreach (var s in _swords) { Object.Destroy(s.T.gameObject); Object.Destroy(s.M); }
             _swords.Clear();
             _holyBolts.Clear();
+            _boughtBolts.Clear();
             _seenStrikes.Clear();
             foreach (var b in _bursts) Object.Destroy(b.Go);
             _bursts.Clear();

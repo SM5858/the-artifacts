@@ -14,8 +14,9 @@ namespace TheArtifacts.PC.Combat
     /// theme (<see cref="SkillTheme"/>: the creature type or nature whose pool it comes from) gives it colour and
     /// particles. Seven forms and seven themes cover every skill of every pool, and a new skill needs nothing drawn.
     /// The floor warning stays one look for all skills. Artifact skills (Holy Arrow, Judgement, Steel Bind, Beast Form)
-    /// have their own effects, the same for the player and a Guardian. A bought effect can replace a theme's particles
-    /// (<see cref="ImpactPrefab"/>). Nothing here changes the fight.
+    /// have their own effects, the same for the player and a Guardian. A skill with a bought effect is drawn by that
+    /// instead (<see cref="SkillVfxSet"/>, BoughtSkillEffects.cs); these are what every other skill gets. Nothing here
+    /// changes the fight.
     /// </summary>
     public sealed partial class SpellEffects
     {
@@ -49,12 +50,6 @@ namespace TheArtifacts.PC.Combat
             [SkillTheme.Artifact] = new Look { Main = HolyGold, Accent = Color.white },
         };
 
-        /// <summary>
-        /// A bought effect for a theme's impacts (SandboxArt.SkillEffects), or null: where one is given it is placed at
-        /// each impact instead of the particles made here; the forms (rings, sweeps, columns) stay.
-        /// </summary>
-        public Func<SkillTheme, GameObject> ImpactPrefab;
-
         readonly List<(Transform T, Vector3 V, Vector3 Spin, float Born, float Life, float Size)> _chunks =
             new List<(Transform, Vector3, Vector3, float, float, float)>();
         readonly Dictionary<Color, Material> _chunkMaterials = new Dictionary<Color, Material>();
@@ -80,8 +75,10 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>A buff takes hold: its light closes in on the Guardian and climbs it.</summary>
-        public void BuffAura(Vector3 floor, float radius, float height, SkillTheme theme)
+        /// <param name="skillId">The buff's skill: drawn by its bought effect when it has one.</param>
+        public void BuffAura(Vector3 floor, float radius, float height, SkillTheme theme, string skillId)
         {
+            if (PlaceAbout(skillId, floor, radius)) return;
             var look = Looks[theme];
             var ground = new Vector3(floor.x, 0.12f, floor.z);
             Ring(ground, radius + 4f, radius * 0.8f, 0.5f, look.Main);
@@ -222,21 +219,11 @@ namespace TheArtifacts.PC.Combat
         // ---------------- Their parts ----------------
 
         /// <summary>
-        /// One impact in a theme's material: the bought effect when there is one, otherwise glowing sparks and, for
-        /// the solid themes, tumbling pieces.
+        /// One impact in a theme's material: glowing sparks and, for the solid themes, tumbling pieces.
         /// </summary>
         /// <param name="push">Metres per second: which way most of it is thrown.</param>
         void Impact(SkillTheme theme, Look look, Vector3 at, float size, Vector3 push, int count)
         {
-            var prefab = ImpactPrefab?.Invoke(theme);
-            if (prefab != null)
-            {
-                var go = Object.Instantiate(prefab, at, Quaternion.LookRotation(push.sqrMagnitude > 0.01f ? push.normalized : Vector3.up), _parent);
-                go.transform.localScale *= size;
-                _placed.Add(go);
-                Object.Destroy(go, 5f);
-                return;
-            }
             Burst(at, 0.4f * size, 2.2f * size, 0.3f, look.Main, 0f);
             for (var i = 0; i < count; i++)
             {
@@ -337,6 +324,7 @@ namespace TheArtifacts.PC.Combat
             _marks.Clear();
             foreach (var go in _placed) if (go != null) Object.Destroy(go);
             _placed.Clear();
+            _started.Clear();
         }
     }
 }

@@ -38,17 +38,6 @@ namespace TheArtifacts.PC.Combat
             public Material Material;
         }
 
-        /// <summary>
-        /// A bought effect for one theme of Guardian skill (Core: SkillTheme, by name): placed at each impact of a
-        /// skill of that theme instead of the particles made in code (GuardianSkillEffects.cs). None is assigned yet.
-        /// </summary>
-        [Serializable]
-        public struct SkillEffect
-        {
-            public string Theme;
-            public GameObject Impact;
-        }
-
         public Material Arena;
         public Material Bookshelf;
         public GuardianMaterial[] Guardians = new GuardianMaterial[0];
@@ -59,11 +48,8 @@ namespace TheArtifacts.PC.Combat
         /// <summary>Humanoid clips for the player (a bought pack's, assigned by hand); null or without an idle and a run, she moves by code.</summary>
         public PlayerClipSet PlayerClips;
 
-        public SkillEffect[] SkillEffects = new SkillEffect[0];
-
-        /// <summary>The bought impact effect for this theme, or null.</summary>
-        public GameObject ImpactFor(string theme) =>
-            SkillEffects?.FirstOrDefault(e => e.Theme == theme).Impact;
+        /// <summary>Bought effects for skills, by skill; null, or a skill without one, is drawn by code.</summary>
+        public SkillVfxSet SkillVfx;
 
         /// <summary>The material for this Guardian, or null.</summary>
         public Material ForGuardian(string guardianId) =>
