@@ -135,8 +135,11 @@ namespace TheArtifacts.PC.Combat
                 skeleton = skeleton.Select(t => new SkeletonBone
                 {
                     name = t.name,
-                    position = t == turned ? about * t.localPosition : t.localPosition,
-                    rotation = t == turned ? about * t.localRotation : t.localRotation,
+                    // The model's own place under whatever holds it (the game hangs her a metre down and half round under
+                    // her capsule) is not part of the skeleton: described with it, the avatar takes that offset and turn
+                    // for her pose, and clips then sink her into the floor and bend her backwards.
+                    position = t == model.transform ? Vector3.zero : t == turned ? about * t.localPosition : t.localPosition,
+                    rotation = t == model.transform ? Quaternion.identity : t == turned ? about * t.localRotation : t.localRotation,
                     scale = t.localScale,
                 }).ToArray(),
                 upperArmTwist = 0.5f, lowerArmTwist = 0.5f, upperLegTwist = 0.5f, lowerLegTwist = 0.5f,
