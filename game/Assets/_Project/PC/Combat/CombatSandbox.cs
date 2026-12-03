@@ -906,6 +906,9 @@ namespace TheArtifacts.PC.Combat
                 _camera = new GameObject("Main Camera").AddComponent<Camera>();
                 _camera.tag = "MainCamera";
             }
+            // The sun, the sky and post-processing: presentation only, so a failure there must not stop the game.
+            try { GameLook.Apply(_camera); }
+            catch (System.Exception e) { Debug.LogException(e); }
 
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             _lit = lit;
