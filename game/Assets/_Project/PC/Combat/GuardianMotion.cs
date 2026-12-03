@@ -166,6 +166,10 @@ namespace TheArtifacts.PC.Combat
         Quaternion _hipsRestInFrame;
         readonly List<(Transform T, Quaternion Curled)> _fists = new List<(Transform, Quaternion)>();
 
+        /// <summary>For an animal moved by another animal's clips: its hidden rig, and what carries the pose over.</summary>
+        GameObject _sourceRig;
+        QuadrupedRetarget _retarget;
+
         public bool UsingClips => _clips != null;
 
         /// <summary>
@@ -174,15 +178,20 @@ namespace TheArtifacts.PC.Combat
         /// for its fall. The code still lifts a hovering body, trails its robe and closes its fists on its weapons.
         /// Call with the model in its rest pose. Null goes back to the code.
         /// </summary>
-        public void UseClips(PlayerClipPlayer player, GuardianClipSet set)
+        /// <param name="sourceRig">For clips made for another animal: its rig, hidden under the Guardian (it is destroyed with the clips).</param>
+        public void UseClips(PlayerClipPlayer player, GuardianClipSet set, GameObject sourceRig = null, QuadrupedRetarget retarget = null)
         {
             _clips?.Dispose();
+            _retarget?.Restore();
+            if (_sourceRig != null) Object.Destroy(_sourceRig);
+            _sourceRig = player != null ? sourceRig : null;
+            _retarget = player != null ? retarget : null;
             _clips = player;
             _clipSet = player != null ? set : null;
             _clipNow = default;
             _clipTelling = _clipStruck = _clipFell = false;
             // Humanoid clips face it the other way from its rest pose (PlayerHumanoid.FacesBack): the model is turned to match.
-            _clipTurn = player != null && PlayerHumanoid.FacesBack(_root.gameObject) ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            _clipTurn = player != null && retarget == null && PlayerHumanoid.FacesBack(_root.gameObject) ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
             _fists.Clear();
             if (player == null) return;
             if (_bones.TryGetValue("Hips", out var hips)) _hipsRestInFrame = Quaternion.Inverse(_frame.rotation) * hips.T.rotation;
@@ -206,7 +215,7 @@ namespace TheArtifacts.PC.Combat
                 var telling = ongoing && sim.Phase == GuardianPhase.Tell && sim.CurrentSkill != null;
                 if (telling && !_clipTelling)
                 {
-                    _clipNow = _clipSet.For(sim.CurrentSkill.Id);
+                    _clipNow = _clipSet.For(sim.CurrentSkill.Id, sim.CurrentSkill.Shape.ToString());
                     _clipStruck = false;
                     if (_clipNow.Clip != null) _clips.Play(_clipNow.Clip, 0.15f);
                 }
@@ -237,6 +246,12 @@ namespace TheArtifacts.PC.Combat
                 RobeTrail(0f, 0f, _time);
             }
             foreach (var (t, curled) in _fists) t.localRotation = curled;
+            if (_retarget != null)
+            {
+                // The hidden rig takes this frame's pose now, and ours takes it from the rig.
+                _clips.Evaluate(_dt);
+                _retarget.Apply();
+            }
         }
 
         /// <summary>
@@ -269,6 +284,7 @@ namespace TheArtifacts.PC.Combat
             _localVelocity = Vector3.zero;
             for (var i = 0; i < _drag.Length; i++) _drag[i] = _dragRate[i] = Vector2.zero;
             foreach (var b in _bones.Values) b.T.localRotation = b.RestRotation;
+            _retarget?.Restore();
         }
 
         public void Update(CombatSim sim, float dt)

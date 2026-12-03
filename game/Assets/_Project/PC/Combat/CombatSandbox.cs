@@ -1011,9 +1011,29 @@ namespace TheArtifacts.PC.Combat
             var clips = art != null ? art.ClipsFor(guardianId) : null;
             if (clips != null && clips.Usable)
             {
-                var player = PlayerClipPlayer.Create(_guardianModel, clips.Idle, clips.Move, out var problem);
-                if (player != null) _motion.UseClips(player, clips);
-                else Debug.LogWarning($"Guardian clips not used for {guardianId}: {problem}");
+                string problem;
+                if (clips.SourceRig != null)
+                {
+                    // Another animal's clips (the lion): its rig stands hidden where the Guardian does, facing the
+                    // same way, and the pose it is given is carried onto the Guardian's own skeleton.
+                    var rig = Instantiate(clips.SourceRig, _guardian, false);
+                    rig.name = "Clip source rig";
+                    rig.transform.localPosition = new Vector3(0f, -1f, 0f);
+                    rig.transform.localRotation = Quaternion.identity;
+                    foreach (var r in rig.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                    foreach (var c in rig.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                    var retarget = new QuadrupedRetarget(rig.transform, _guardianModel.transform, _guardian, QuadrupedRetarget.WolfToLion, -1f);
+                    problem = "the rig's bones are not the ones expected";
+                    var player = retarget.Valid ? PlayerClipPlayer.CreateGeneric(rig, clips.Idle, clips.Move, out problem) : null;
+                    if (player != null) _motion.UseClips(player, clips, rig, retarget);
+                    else { Destroy(rig); Debug.LogWarning($"Guardian clips not used for {guardianId}: {problem}"); }
+                }
+                else
+                {
+                    var player = PlayerClipPlayer.Create(_guardianModel, clips.Idle, clips.Move, out problem);
+                    if (player != null) _motion.UseClips(player, clips);
+                    else Debug.LogWarning($"Guardian clips not used for {guardianId}: {problem}");
+                }
             }
 
             // Chest height: about 65% of the model's standing height, where the player's melee strikes reach.

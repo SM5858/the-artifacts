@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ae8d85531efb4bda8639c55136b05af, type: 3}
+  m_Name: GuardianClips_columbia_lion
+  m_EditorClassIdentifier: TheArtifacts.PC::TheArtifacts.PC.Combat.GuardianClipSet
+  Idle: {fileID: 7400000, guid: f6b7a6e1058866041adcf0d243facf3d, type: 2}
+  Move: {fileID: 7400000, guid: a848bb390e884134bae98480274a691e, type: 2}
+  MoveClipSpeed: 7
+  Skills:
+  - SkillId: shape:Line
+    Clip: {fileID: 8333325346404442904, guid: af25c5ee9aa180643a14d1acb874c030, type: 3}
+    Impact: 0.42
+  - SkillId: shape:Cone
+    Clip: {fileID: 7400000, guid: 9c4bc627f11bb4845953fe083cb84755, type: 2}
+    Impact: 0.5
+  - SkillId: shape:Circle
+    Clip: {fileID: 7400000, guid: 2d85d42f0ed0b89459f265a4d2aed57c, type: 2}
+    Impact: 0.62
+  - SkillId: shape:Ring
+    Clip: {fileID: 7400000, guid: 070a8c08325d3c84d8852aa121e4074d, type: 2}
+    Impact: 0.4
+  - SkillId: shape:CirclesOnPlayer
+    Clip: {fileID: -3170760478027796039, guid: edafe4aa19de1234195b832fb3556e39, type: 3}
+    Impact: 1.6
+  - SkillId: shape:None
+    Clip: {fileID: 7400006, guid: e014be69bd49c7d458293d2d8cd0e051, type: 3}
+    Impact: 1.1
+  - SkillId: '*'
+    Clip: {fileID: 7400000, guid: 2d85d42f0ed0b89459f265a4d2aed57c, type: 2}
+    Impact: 0.62
+  Auto: {fileID: 1679952703293231098, guid: d969f5dcff5efb54fa99757dadaf669c, type: 3}
+  AutoImpact: 0.4
+  Hit: {fileID: 0}
+  Death: {fileID: 7400000, guid: 69e70d70d4cea1442bdbe47dc487a263, type: 2}
+  SourceRig: {fileID: 919132149155446097, guid: 08e48789449aae64095cc114539cb217, type: 3}

@@ -62,6 +62,27 @@ namespace TheArtifacts.PC.Combat
             return new PlayerClipPlayer(animator, idle, run, manual);
         }
 
+        /// <summary>
+        /// The same for a rig that is not a person (a bought animal moved by its own clips, whose pose is then carried
+        /// onto ours): its Animator plays the clips as they are. The graph is advanced by <see cref="Evaluate"/>, so
+        /// the pose is there to be read in the same frame.
+        /// </summary>
+        public static PlayerClipPlayer CreateGeneric(GameObject rig, AnimationClip idle, AnimationClip run, out string problem)
+        {
+            problem = null;
+            if (idle == null || run == null) { problem = "an idle and a run clip are needed"; return null; }
+            foreach (var clip in new[] { idle, run })
+                if (clip.humanMotion || clip.legacy) { problem = $"'{clip.name}' is not a generic clip"; return null; }
+            var animator = rig.GetComponent<Animator>();
+            if (animator == null) animator = rig.AddComponent<Animator>();
+            animator.runtimeAnimatorController = null;
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            // The pack's clips call its own scripts, which are not here.
+            animator.fireEvents = false;
+            return new PlayerClipPlayer(animator, idle, run, manual: true);
+        }
+
         /// <summary>Changes the idle and the run she stands and moves in (the campus's for the fight's, and back).</summary>
         public void SetLocomotion(AnimationClip idle, AnimationClip run)
         {

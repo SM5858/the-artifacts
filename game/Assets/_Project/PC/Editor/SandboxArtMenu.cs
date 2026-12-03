@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using TheArtifacts.PC.Combat;
@@ -164,6 +165,57 @@ namespace TheArtifacts.PC.Editor
             ("*", "attack_ground02", 1.00f),
         };
 
+        /// <summary>
+        /// The lion's clips are a wolf's (Malbers' Animal Controller: only the Wolf Lite model and animation files are
+        /// in the project, not the pack's scripts), carried onto its skeleton by QuadrupedRetarget. Its skills come from
+        /// an adaptive pool, so a clip is chosen by the skill's shape; these keep the moves decided on 2026-12-01
+        /// in kind (it lunges and bites for a cone, rears and comes down on both front paws for a circle, bellows for a ring, shakes itself for areas
+        /// laid on the player, roars for a buff, and crouches and springs down a line).
+        /// </summary>
+        public const string WolfFolder = "Assets/ThirdParty/Malbers Animations/Wolf Lite";
+        static readonly (string Skill, string Clip, float Impact)[] LionSkills =
+        {
+            ("shape:Line", "WL_Dash", 0.42f), ("shape:Cone", "WL_Attack_Bite_Right", 0.50f), ("shape:Circle", "WL_Attack_Claws", 0.62f),
+            ("shape:Ring", "WL_Bark1", 0.40f), ("shape:CirclesOnPlayer", "WL_ShakeWater", 1.60f), ("shape:None", "WL_Howl", 1.10f),
+            ("*", "WL_Attack_Claws", 0.62f),
+        };
+
+        static GuardianClipSet BuildLionClips()
+        {
+            const string path = "Assets/_Project/Art/GuardianClips_columbia_lion.asset";
+            var set = AssetDatabase.LoadAssetAtPath<GuardianClipSet>(path);
+            if (!AssetDatabase.IsValidFolder(WolfFolder)) return set;
+            if (set == null)
+            {
+                set = ScriptableObject.CreateInstance<GuardianClipSet>();
+                AssetDatabase.CreateAsset(set, path);
+            }
+            // The pack's clips are .anim files and clips inside FBX files: found by name.
+            var byName = new Dictionary<string, AnimationClip>();
+            foreach (var guid in AssetDatabase.FindAssets("t:AnimationClip", new[] { WolfFolder }))
+                foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(guid)).OfType<AnimationClip>())
+                    if (!clip.name.StartsWith("__preview__") && !byName.ContainsKey(clip.name)) byName[clip.name] = clip;
+            AnimationClip Clip(string name)
+            {
+                if (!byName.TryGetValue(name, out var clip)) Debug.LogWarning($"Guardian clip not found for columbia_lion: {name} in {WolfFolder}");
+                return clip;
+            }
+            set.SourceRig = AssetDatabase.LoadAssetAtPath<GameObject>($"{WolfFolder}/Wolf Lite v2.fbx");
+            set.Idle = Clip("WL_Combat_Idle");
+            set.Move = Clip("WL_Trot 1");
+            set.MoveClipSpeed = 7f;  // the trot at the lion's size covers about this much ground
+            set.Skills = LionSkills.Select(s => new GuardianClipSet.SkillClip { SkillId = s.Skill, Clip = Clip(s.Clip), Impact = s.Impact })
+                .Where(s => s.Clip != null).ToArray();
+            set.Auto = Clip("WL_Melee_Swing2");
+            set.AutoImpact = 0.40f;
+            set.Hit = null;  // the pack's are two seconds long: too long for every blow she lands
+            set.Death = Clip("WL_Death1");
+            if (set.SourceRig == null) set.Idle = set.Move = null;
+            EditorUtility.SetDirty(set);
+            Debug.Log($"Guardian clips for columbia_lion set from {WolfFolder} ({(set.Usable ? "in use" : "rig, idle or move missing: not used")}, {set.Skills.Length} skills).");
+            return set;
+        }
+
         const string FxRoot = "Assets/ThirdParty/Piloto Studio";
         const string FxA = FxRoot + "/Super Realistic FX Bundle/ARPG Realistic ";
         const string FxB = FxRoot + "/Super Realistic FX Bundle 02/Realistic ";
@@ -246,11 +298,12 @@ namespace TheArtifacts.PC.Editor
 
         /// <summary>
         /// The clip set for a Guardian that stands like a person, filled from its pack when the pack is in the project
-        /// (the lion has none: it is a quadruped, moved by code). Each clip used is first set to play in place. Without
+        /// (the lion's are a wolf's: see BuildLionClips). Each clip used is first set to play in place. Without
         /// the pack the set is left as it is: its clips are then missing and the Guardian moves by code.
         /// </summary>
         static GuardianClipSet BuildGuardianClips(string guardianId)
         {
+            if (guardianId == "columbia_lion") return BuildLionClips();
             var golem = guardianId == "book_keeper";
             if (!golem && guardianId != "alma_mater" && guardianId != "origin_sage") return null;
             var path = $"Assets/_Project/Art/GuardianClips_{guardianId}.asset";
