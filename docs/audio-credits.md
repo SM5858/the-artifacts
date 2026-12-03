@@ -18,3 +18,9 @@ Every other sound (swish, battle grunt, evade wind, crumbling, bag, buckle, and 
 A Guardian's skill landing has one sound per theme (beast, undead, construct, elemental, metal, mage, earth), also synthesised; they are stand-ins too: a recording saved as `game/Assets/_Project/Art/Resources/Audio/skill_<theme>.wav` replaces each with no code change (add its row to the table above). An artifact's skill without a theme keeps the recorded impact (`guardian_skill`).
 
 The roar is a stand-in: a recording saved as `game/Assets/_Project/Art/Resources/Audio/roar.wav` replaces it with no code change (add its row to the table above).
+
+## Bought sounds (2026-12-03)
+
+The student bought the *RPG & Fantasy Sounds Bundle* (PlaceHolder Inc, Unity Asset Store) and had its sounds replace ours wherever it has one. Its files may not be redistributed, so they are not in this repository: `tools/assets/install_sounds.py <unpacked package> "game/Assets/ThirdParty/NaPH Sounds/Resources/AudioPack"` copies the chosen ones (the table is at the top of the script) into one folder to each of the game's sounds, cut to start at their first sound, cut to a longest length with a fade, and set to one level. `GameAudio` plays a random clip of a sound's folder when it has any; otherwise the recordings above and the synthesised sounds play as before. Any `.wav` put into a sound's folder joins its variations, and removing one drops it, with no code change.
+
+Only the win fanfare has no counterpart in the bundle and stays as above. The choices were made from the files' names, lengths and brightness, not by ear: the student's ear decides.

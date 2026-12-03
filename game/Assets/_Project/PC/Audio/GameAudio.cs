@@ -7,8 +7,8 @@ namespace TheArtifacts.PC
     /// <summary>
     /// The game's sound effects [DECIDED 2026-11-28 by the student]: blades striking, a woman's battle cry for Lunge and
     /// Ultimate Slash, footsteps, the wind of an evade, a structure crumbling, a bag opened for the equipment page, and the
-    /// clink of putting an artifact on. Every clip is synthesised here when first played, so the game ships no audio files
-    /// (and owes no licence). No background music.
+    /// clink of putting an artifact on. A clip is a bought library's when it is in the project, else a chosen recording,
+    /// else synthesised here when first played. No background music.
     /// </summary>
     public static class GameAudio
     {
@@ -60,9 +60,12 @@ namespace TheArtifacts.PC
             {
                 if (LastPlayed.TryGetValue(sound, out var last) && Time.unscaledTime - last < minGap) return;
                 LastPlayed[sound] = Time.unscaledTime;
+                var bought = Bought(sound);
                 var recorded = Recorded.TryGetValue(sound, out var paths) ? paths : null;
-                var variant = UnityEngine.Random.Range(0, recorded?.Length ?? Variants);
-                if (!Clips.TryGetValue((sound, variant), out var clip) || clip == null)
+                var variant = UnityEngine.Random.Range(0, bought.Length > 0 ? bought.Length : recorded?.Length ?? Variants);
+                AudioClip clip;
+                if (bought.Length > 0) clip = bought[variant];
+                else if (!Clips.TryGetValue((sound, variant), out clip) || clip == null)
                 {
                     // A recorded clip when it is there; otherwise the synthesised one.
                     clip = recorded != null ? Resources.Load<AudioClip>(recorded[variant]) : null;
@@ -74,6 +77,21 @@ namespace TheArtifacts.PC
                 source.PlayOneShot(clip, volume * Volume);
             }
             catch (Exception e) { Debug.LogException(e); }  // sound must never stop the game
+        }
+
+        /// <summary>
+        /// Sounds from a bought library [DECIDED 2026-12-03 by the student: the RPG &amp; Fantasy Sounds Bundle's are
+        /// better than ours], kept out of git: every clip in a Resources folder <c>AudioPack/&lt;sound's name&gt;</c>
+        /// (Assets/ThirdParty/NaPH Sounds) is a variation of that sound, and is used before the recordings above and
+        /// the synthesised ones. Where the folder is missing or empty, those are used as before.
+        /// </summary>
+        static readonly Dictionary<Sound, AudioClip[]> Pack = new Dictionary<Sound, AudioClip[]>();
+
+        static AudioClip[] Bought(Sound sound)
+        {
+            if (!Pack.TryGetValue(sound, out var clips) || (clips.Length > 0 && clips[0] == null))
+                Pack[sound] = clips = Resources.LoadAll<AudioClip>("AudioPack/" + sound);
+            return clips;
         }
 
         static AudioSource Source()
