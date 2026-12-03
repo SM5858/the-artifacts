@@ -528,17 +528,29 @@ namespace TheArtifacts.PC.Combat
         // ---------------- Lightning ----------------
 
         /// <summary>
-        /// Lightning Bolt: electricity bursts out of her over the whole circle: arcs crawl outward along the floor to its
+        /// Lightning Bolt (the effect made in code, used without the bought one): electricity bursts out of her over the whole circle: arcs crawl outward along the floor to its
         /// edge, a crackling ring races out, the circle flashes, and an arc jumps to the Guardian if it is inside.
         /// </summary>
         void Strike(Vector3 centre, Vector3? guardian)
         {
-            // The bought lightning, when it is in the project: its dome over the whole circle and its bolt on the Guardian.
-            if (Bought("lightning", out var dome))
+            // The bought lightning, when it is in the project [2026-12-03, the student: it falls from above]: bolts
+            // come down from the sky all round the circle, a larger one onto the Guardian when it is inside, and a
+            // ring races out along the floor to show how far the spell reached.
+            if (Bought("lightning_strike", out var bolt))
             {
-                Quiet(Spawn(dome, centre, Quaternion.identity, Vector3.one * (PlayerRules.LightningBoltRadius / Mathf.Max(0.1f, dome.Size)), 1f), dome.Life * 0.55f);
-                if (guardian.HasValue && Bought("lightning_strike", out var bolt))
-                    Quiet(Spawn(bolt, guardian.Value, Quaternion.identity, Vector3.one * Mathf.Max(0.1f, bolt.Size), 1f), 0f);
+                var size = Mathf.Max(0.1f, bolt.Size);
+                if (guardian.HasValue) Quiet(Spawn(bolt, guardian.Value, Quaternion.identity, Vector3.one * size * 1.6f, 1f), 0f);
+                const int around = 6;
+                var turn = Random.Range(0f, Mathf.PI * 2f);
+                for (var i = 0; i < around; i++)
+                {
+                    var a = turn + (i + Random.Range(-0.3f, 0.3f)) / around * Mathf.PI * 2f;
+                    var at = centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * PlayerRules.LightningBoltRadius * Random.Range(0.45f, 0.9f);
+                    // Not on top of the Guardian's own bolt.
+                    if (guardian.HasValue && (at - guardian.Value).sqrMagnitude < 4f) continue;
+                    Quiet(Spawn(bolt, at, Quaternion.identity, Vector3.one * size, 1f), 0f);
+                }
+                Ring(new Vector3(centre.x, 0.12f, centre.z), 0.6f, PlayerRules.LightningBoltRadius, 0.3f, Bolt);
                 return;
             }
 
