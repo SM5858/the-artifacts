@@ -221,3 +221,19 @@ MonoBehaviour:
     Yaw: 0
     Life: 2
     Centered: 0
+  - Key: lightning
+    Prefab: {fileID: 5664566957756916871, guid: efa0ec75becfe0b4d903ce2b04719825, type: 3}
+    Size: 3.6
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 1.1
+    Centered: 0
+  - Key: lightning_strike
+    Prefab: {fileID: 6782213951026193273, guid: a781b6862052b864b860b7b35b4a2e47, type: 3}
+    Size: 1
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 2.5
+    Centered: 0

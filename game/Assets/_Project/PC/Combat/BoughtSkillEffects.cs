@@ -91,6 +91,25 @@ namespace TheArtifacts.PC.Combat
             return true;
         }
 
+        /// <summary>
+        /// A bought effect that brings more than its particles: its own sound is silenced (the game plays the skill's)
+        /// and its own scripts are switched off (one pack's shake the camera and bend the lens, which the game's
+        /// camera does for itself). With <paramref name="stopAfter"/> above 0, an effect made to loop stops giving
+        /// off particles after that long and fades out instead of vanishing when it is removed.
+        /// </summary>
+        void Quiet(GameObject go, float stopAfter)
+        {
+            foreach (var a in go.GetComponentsInChildren<AudioSource>(true)) a.enabled = false;
+            foreach (var m in go.GetComponentsInChildren<MonoBehaviour>(true))
+                if (m != null && m.GetType().Namespace == "Hovl") m.enabled = false;
+            if (stopAfter <= 0f) return;
+            Later(stopAfter, () =>
+            {
+                if (go == null) return;
+                foreach (var p in go.GetComponentsInChildren<ParticleSystem>(true)) p.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            });
+        }
+
         GameObject Spawn(SkillVfxSet.Entry e, Vector3 at, Quaternion rotation, Vector3 scale, float speed)
         {
             var go = Object.Instantiate(e.Prefab, at, rotation, _parent);

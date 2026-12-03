@@ -533,6 +533,15 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         void Strike(Vector3 centre, Vector3? guardian)
         {
+            // The bought lightning, when it is in the project: its dome over the whole circle and its bolt on the Guardian.
+            if (Bought("lightning", out var dome))
+            {
+                Quiet(Spawn(dome, centre, Quaternion.identity, Vector3.one * (PlayerRules.LightningBoltRadius / Mathf.Max(0.1f, dome.Size)), 1f), dome.Life * 0.55f);
+                if (guardian.HasValue && Bought("lightning_strike", out var bolt))
+                    Quiet(Spawn(bolt, guardian.Value, Quaternion.identity, Vector3.one * Mathf.Max(0.1f, bolt.Size), 1f), 0f);
+                return;
+            }
+
             var arcs = 9 + (guardian.HasValue ? 1 : 0);
             var bolts = new LineRenderer[arcs];
             var ends = new Vector3[arcs];

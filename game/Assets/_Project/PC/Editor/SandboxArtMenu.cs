@@ -167,6 +167,7 @@ namespace TheArtifacts.PC.Editor
         const string FxRoot = "Assets/ThirdParty/Piloto Studio";
         const string FxA = FxRoot + "/Super Realistic FX Bundle/ARPG Realistic ";
         const string FxB = FxRoot + "/Super Realistic FX Bundle 02/Realistic ";
+        const string FxLightning = "Assets/ThirdParty/Hovl Studio/Realistic Lightning VFX - AoE, projectiles, strikes and more/Prefabs/";
 
         /// <summary>
         /// A bought effect for each skill that has one fitting it (Super Realistic FX Bundle, Piloto Studio), chosen
@@ -213,6 +214,10 @@ namespace TheArtifacts.PC.Editor
             // The player's Fire Bolt: in flight, and where it ends.
             ("fire_bolt", FxA + "Essentials Fire/Prefabs/Ranged/Red/Projectile_Orb", 1f, 0f, 0f, 0f, 0f, false),
             ("fire_bolt_hit", FxA + "Essentials Fire/Prefabs/AoE/Explotion_Nova", 1.3f, 0f, 0f, 0f, 2f, false),
+            // The player's Lightning Bolt (Realistic Lightning VFX, Hovl Studio; 2026-12-03): a dome of arcs over its
+            // whole circle, and a bolt from the sky onto the Guardian when it is inside.
+            ("lightning", FxLightning + "Lightning AOE 9", 3.6f, 0f, 0f, 0f, 1.1f, false),
+            ("lightning_strike", FxLightning + "Lightning strike 1", 1f, 0f, 0f, 0f, 2.5f, false),
         };
 
         /// <summary>
@@ -223,7 +228,7 @@ namespace TheArtifacts.PC.Editor
         {
             const string path = "Assets/_Project/Art/SkillVfx.asset";
             var set = AssetDatabase.LoadAssetAtPath<SkillVfxSet>(path);
-            if (!AssetDatabase.IsValidFolder(FxRoot)) return set;
+            if (!AssetDatabase.IsValidFolder(FxRoot) && !AssetDatabase.IsValidFolder("Assets/ThirdParty/Hovl Studio")) return set;
             if (set == null)
             {
                 set = ScriptableObject.CreateInstance<SkillVfxSet>();
