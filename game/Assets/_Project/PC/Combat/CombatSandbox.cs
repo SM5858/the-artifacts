@@ -269,6 +269,8 @@ namespace TheArtifacts.PC.Combat
         {
             _inMenu = false;
             _trainingRequested = false;
+            // She has reached the Guardian she was being guided to.
+            if (_frontEnd.Tracked == id) _frontEnd.Tracked = null;
             if (id != guardianId)
             {
                 guardianId = id;
@@ -438,6 +440,9 @@ namespace TheArtifacts.PC.Combat
                 return;
             }
             if (!GameSession.SignedIn) return;
+            _hub.Tracked = _frontEnd.Tracked;
+            if (kb.mKey.wasPressedThisFrame) _hub.FullMap = !_hub.FullMap;
+            else if (kb.escapeKey.wasPressedThisFrame) _hub.FullMap = false;
             _hub.Update(kb, Time.deltaTime);
             if (kb.iKey.wasPressedThisFrame)
             {

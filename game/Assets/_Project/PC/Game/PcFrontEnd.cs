@@ -63,6 +63,22 @@ namespace TheArtifacts.PC.Game
             if (Progress.FinishTutorial(GameSession.Profile)) SaveEquip(null);
         }
 
+        /// <summary>
+        /// The Guardian the player asked to be shown the way to (the quest list's button), or null: the campus draws
+        /// an arrow toward its landmark and marks it on the map.
+        /// </summary>
+        public string Tracked { get; set; }
+
+        /// <summary>The quest list's "Show the way" button, on the campus only: guide to this Guardian (or stop), and back to the campus.</summary>
+        void GuideButton(Rect r, string guardianId)
+        {
+            if (!_hub) return;
+            var on = Tracked == guardianId;
+            if (!GameUi.Button(r, on ? "Stop guiding" : "Show the way")) return;
+            Tracked = on ? null : guardianId;
+            if (!on) _page = Page.None;
+        }
+
         /// <summary>The help page (H): opens it, or closes it if it is open.</summary>
         public void ToggleHelp() => Toggle(Page.Help);
         public bool SigningIn => _page == Page.SignIn;
@@ -214,7 +230,8 @@ namespace TheArtifacts.PC.Game
             Row("I", "Equipment: drag an item onto its slot");
             Row("K", "Skills: choose which button casts which skill");
             Row("S", "Stats");
-            Row("Tab", "Quests: every Guardian and its story");
+            Row("Tab", "Quests: every Guardian, its story, and Show the way");
+            Row("M", "Map of the campus");
             y += 10f;
             Head("In a fight");
             Row("Arrow keys", "Move (or hold the mouse button on the floor)");
@@ -338,6 +355,9 @@ namespace TheArtifacts.PC.Game
                 var state = Progress.State(profile, g.Id, DateTime.UtcNow);
                 var unlocked = state == DungeonState.Open;
                 GameUi.Panel(box, unlocked ? 0.95f : 0.8f, unlocked ? GameUi.Gold : new Color(1f, 1f, 1f, 0.12f));
+                // On the campus: the way to its landmark, whatever its state (a locked one is opened by going there).
+                GuideButton(new Rect(box.xMax - (unlocked ? 290f : 160f), box.y + 66f, 140f, 44f), g.Id);
+                var textWidth = box.width - (_hub ? unlocked ? 330f : 200f : 180f);
                 GUI.Label(new Rect(box.x + 14f, box.y + 6f, 600f, 30f), g.Name, _cardTitle);
                 GUI.Label(new Rect(box.x + 14f, box.y + 6f, box.width - 28f, 30f), g.Landmark, GameUi.With(_small, anchor: TextAnchor.MiddleRight));
                 if (unlocked)
@@ -346,7 +366,7 @@ namespace TheArtifacts.PC.Game
                     GUI.Label(new Rect(box.x + 14f, box.y + 38f, 600f, 20f),
                         $"Unlocked   wins {record.Wins}   failed attempts since last win {record.FailedSinceWin}   " +
                         (g.LootPool.Count > 0 ? $"drops: {string.Join(", ", g.LootPool.Select(id => PrototypeContent.Artifact(id).Name))}" : "the last fight"), _small);
-                    GUI.Label(new Rect(box.x + 14f, box.y + 62f, box.width - 180f, 80f), g.StoryCard, _wrap);
+                    GUI.Label(new Rect(box.x + 14f, box.y + 62f, textWidth, 80f), g.StoryCard, _wrap);
                     if (GameUi.Button(new Rect(box.xMax - 140f, box.y + 66f, 120f, 44f), "Fight", primary: true)) _startFight(g.Id);
                 }
                 else if (state == DungeonState.Resting)
@@ -366,7 +386,7 @@ namespace TheArtifacts.PC.Game
                             ? $"The Guardian has returned. Visit the {g.Landmark} in the mobile game to challenge it again."
                             : $"Locked. Visit the {g.Landmark} in the mobile game to open this dungeon.", _label);
                     // Stands in for the mobile game's check-in until it exists (GDD 6.1 first cut).
-                    if (GameUi.Button(new Rect(box.xMax - 190f, box.y + 66f, 170f, 44f), "Simulate visit (dev)")) SimulateVisit(g.Id);
+                    if (GameUi.Button(new Rect(box.xMax - (_hub ? 340f : 190f), box.y + 66f, 170f, 44f), "Simulate visit (dev)")) SimulateVisit(g.Id);
                 }
                 y += 140f;
             }

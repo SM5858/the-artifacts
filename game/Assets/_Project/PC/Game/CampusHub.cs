@@ -19,7 +19,7 @@ namespace TheArtifacts.PC.Game
     /// a statue at its landmark, with a ring and a beam of light showing whether its dungeon is locked, open, or resting.
     /// The quest list stays as the fallback (Tab).
     /// </summary>
-    public sealed class CampusHub
+    public sealed partial class CampusHub
     {
         /// <summary>World metres per map unit (the map PDF's points): about half of real size (a quarter until 2026-11-28, too cramped for her).</summary>
         const float MetresPerUnit = 0.5f;
@@ -314,6 +314,7 @@ namespace TheArtifacts.PC.Game
             var unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? lit;
             var map = new Material(unlit);
             var texture = LoadMap();
+            _mapTexture = texture;
             if (texture != null) map.SetTexture("_BaseMap", texture);
             else map.SetColor("_BaseColor", new Color(0.55f, 0.7f, 0.55f));
             // The ground close up [2026-12-01, the student: the map alone was too plain underfoot]: the map still gives
@@ -483,6 +484,8 @@ namespace TheArtifacts.PC.Game
             _root.localScale = Vector3.one;
             _root.localPosition = -Local(landmark.x, landmark.y) + Vector3.down * 0.03f;  // just under the arena's effects
             foreach (var go in _landmarkProps) go.SetActive(false);
+            if (_arrow != null) _arrow.gameObject.SetActive(false);
+            FullMap = false;
             CutStructures(arenaRadius);
 
             _fog = (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
@@ -946,6 +949,7 @@ namespace TheArtifacts.PC.Game
         /// <param name="showcase">The equipment page is open: frame her full length on the left of the screen (the page takes the right).</param>
         public void LateUpdate(Camera camera, PlayerProfile profile, float dt, bool showcase = false)
         {
+            UpdateArrow(hidden: showcase || profile == null);
             var pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 3f);
             foreach (var mark in _landmarks)
             {
@@ -1068,8 +1072,10 @@ namespace TheArtifacts.PC.Game
                 GameUi.Banner(new Rect(w * 0.5f - width * 0.5f, 20f, width, 38f), text, GameUi.Blue);
             }
 
+            DrawMaps(w, h, profile);
+
             // The keys, along the bottom.
-            var hints = new[] { ("Arrows", "Walk"), ("I", "Equipment"), ("K", "Skills"), ("S", "Stats"), ("Tab", "Quests"), ("H", "Help") };
+            var hints = new[] { ("Arrows", "Walk"), ("I", "Equipment"), ("K", "Skills"), ("S", "Stats"), ("Tab", "Quests"), ("M", "Map"), ("H", "Help") };
             var total = hints.Sum(k => GameUi.KeyHintWidth(k.Item1, k.Item2)) - 18f;
             var help = new Rect(w * 0.5f - total * 0.5f - 18f, h - 42f, total + 36f, 34f);
             GameUi.Strip(help);
