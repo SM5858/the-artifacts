@@ -6,8 +6,8 @@ using UnityEngine;
 
 namespace TheArtifacts.PC.Game
 {
-    // Finding the way on the campus [DECIDED 2026-12-03 by the student]: a small see-through map in the top left with
-    // her place on it, the whole map on M, and, for the Guardian she chose in the quest list, an arrow on the ground
+    // Finding the way on the campus [DECIDED 2026-12-03 by the student]: a small see-through map in the top left of
+    // the ground round her, which follows her, the whole map on M, and, for the Guardian she chose in the quest list, an arrow on the ground
     // before her that points the way (as the crow flies: it does not go round buildings).
     public sealed partial class CampusHub
     {
@@ -18,8 +18,10 @@ namespace TheArtifacts.PC.Game
 
         /// <summary>The part of the map the maps show, in map units: the campus she can walk, with a margin.</summary>
         static readonly Rect MapView = Rect.MinMaxRect(352f, 262f, 673f, 828f);
+        /// <summary>The small map shows this many map units across (60 m), round her; it follows her and stops at the campus's edge.</summary>
+        const float MiniSpan = 120f;
 
-        Texture2D _mapTexture;
+        Texture2D _mapTexture, _mapMono;
         static Texture2D _pointer;
         Transform _arrow;
         Material _arrowMaterial;
@@ -100,9 +102,14 @@ namespace TheArtifacts.PC.Game
         {
             _mapName ??= GameUi.With(GameUi.Bold, size: 14, anchor: TextAnchor.MiddleLeft);
             _mapSmall ??= GameUi.With(GameUi.Small, size: 13);
-            const float miniHeight = 224f;
-            var mini = new Rect(16f, 88f, miniHeight * MapView.width / MapView.height, miniHeight);
-            DrawMap(mini, profile, 0.72f, names: false);
+            var mini = new Rect(16f, 88f, 200f, 200f);
+            var her = ToMap(_player.position);
+            var half = MiniSpan * 0.5f;
+            var near = new Rect(0f, 0f, MiniSpan, MiniSpan)
+            {
+                center = new Vector2(Mathf.Clamp(her.x, MapView.xMin + half, MapView.xMax - half), Mathf.Clamp(her.y, MapView.yMin + half, MapView.yMax - half)),
+            };
+            DrawMap(mini, near, profile, 0.5f, names: false);
             var distance = TrackedDistance();
             if (distance >= 0f)
             {
@@ -122,29 +129,45 @@ namespace TheArtifacts.PC.Game
             GameUi.Panel(frame, 0.9f);
             GUI.Label(new Rect(frame.x + 16f, frame.y + 6f, 240f, 32f), "Campus Map", GameUi.With(GameUi.Title, size: 20));
             GameUi.KeyHint(frame.xMax - 84f, frame.y + 11f, "M", "Close");
-            DrawMap(full, profile, 0.95f, names: true);
+            DrawMap(full, MapView, profile, 0.95f, names: true);
         }
 
-        void DrawMap(Rect r, PlayerProfile profile, float alpha, bool names)
+        /// <summary>The part <paramref name="view"/> of the map (map units) in the rectangle <paramref name="r"/>.</summary>
+        void DrawMap(Rect r, Rect view, PlayerProfile profile, float alpha, bool names)
         {
             GameUi.Fill(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, alpha * 0.9f), 4f);
-            if (_mapTexture != null)
+            // The small map is plain [2026-12-03, the student]: one tone in a few steps, and more see-through.
+            var picture = names ? _mapTexture : MonoMap();
+            if (picture != null)
             {
-                Vector2 low = Uv(MapView.xMin, MapView.yMax), high = Uv(MapView.xMax, MapView.yMin);
+                Vector2 low = Uv(view.xMin, view.yMax), high = Uv(view.xMax, view.yMin);
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-                GUI.DrawTextureWithTexCoords(r, _mapTexture, Rect.MinMaxRect(low.x, low.y, high.x, high.y));
+                GUI.DrawTextureWithTexCoords(r, picture, Rect.MinMaxRect(low.x, low.y, high.x, high.y));
                 GUI.color = old;
             }
-            GameUi.Outline(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), GameUi.GoldDim, 1.5f, 4f);
+            // Only the whole map is framed; the small one has no edge line.
+            if (names) GameUi.Outline(new Rect(r.x - 3f, r.y - 3f, r.width + 6f, r.height + 6f), GameUi.GoldDim, 1.5f, 4f);
 
             Vector2 At(Vector2 map) => new Vector2(
-                r.x + Mathf.Clamp01((map.x - MapView.xMin) / MapView.width) * r.width,
-                r.y + Mathf.Clamp01((map.y - MapView.yMin) / MapView.height) * r.height);
-            var size = names ? 14f : 9f;
+                r.x + (map.x - view.xMin) / view.width * r.width,
+                r.y + (map.y - view.yMin) / view.height * r.height);
+            var me = At(ToMap(_player.position));
+            var inside = new Rect(r.x + 7f, r.y + 7f, r.width - 14f, r.height - 14f);
+            var size = names ? 14f : 10f;
             foreach (var (id, x, y, _) in Landmarks)
             {
                 var p = At(new Vector2(x, y));
+                if (!inside.Contains(p))
+                {
+                    // Off this part of the map: only the one she is guided to shows, held at the edge on the line from her to it.
+                    if (id != Tracked) continue;
+                    var d = p - me;
+                    var t = 1f;
+                    if (d.x > 0f) t = Mathf.Min(t, (inside.xMax - me.x) / d.x); else if (d.x < 0f) t = Mathf.Min(t, (inside.xMin - me.x) / d.x);
+                    if (d.y > 0f) t = Mathf.Min(t, (inside.yMax - me.y) / d.y); else if (d.y < 0f) t = Mathf.Min(t, (inside.yMin - me.y) / d.y);
+                    p = me + d * Mathf.Max(0f, t);
+                }
                 var state = profile != null ? Progress.State(profile, id, DateTime.UtcNow) : DungeonState.Locked;
                 if (id == Tracked)
                 {
@@ -165,7 +188,6 @@ namespace TheArtifacts.PC.Game
             }
 
             // Her: a pointer turned the way she faces (north is up, as on the map).
-            var me = At(ToMap(_player.position));
             var facing = _root.InverseTransformDirection(_player.forward);
             var angle = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
             var saved = GUI.matrix;
@@ -174,6 +196,32 @@ namespace TheArtifacts.PC.Game
             var s = names ? 22f : 16f;
             GUI.DrawTexture(new Rect(me.x - s * 0.5f, me.y - s * 0.5f, s, s), Pointer());
             GUI.matrix = saved;
+        }
+
+        /// <summary>The map in one slate tone, its light and dark cut to four steps (made once, from the ground's map).</summary>
+        Texture2D MonoMap()
+        {
+            if (_mapMono != null || _mapTexture == null) return _mapMono;
+            // Through a render texture, so it works whether or not the map's pixels can be read; half size is plenty.
+            int w = Mathf.Max(1, _mapTexture.width / 2), h = Mathf.Max(1, _mapTexture.height / 2);
+            var target = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(_mapTexture, target);
+            var active = RenderTexture.active;
+            RenderTexture.active = target;
+            _mapMono = new Texture2D(w, h, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp };
+            _mapMono.ReadPixels(new Rect(0f, 0f, w, h), 0, 0);
+            RenderTexture.active = active;
+            RenderTexture.ReleaseTemporary(target);
+            var px = _mapMono.GetPixels32();
+            Color dark = new Color(0.10f, 0.13f, 0.19f), light = new Color(0.72f, 0.78f, 0.86f);
+            for (var i = 0; i < px.Length; i++)
+            {
+                var grey = (0.299f * px[i].r + 0.587f * px[i].g + 0.114f * px[i].b) / 255f;
+                px[i] = Color.Lerp(dark, light, Mathf.Round(grey * 3f) / 3f);
+            }
+            _mapMono.SetPixels32(px);
+            _mapMono.Apply();
+            return _mapMono;
         }
 
         /// <summary>A small arrowhead pointing up: white with a dark edge, so it shows on lawn and paving alike.</summary>
