@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TheArtifacts.Core.Combat;
+using TheArtifacts.PC.Game;
+using UnityEngine;
+
+namespace TheArtifacts.PC.Combat
+{
+    /// <summary>
+    /// The training fight's lessons [DECIDED 2026-12-03 by the student: a practice fight for a first-time player]:
+    /// one thing at a time against the Lion's Echo (PrototypeContent.TrainingGuardian), which stands still until the
+    /// lesson needs it to attack and cannot fall, nor she, until the last lesson. Each lesson ends when the player
+    /// has done what it asks; nothing is timed. It watches the fight's events and sets the fight's training rules.
+    /// </summary>
+    public sealed class TrainingFight
+    {
+        sealed class Lesson
+        {
+            public string Title;
+            public Func<string> Text;
+            /// <summary>What it asks for, each with how far along it is (0 to 1).</summary>
+            public Func<(string what, float done)[]> Goals;
+            public Action Enter, Tick;
+        }
+
+        /// <summary>The fight's rules while it is a training fight; give them to the fight (CombatSim.Training).</summary>
+        public readonly TrainingRules Rules = new TrainingRules { GuardianHolds = true, PlayerHpFloor = 1f };
+
+        const float Praise = 1.4f, MinLesson = 5f;
+        const string Attack = "slam";
+
+        readonly Func<Ability, string> _key;
+        readonly Lesson[] _lessons;
+        CombatSim _sim;
+        int _index, _cursor;
+        /// <summary>When the current lesson's goals were all met (real time); it gives way to the next a moment later.</summary>
+        float _metAt = -1f;
+        /// <summary>When the current lesson began (real time).</summary>
+        float _lessonAt;
+        // What the player has done in the current lesson.
+        float _walked;
+        Vec2 _last;
+        int _autoHits, _avoided;
+        bool _hitThisAttack, _attackOut;
+        float _nextAttack;
+        readonly HashSet<string> _used = new HashSet<string>();
+
+        /// <param name="key">The button a skill is on in this fight ("Q"), for the lessons' texts.</param>
+        public TrainingFight(Func<Ability, string> key)
+        {
+            _key = key;
+            string K(Ability a) => $"<b>{_key(a)}</b>";
+            float Used(Ability a) => _used.Contains(a.ToString()) ? 1f : 0f;
+            _lessons = new[]
+            {
+                new Lesson
+                {
+                    Title = "Move",
+                    Text = () => "Walk with the <b>arrow keys</b>, or hold the mouse button on the ground where you want to go.",
+                    Goals = () => new[] { ("Walk around", _walked / 8f) },
+                },
+                new Lesson
+                {
+                    Title = "Attack",
+                    Text = () => "Press <b>A</b> to turn auto-attack on, then walk up to the Echo. You strike by yourself while it is within reach.",
+                    Goals = () => new[] { ("Land three hits", _autoHits / 3f) },
+                },
+                new Lesson
+                {
+                    Title = "Sword skills",
+                    Text = () => $"{K(Ability.DoubleStrike)} Double Strike cuts twice. {K(Ability.Lunge)} Lunge leaps onto the Echo from a distance. " +
+                                 "A skill's slot goes dark after use: that is its cooldown.",
+                    Goals = () => new[] { ("Use Double Strike", Used(Ability.DoubleStrike)), ("Use Lunge", Used(Ability.Lunge)) },
+                },
+                new Lesson
+                {
+                    Title = "Avoid its attack",
+                    Text = () => "Now the Echo strikes back. <b>Red on the floor</b> shows where its attack will land. " +
+                                 $"Stay near it, and when the red appears walk out of it, or press {K(Ability.Evade)} to dash through.",
+                    Goals = () => new[] { ("Avoid two attacks", _avoided / 2f) },
+                    Tick = Attacks,
+                },
+                new Lesson
+                {
+                    Title = "The opening",
+                    Text = () => "Right after its attack the Echo <b>glows green</b>: it is open. Avoid the attack, then press " +
+                                 $"{K(Ability.UltimateSlash)} while it is green: Ultimate Slash, your strongest blow.",
+                    Goals = () => new[] { ("Use Ultimate Slash while it glows green", Used(Ability.UltimateSlash)) },
+                    Enter = () => Rules.LongerRecovery = 2.5f,
+                    Tick = Attacks,
+                },
+                new Lesson
+                {
+                    Title = "Spells",
+                    Text = () => $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
+                                 $"Hold {K(Ability.FireBolt)}, aim with the mouse, and release: Fire Bolt.",
+                    Goals = () => new[] { ("Cast Lightning near the Echo", Used(Ability.LightningBolt)), ("Cast Fire Bolt", Used(Ability.FireBolt)) },
+                    Enter = () => Rules.LongerRecovery = 0f,
+                },
+                new Lesson
+                {
+                    Title = "Defeat the Echo",
+                    Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down.",
+                    Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
+                    Enter = () =>
+                    {
+                        _finishFrom = _sim.GuardianHp;
+                        Rules.GuardianHolds = false;
+                        Rules.GuardianHpFloor = 0f;
+                    },
+                },
+            };
+        }
+
+        float _finishFrom;
+
+        /// <summary>The fight these lessons run in; call once it exists (its Training must be <see cref="Rules"/>).</summary>
+        public void Begin(CombatSim sim)
+        {
+            _sim = sim;
+            _lessonAt = Time.time;
+            _last = sim.PlayerPosition;
+            // It cannot fall before the last lesson, and keeps enough health for that one to be a short fight.
+            Rules.GuardianHpFloor = sim.GuardianMaxHp * 0.45f;
+        }
+
+        public int Number => _index + 1;
+        public int Count => _lessons.Length;
+        public string Title => _lessons[_index].Title;
+        public string Text => _lessons[_index].Text();
+        public (string what, float done)[] Goals => _lessons[_index].Goals();
+        /// <summary>The lesson's goals are met and the next is about to begin.</summary>
+        public bool Praised => _metAt >= 0f && _index < _lessons.Length - 1;
+
+        /// <summary>The Echo attacks whenever it is free and she is near, and each attack she is not hit by counts.</summary>
+        void Attacks()
+        {
+            Rules.GuardianHolds = true;
+            if (_attackOut || _sim.Time < _nextAttack || _sim.DistanceToGuardian > 7f) return;
+            if (_sim.CastNow(Attack))
+            {
+                _attackOut = true;
+                _hitThisAttack = false;
+            }
+        }
+
+        /// <summary>Each frame of the fight, after it has stepped.</summary>
+        public void Update()
+        {
+            if (_sim == null) return;
+            _walked += Vec2.Distance(_sim.PlayerPosition, _last);
+            _last = _sim.PlayerPosition;
+            for (; _cursor < _sim.Events.Count; _cursor++)
+            {
+                var e = _sim.Events[_cursor];
+                switch (e.Type)
+                {
+                    case CombatEventType.GuardianDamaged when e.Id == "auto": _autoHits++; break;
+                    case CombatEventType.AbilityUsed: _used.Add(e.Id); break;
+                    case CombatEventType.PlayerDamaged: _hitThisAttack = true; break;
+                    case CombatEventType.RecoveryStarted when _attackOut:
+                        _attackOut = false;
+                        if (!_hitThisAttack) _avoided++;
+                        _nextAttack = e.Time + e.Amount + 1.2f;
+                        break;
+                }
+            }
+            if (_sim.Outcome != CombatOutcome.Ongoing) return;
+            var lesson = _lessons[_index];
+            if (_metAt < 0f)
+            {
+                lesson.Tick?.Invoke();
+                if (_index < _lessons.Length - 1 && lesson.Goals().All(g => g.done >= 1f)) _metAt = Time.time;
+            }
+            // A lesson stays long enough to be read, even when what it asks was done at once.
+            else if (Time.time - _metAt >= Praise && Time.time - _lessonAt >= MinLesson) Next();
+        }
+
+        void Next()
+        {
+            _metAt = -1f;
+            _lessonAt = Time.time;
+            _index++;
+            _walked = 0f;
+            _autoHits = _avoided = 0;
+            _used.Clear();
+            _attackOut = false;
+            _nextAttack = _sim.Time + 1.5f;
+            Rules.GuardianHolds = true;
+            _lessons[_index].Enter?.Invoke();
+        }
+
+        GUIStyle _step, _title, _goal;
+
+        /// <summary>The lesson's card, top left: which lesson, what to do, and how far along she is.</summary>
+        public void Draw(float w, float h)
+        {
+            _step ??= GameUi.With(GameUi.Small, size: 13, color: GameUi.Gold);
+            _title ??= GameUi.With(GameUi.Title, size: 24);
+            _goal ??= GameUi.With(GameUi.Label, size: 15);
+            const float width = 400f;
+            var text = Text;
+            var textHeight = GameUi.Wrap.CalcHeight(new GUIContent(text), width - 40f);
+            var goals = Goals;
+            var r = new Rect(16f, 16f, width, 76f + textHeight + goals.Length * 28f + 36f);
+            GameUi.Panel(r, 0.9f, Praised ? GameUi.Good : GameUi.Gold);
+            GUI.Label(new Rect(r.x + 20f, r.y + 10f, width - 40f, 18f), $"TRAINING   {Number} / {Count}", _step);
+            GUI.Label(new Rect(r.x + 20f, r.y + 28f, width - 40f, 34f), Title, _title);
+            GUI.Label(new Rect(r.x + 20f, r.y + 66f, width - 40f, textHeight), text, GameUi.Wrap);
+            var y = r.y + 76f + textHeight;
+            foreach (var (what, done) in goals)
+            {
+                var met = done >= 1f;
+                var box = new Rect(r.x + 20f, y + 3f, 18f, 18f);
+                GameUi.Inset(box);
+                if (met) GameUi.Fill(new Rect(box.x + 4f, box.y + 4f, 10f, 10f), GameUi.Good, 2f);
+                else if (done > 0f) GameUi.Fill(new Rect(box.x + 4f, box.y + 4f, 10f * Mathf.Clamp01(done), 10f), GameUi.Gold, 2f);
+                _goal.normal.textColor = met ? GameUi.Good : GameUi.Text;
+                GUI.Label(new Rect(box.xMax + 10f, y, width - 70f, 24f), what, _goal);
+                y += 28f;
+            }
+            if (Praised) GUI.Label(new Rect(r.x + 20f, r.yMax - 32f, width - 40f, 22f), "Well done.", GameUi.With(GameUi.Bold, color: GameUi.Good));
+            else GameUi.KeyHint(r.x + 20f, r.yMax - 32f, "Esc", "Skip the training");
+        }
+    }
+}

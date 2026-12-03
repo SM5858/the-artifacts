@@ -10,14 +10,17 @@ namespace TheArtifacts.PC.Game
 {
     /// <summary>
     /// The PC screens around a fight (GDD 9): sign in, the quest list with each landmark's story card, and equipment.
-    /// IMGUI, drawn by the combat scene at the 1280×720 reference size.
+    /// IMGUI, drawn by the combat scene at the 1280×720 reference size, in the game's one look (<see cref="GameUi"/>).
+    /// It also holds what a first-time player is shown: the offer of the training fight, and the help page (H).
     /// </summary>
     public sealed class PcFrontEnd
     {
         /// <summary>None: no page is open, the campus hub is showing.</summary>
-        enum Page { None, SignIn, Quests, Equipment, Stats, Skills, Ending }
+        enum Page { None, SignIn, Quests, Equipment, Stats, Skills, Ending, Help }
 
         readonly Action<string> _startFight;
+        /// <summary>Starts the training fight (the welcome card's and the help page's button); null where there is none.</summary>
+        readonly Action _startTraining;
         /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
         readonly bool _hub;
         Page _page;
@@ -25,12 +28,13 @@ namespace TheArtifacts.PC.Game
         bool _online, _busy;
         /// <summary>The Guardian whose story card is open after an unlock, or null.</summary>
         string _card;
-        GUIStyle _label, _title, _wrap, _small, _faint, _tile, _bonus, _faintLabel, _wrapPlain;
+        GUIStyle _label, _title, _wrap, _small, _faint, _tile, _bonus, _faintLabel, _wrapPlain, _cardTitle, _bigTitle, _centreBody;
 
         /// <param name="startFight">Called with a Guardian id when the player picks a quest.</param>
-        public PcFrontEnd(Action<string> startFight, bool hub = false)
+        public PcFrontEnd(Action<string> startFight, bool hub = false, Action startTraining = null)
         {
             _startFight = startFight;
+            _startTraining = startTraining;
             _hub = hub;
             _online = Accounts.Online != null;
             _page = GameSession.SignedIn ? Home : Page.SignIn;
@@ -39,7 +43,28 @@ namespace TheArtifacts.PC.Game
         Page Home => _hub ? Page.None : Page.Quests;
 
         /// <summary>A page or the story card is open (with the hub, nothing is open while she walks the campus).</summary>
-        public bool Open => _page != Page.None || _card != null;
+        public bool Open => _page != Page.None || _card != null || Welcoming;
+        /// <summary>
+        /// The welcome card is up: a new account, on its home screen, is offered the training fight (Progress.NeedsTutorial).
+        /// </summary>
+        public bool Welcoming => _startTraining != null && GameSession.SignedIn && !_busy && (_page == Page.None || _page == Page.Quests)
+            && _card == null && Progress.NeedsTutorial(GameSession.Profile);
+
+        /// <summary>The welcome card's first button (Enter): the training fight.</summary>
+        public void BeginTraining()
+        {
+            _page = Home;
+            _startTraining?.Invoke();
+        }
+
+        /// <summary>The welcome card's second button (Esc): no training; it stays on the help page (H).</summary>
+        public void SkipTraining()
+        {
+            if (Progress.FinishTutorial(GameSession.Profile)) SaveEquip(null);
+        }
+
+        /// <summary>The help page (H): opens it, or closes it if it is open.</summary>
+        public void ToggleHelp() => Toggle(Page.Help);
         public bool SigningIn => _page == Page.SignIn;
 
         public void ShowQuests() => _page = GameSession.SignedIn ? Page.Quests : Page.SignIn;
@@ -68,71 +93,183 @@ namespace TheArtifacts.PC.Game
         /// <summary>The simulated landmark visit (stands in for the mobile check-in): opens the dungeon and shows its story card.</summary>
         public void Visit(string guardianId) => SimulateVisit(guardianId);
 
-        public void Draw(float w, float h, GUIStyle label)
+        public void Draw(float w, float h)
         {
-            _label ??= new GUIStyle(label) { alignment = TextAnchor.MiddleLeft };
-            _title ??= new GUIStyle(label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            _wrap ??= new GUIStyle(label) { wordWrap = true, alignment = TextAnchor.UpperLeft, fontStyle = FontStyle.Italic };
-            _small ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleLeft };
-            _faint ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.35f) } };
-            _bonus ??= new GUIStyle(label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(0.45f, 0.95f, 0.45f) } };
-            _faintLabel ??= new GUIStyle(label) { fontSize = 12, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(1f, 1f, 1f, 0.6f) } };
-            _wrapPlain ??= new GUIStyle(label) { fontSize = 13, wordWrap = true, alignment = TextAnchor.UpperLeft };
-            _tile ??= new GUIStyle(label) { fontSize = 13, fontStyle = FontStyle.Bold, wordWrap = true, alignment = TextAnchor.UpperLeft };
+            _label ??= GameUi.Label;
+            _title ??= GameUi.Title;
+            _wrap ??= GameUi.WrapItalic;
+            _small ??= GameUi.Small;
+            _faint ??= GameUi.With(GameUi.SmallCenter, color: GameUi.Faint);
+            _bonus ??= GameUi.With(GameUi.Bold, size: 15, color: GameUi.Good);
+            _faintLabel ??= GameUi.SmallCenter;
+            _wrapPlain ??= GameUi.Wrap;
+            _tile ??= GameUi.With(GameUi.Tile, anchor: TextAnchor.UpperLeft);
+            _cardTitle ??= GameUi.With(GameUi.Title, size: 22);
+            _bigTitle ??= GameUi.With(GameUi.Title, size: 44, anchor: TextAnchor.MiddleCenter);
+            _centreBody ??= GameUi.With(GameUi.Wrap, size: 17, anchor: TextAnchor.UpperCenter);
 
             var panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
             if (_page == Page.None)
             {
                 if (_card != null) StoryCard(w, h);
-                if (_status != null || GameSession.SaveError != null)
-                    GUI.Label(new Rect(panel.x, 80f, panel.width, 24f), GameSession.SaveError != null ? $"Not saved: {GameSession.SaveError}" : _status, _label);
+                else if (Welcoming) WelcomeCard(w, h);
+                if (_status != null || GameSession.SaveError != null) StatusLine(w, 150f);
                 return;
             }
             // On campus the equipment page leaves the left of the screen to the character.
             // The stats and skill windows also lie over the campus, which stays in view.
             if (!(_hub && (_page == Page.Equipment || _page == Page.Stats || _page == Page.Skills)))
-                Fill(new Rect(0f, 0f, w, h), new Color(0.03f, 0.03f, 0.05f, 0.82f));
-            panel = new Rect(w * 0.5f - 420f, 40f, 840f, h - 80f);
+                GameUi.Veil(w, h, _page == Page.SignIn ? 0.55f : 0.8f);
             GUI.enabled = !_busy;
             switch (_page)
             {
-                case Page.SignIn: SignIn(panel); break;
+                case Page.SignIn: SignIn(w, h); break;
                 case Page.Quests: Quests(panel); break;
                 case Page.Equipment: Equipment(new Rect(0f, 0f, w, h)); break;
                 case Page.Stats: StatsPage(); break;
                 case Page.Skills: SkillsPage(new Rect(0f, 0f, w, h)); break;
                 case Page.Ending: Ending(w, h); break;
+                case Page.Help: if (DrawHelp(w, h, Progress.SkillKeys(GameSession.Profile), inFight: false)) _page = Home; break;
             }
             GUI.enabled = true;
             if (_card != null) StoryCard(w, h);
+            else if (Welcoming) WelcomeCard(w, h);
 
-            var status = _busy ? "Working..." : GameSession.SaveError != null ? $"Not saved: {GameSession.SaveError}" : _status;
-            if (status != null) GUI.Label(new Rect(panel.x, panel.yMax - 28f, panel.width, 24f), status, _label);
+            if (_busy || _status != null || GameSession.SaveError != null) StatusLine(w, h - 34f);
+        }
+
+        /// <summary>What went wrong (a refused equip, a failed save, a wrong password), on a strip of its own.</summary>
+        void StatusLine(float w, float y)
+        {
+            var failed = GameSession.SaveError != null;
+            var text = _busy ? "Working..." : failed ? $"Not saved: {GameSession.SaveError}" : _status;
+            if (text == null) return;
+            var width = Mathf.Min(w - 40f, GameUi.Center.CalcSize(new GUIContent(text)).x + 48f);
+            GameUi.Banner(new Rect(w * 0.5f - width * 0.5f, y, width, 28f), text, _busy ? GameUi.Blue : GameUi.Bad);
+        }
+
+        // ---------------- Welcome and help (for a first-time player) ----------------
+
+        /// <summary>Shown once to a new account: the offer of the training fight [DECIDED 2026-12-03 by the student].</summary>
+        void WelcomeCard(float w, float h)
+        {
+            GameUi.Veil(w, h, 0.55f);
+            var r = new Rect(w * 0.5f - 310f, h * 0.5f - 170f, 620f, 340f);
+            GameUi.Panel(r, 0.97f, GameUi.Gold);
+            GUI.Label(new Rect(r.x, r.y + 22f, r.width, 44f), "Welcome, Traveler", GameUi.With(_bigTitle, size: 34));
+            GameUi.Fill(new Rect(r.x + 60f, r.y + 72f, r.width - 120f, 1f), GameUi.GoldDim);
+            GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
+                "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
+                "studies whoever comes to take it.\n\n" +
+                "Before you face one, the ring can call up an echo of the Lion to practise on. It takes about two minutes.", _centreBody);
+            if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 260f, 44f), "Begin training   (Enter)", primary: true)) BeginTraining();
+            if (GameUi.Button(new Rect(r.center.x + 50f, r.yMax - 70f, 180f, 44f), "Skip   (Esc)")) SkipTraining();
+        }
+
+        static readonly (string id, string name)[] HelpSkills =
+        {
+            (nameof(Ability.DoubleStrike), "Double Strike: two quick cuts"),
+            (nameof(Ability.Evade), "Evade: dash through an attack"),
+            (nameof(Ability.Lunge), "Lunge: leap onto the Guardian"),
+            (nameof(Ability.UltimateSlash), "Ultimate Slash: only while it glows green"),
+            (nameof(Ability.LightningBolt), "Lightning: a burst around you"),
+            (nameof(Ability.FireBolt), "Fire Bolt: hold, aim with the mouse, release"),
+            (nameof(Ability.ManaBolt), "Mana Bolt: a weak bolt that always lands"),
+        };
+
+        /// <summary>
+        /// The help page (H, on the campus and in a fight): the keys, and how a fight works. The skill keys shown are
+        /// the player's own layout. Returns true when its Close button was pressed.
+        /// </summary>
+        public bool DrawHelp(float w, float h, string[] skillKeys, bool inFight)
+        {
+            var r = new Rect(w * 0.5f - 540f, h * 0.5f - 320f, 1080f, 640f);
+            GameUi.Panel(r, 0.97f);
+            GameUi.Header(r, "How to Play");
+            var close = GameUi.Button(new Rect(r.xMax - 156f, r.y + 14f, 136f, 32f), inFight ? "Resume   (H)" : "Close   (H)");
+            if (!inFight && _startTraining != null && GameUi.Button(new Rect(r.xMax - 336f, r.y + 14f, 170f, 32f), "Replay training"))
+            {
+                _page = Home;
+                _startTraining();
+            }
+            var heading = _cardTitle;
+            float x = r.x + 28f, y = r.y + 70f;
+            void Head(string text)
+            {
+                GUI.Label(new Rect(x, y, 480f, 28f), text, heading);
+                y += 34f;
+            }
+            void Row(string key, string what)
+            {
+                var kw = Mathf.Max(30f, 14f + key.Length * 9f);
+                GameUi.Key(new Rect(x, y, kw, 22f), key);
+                GUI.Label(new Rect(x + Mathf.Max(kw + 10f, 150f), y - 1f, 340f, 24f), what, _label);
+                y += 28f;
+            }
+
+            Head("On the campus");
+            Row("Arrow keys", "Walk");
+            Row("Right-drag", "Turn the camera (or Option + drag); the wheel zooms");
+            Row("Enter", "Challenge the Guardian at a pillar of light");
+            Row("I", "Equipment: drag an item onto its slot");
+            Row("K", "Skills: choose which button casts which skill");
+            Row("S", "Stats");
+            Row("Tab", "Quests: every Guardian and its story");
+            y += 10f;
+            Head("In a fight");
+            Row("Arrow keys", "Move (or hold the mouse button on the floor)");
+            Row("A", "Auto-attack on or off");
+            Row("Left-click", "Aim at a weak point or an object; Esc clears it");
+
+            x = r.x + 560f;
+            y = r.y + 70f;
+            Head("Your skills");
+            foreach (var (id, name) in HelpSkills)
+            {
+                var i = Array.IndexOf(skillKeys, id);
+                Row(i < 0 ? "-" : Progress.SkillButtonNames[i], name);
+            }
+            y += 10f;
+            Head("How a fight works");
+            var tips = new[]
+            {
+                "<b>Red on the floor</b> is where the Guardian's attack will land. Walk out of it, or Evade through it.",
+                "<b>After its attack the Guardian glows green</b>: it is open. Your hits crit more, and Ultimate Slash works only then.",
+                "<b>Skills have cooldowns</b>, and spells cost MP (the blue bar), which comes back with time.",
+                "<b>The Guardian prepares for you</b>: it looks at what you wear and how often you have failed. Change your gear and it changes its plan.",
+                "<b>A win gives you one of its artifacts.</b> Wear it (I) to grow stronger and to gain its skill.",
+            };
+            foreach (var tip in tips)
+            {
+                var height = _wrapPlain.CalcHeight(new GUIContent(tip), 470f);
+                GameUi.Fill(new Rect(x, y + 7f, 5f, 5f), GameUi.Gold, 2.5f);
+                GUI.Label(new Rect(x + 16f, y, 470f, height), tip, _wrapPlain);
+                y += height + 8f;
+            }
+            return close;
         }
 
         // ---------------- Sign in ----------------
 
-        void SignIn(Rect panel)
+        void SignIn(float w, float h)
         {
-            GUILayout.BeginArea(new Rect(panel.x + 220f, panel.y + 80f, 400f, 360f));
-            GUILayout.Label("The Artifacts", _title, GUILayout.Height(40f));
-            GUILayout.Label("Sign in with the same account you use in the mobile game.", _small);
-            GUILayout.Space(16f);
-            GUILayout.Label("Username", _label);
-            _username = GUILayout.TextField(_username, AccountRules.MaxUsername, GUILayout.Height(26f));
-            GUILayout.Label("Password", _label);
-            _password = GUILayout.PasswordField(_password, '*', AccountRules.MaxPassword, GUILayout.Height(26f));
-            GUILayout.Space(8f);
+            var r = new Rect(w * 0.5f - 230f, h * 0.5f - 235f, 460f, 470f);
+            GameUi.Panel(r, 0.96f, GameUi.Gold);
+            GUI.Label(new Rect(r.x, r.y + 26f, r.width, 54f), "The Artifacts", _bigTitle);
+            GUI.Label(new Rect(r.x, r.y + 82f, r.width, 22f), "Sign in with the account you use in the mobile game.", _faintLabel);
+            GameUi.Fill(new Rect(r.x + 50f, r.y + 116f, r.width - 100f, 1f), GameUi.GoldDim);
+            float x = r.x + 50f, width = r.width - 100f, y = r.y + 134f;
+            GUI.Label(new Rect(x, y, width, 22f), "Username", _small);
+            _username = GameUi.TextField(new Rect(x, y + 24f, width, 34f), _username, AccountRules.MaxUsername);
+            GUI.Label(new Rect(x, y + 70f, width, 22f), "Password", _small);
+            _password = GameUi.TextField(new Rect(x, y + 94f, width, 34f), _password, AccountRules.MaxPassword, password: true);
             if (Accounts.Online != null)
-                _online = GUILayout.Toggle(_online, _online ? " Online account (Unity)" : " Offline account (this computer only)");
+                _online = GameUi.Toggle(new Rect(x, y + 142f, width, 28f), _online, _online ? "Online account (Unity)" : "Offline account (this computer only)");
             else
-                GUILayout.Label("Offline accounts only: the Authentication and Cloud Save packages are not installed.", _small);
-            GUILayout.Space(8f);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Sign in", GUILayout.Height(32f))) SubmitAsync(create: false);
-            if (GUILayout.Button("Create account", GUILayout.Height(32f))) SubmitAsync(create: true);
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+                GUI.Label(new Rect(x, y + 142f, width, 28f), "Offline accounts only (this computer).", _small);
+            if (GameUi.Button(new Rect(x, y + 190f, width * 0.5f - 6f, 42f), "Sign in", primary: true)) SubmitAsync(create: false);
+            if (GameUi.Button(new Rect(x + width * 0.5f + 6f, y + 190f, width * 0.5f - 6f, 42f), "Create account")) SubmitAsync(create: true);
+            GUI.Label(new Rect(x, y + 246f, width, 40f), "New here? Type a name and a password, then Create account.", GameUi.With(_faintLabel, size: 13));
         }
 
         async void SubmitAsync(bool create)
@@ -157,10 +294,10 @@ namespace TheArtifacts.PC.Game
         /// <summary>The course build's ending [DECIDED 2026-12-01 by the student: beating the Origin Sage ends the story].</summary>
         void Ending(float w, float h)
         {
-            Fill(new Rect(0f, 0f, w, h), new Color(0.02f, 0.02f, 0.04f, 0.94f));
+            GameUi.Veil(w, h, 0.94f);
             var column = new Rect(w * 0.5f - 360f, h * 0.5f - 250f, 720f, 500f);
-            var centredTitle = new GUIStyle(_title) { alignment = TextAnchor.MiddleCenter, fontSize = 34 };
-            var body = new GUIStyle(_wrapPlain) { alignment = TextAnchor.UpperCenter, fontSize = 16 };
+            var centredTitle = _bigTitle;
+            var body = _centreBody;
             GUI.Label(new Rect(column.x, column.y, column.width, 48f), "The Ring Is Yours", centredTitle);
             GUI.Label(new Rect(column.x, column.y + 70f, column.width, 240f),
                 "The Origin Sage lowers his staff.\n\n" +
@@ -169,9 +306,10 @@ namespace TheArtifacts.PC.Game
                 "not turn from me. I have my answer.\"\n\n" +
                 "He fades into the stone of the plaza. The ring is warm on your hand, and for the first time it is " +
                 "wholly yours. There are other cities, and other places that remember.", body);
-            GUI.Label(new Rect(column.x, column.y + 330f, column.width, 60f),
-                "THE ARTIFACTS\nThank you for playing. The Guardians will return, and so can you.", new GUIStyle(body) { fontStyle = FontStyle.Bold });
-            if (GUI.Button(new Rect(w * 0.5f - 110f, column.y + 420f, 220f, 44f), _hub ? "Back to campus (Esc)" : "Continue (Esc)")) _page = Home;
+            GameUi.Fill(new Rect(column.center.x - 120f, column.y + 322f, 240f, 1f), GameUi.GoldDim);
+            GUI.Label(new Rect(column.x, column.y + 336f, column.width, 30f), "The Artifacts", GameUi.With(_bigTitle, size: 24));
+            GUI.Label(new Rect(column.x, column.y + 368f, column.width, 30f), "Thank you for playing. The Guardians will return, and so can you.", body);
+            if (GameUi.Button(new Rect(w * 0.5f - 120f, column.y + 420f, 240f, 44f), _hub ? "Back to campus   (Esc)" : "Continue   (Esc)", primary: true)) _page = Home;
         }
 
         // ---------------- Quests ----------------
@@ -180,13 +318,13 @@ namespace TheArtifacts.PC.Game
         {
             var profile = GameSession.Profile;
             var build = Progress.Build(profile);
-            GUI.Label(new Rect(panel.x, panel.y, 500f, 36f), "Quests", _title);
+            GUI.Label(new Rect(panel.x, panel.y - 6f, 300f, 40f), "Quests", _title);
             GUI.Label(new Rect(panel.x, panel.y + 36f, 600f, 22f),
                 $"{GameSession.Account.Username} ({(GameSession.Account.IsOnline ? "online" : "offline")})   gear score {build.GearScore}   " +
                 $"{profile.UnlockedGuardians.Count}/{PrototypeContent.Guardians.Count} dungeons open", _small);
-            if (_hub && GUI.Button(new Rect(panel.xMax - 380f, panel.y + 4f, 120f, 30f), "Campus (Esc)")) _page = Page.None;
-            if (GUI.Button(new Rect(panel.xMax - 250f, panel.y + 4f, 120f, 30f), "Equipment")) _page = Page.Equipment;
-            if (GUI.Button(new Rect(panel.xMax - 120f, panel.y + 4f, 120f, 30f), "Sign out"))
+            if (_hub && GameUi.Button(new Rect(panel.xMax - 404f, panel.y + 2f, 136f, 32f), "Campus   (Esc)")) _page = Page.None;
+            if (GameUi.Button(new Rect(panel.xMax - 260f, panel.y + 2f, 126f, 32f), "Equipment")) _page = Page.Equipment;
+            if (GameUi.Button(new Rect(panel.xMax - 126f, panel.y + 2f, 126f, 32f), "Sign out"))
             {
                 GameSession.SignOut();
                 _page = Page.SignIn;
@@ -199,8 +337,9 @@ namespace TheArtifacts.PC.Game
                 var box = new Rect(panel.x, y, panel.width, 132f);
                 var state = Progress.State(profile, g.Id, DateTime.UtcNow);
                 var unlocked = state == DungeonState.Open;
-                Fill(box, unlocked ? new Color(0.14f, 0.12f, 0.08f, 0.95f) : new Color(0.08f, 0.08f, 0.09f, 0.95f));
-                GUI.Label(new Rect(box.x + 14f, box.y + 8f, 600f, 28f), $"{g.Landmark}: {g.Name}", _title);
+                GameUi.Panel(box, unlocked ? 0.95f : 0.8f, unlocked ? GameUi.Gold : new Color(1f, 1f, 1f, 0.12f));
+                GUI.Label(new Rect(box.x + 14f, box.y + 6f, 600f, 30f), g.Name, _cardTitle);
+                GUI.Label(new Rect(box.x + 14f, box.y + 6f, box.width - 28f, 30f), g.Landmark, GameUi.With(_small, anchor: TextAnchor.MiddleRight));
                 if (unlocked)
                 {
                     var record = Progress.Record(profile, g.Id);
@@ -208,7 +347,7 @@ namespace TheArtifacts.PC.Game
                         $"Unlocked   wins {record.Wins}   failed attempts since last win {record.FailedSinceWin}   " +
                         (g.LootPool.Count > 0 ? $"drops: {string.Join(", ", g.LootPool.Select(id => PrototypeContent.Artifact(id).Name))}" : "the last fight"), _small);
                     GUI.Label(new Rect(box.x + 14f, box.y + 62f, box.width - 180f, 80f), g.StoryCard, _wrap);
-                    if (GUI.Button(new Rect(box.xMax - 140f, box.y + 60f, 120f, 44f), "Fight")) _startFight(g.Id);
+                    if (GameUi.Button(new Rect(box.xMax - 140f, box.y + 66f, 120f, 44f), "Fight", primary: true)) _startFight(g.Id);
                 }
                 else if (state == DungeonState.Resting)
                 {
@@ -227,7 +366,7 @@ namespace TheArtifacts.PC.Game
                             ? $"The Guardian has returned. Visit the {g.Landmark} in the mobile game to challenge it again."
                             : $"Locked. Visit the {g.Landmark} in the mobile game to open this dungeon.", _label);
                     // Stands in for the mobile game's check-in until it exists (GDD 6.1 first cut).
-                    if (GUI.Button(new Rect(box.xMax - 180f, box.y + 60f, 160f, 44f), "Simulate visit (dev)")) SimulateVisit(g.Id);
+                    if (GameUi.Button(new Rect(box.xMax - 190f, box.y + 66f, 170f, 44f), "Simulate visit (dev)")) SimulateVisit(g.Id);
                 }
                 y += 140f;
             }
@@ -248,11 +387,12 @@ namespace TheArtifacts.PC.Game
         {
             var g = PrototypeContent.GuardianById(_card);
             var rect = new Rect(w * 0.5f - 300f, h * 0.5f - 150f, 600f, 300f);
-            Fill(rect, new Color(0.2f, 0.16f, 0.09f, 0.98f));
-            GUI.Label(new Rect(rect.x + 24f, rect.y + 16f, 552f, 34f), "Dungeon unlocked", _title);
-            GUI.Label(new Rect(rect.x + 24f, rect.y + 54f, 552f, 24f), $"{g.Landmark}: {g.Name}", _label);
-            GUI.Label(new Rect(rect.x + 24f, rect.y + 88f, 552f, 150f), g.StoryCard, _wrap);
-            if (GUI.Button(new Rect(rect.xMax - 144f, rect.yMax - 52f, 120f, 36f), "OK")) _card = null;
+            GameUi.Veil(w, h, 0.5f);
+            GameUi.Panel(rect, 0.97f, GameUi.Gold);
+            GameUi.Header(rect, "Dungeon Unlocked");
+            GUI.Label(new Rect(rect.x + 24f, rect.y + 62f, 552f, 26f), $"{g.Landmark}: {g.Name}", GameUi.Bold);
+            GUI.Label(new Rect(rect.x + 24f, rect.y + 96f, 552f, 140f), g.StoryCard, _wrap);
+            if (GameUi.Button(new Rect(rect.xMax - 144f, rect.yMax - 54f, 120f, 38f), "OK", primary: true)) _card = null;
         }
 
         // ---------------- Equipment ----------------
@@ -274,7 +414,6 @@ namespace TheArtifacts.PC.Game
             (StatKind.Agility, "Agility"), (StatKind.Def, "Defense"), (StatKind.Res, "Resistance"), (StatKind.Precision, "Precision"),
             (StatKind.Speed, "Speed"),
         };
-        readonly Dictionary<string, Texture2D> _icons = new Dictionary<string, Texture2D>();
         /// <summary>The artifact under the pressed mouse button, before it moves far enough to become a drag.</summary>
         string _pressed;
         bool _pressedFromSlot;
@@ -296,9 +435,9 @@ namespace TheArtifacts.PC.Game
             StatsWindow(new Rect(20f, 20f, 270f, 300f), build);
 
             var panel = _hub ? new Rect(screen.xMax - 480f, 20f, 460f, screen.height - 40f) : new Rect(screen.center.x - 130f, 20f, 460f, screen.height - 40f);
-            Fill(panel, new Color(0.04f, 0.04f, 0.06f, 0.88f));
-            GUI.Label(new Rect(panel.x + 16f, panel.y + 8f, 300f, 36f), "Equipment", _title);
-            if (GUI.Button(new Rect(panel.xMax - 136f, panel.y + 12f, 120f, 30f), _hub ? "Campus (Esc)" : "Back")) _page = Home;
+            GameUi.Panel(panel, 0.9f);
+            GameUi.Header(panel, "Equipment");
+            if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
 
             // Slots, laid out like the body: helm on top, hands either side of the armor, boots below.
             var dollLeft = panel.center.x - (3f * SlotSize + 2f * Gap * 2f) * 0.5f;
@@ -306,21 +445,22 @@ namespace TheArtifacts.PC.Game
             var dragged = _dragging != null ? PrototypeContent.Artifact(_dragging) : null;
             foreach (var (slot, index, label, col, row) in Slots)
             {
-                var box = new Rect(dollLeft + col * (SlotSize + Gap * 2f), panel.y + 70f + row * (SlotSize + 26f), SlotSize, SlotSize);
+                var box = new Rect(dollLeft + col * (SlotSize + Gap * 2f), panel.y + 86f + row * (SlotSize + 26f), SlotSize, SlotSize);
                 var inSlot = profile.Equipped.Where(id => Progress.SlotOf(profile, id) == slot).ToList();
                 var id = index < inSlot.Count ? inSlot[index] : null;
                 GUI.Label(new Rect(box.x - 10f, box.y - 19f, box.width + 20f, 18f), label, _faintLabel);
-                var hint = dragged == null ? (Color?)null : dragged.Slot == slot || (dragged.CanOffHand && slot == ArtifactSlot.LeftHand) ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : new Color(0.25f, 0.08f, 0.08f, 0.6f);
-                Fill(box, hint ?? new Color(0.12f, 0.12f, 0.15f, 0.95f));
+                var hint = dragged == null ? (Color?)null : dragged.Slot == slot || (dragged.CanOffHand && slot == ArtifactSlot.LeftHand) ? new Color(0.2f, 0.6f, 0.28f, 0.55f) : new Color(0.4f, 0.08f, 0.08f, 0.35f);
+                GameUi.Slot(box, hint, empty: id == null && hint == null);
                 if (id != null && !(_dragFromSlot && _dragging == id)) IconTile(box, PrototypeContent.Artifact(id));
                 slotRects.Add((box, slot, index, id));
             }
 
             // The bag: owned artifacts not worn, as pictures.
-            var bagTop = panel.y + 70f + 3f * (SlotSize + 26f) + 4f;
-            GUI.Label(new Rect(panel.x + 16f, bagTop, panel.width - 32f, 22f), "Bag   drag onto a slot to equip, out of a slot to take off; click for details", _small);
+            var bagTop = panel.y + 86f + 3f * (SlotSize + 26f) - 8f;
+            GUI.Label(new Rect(panel.x + 20f, bagTop, 60f, 22f), "Bag", GameUi.Bold);
+            GUI.Label(new Rect(panel.x + 60f, bagTop, panel.width - 80f, 22f), "Drag onto a slot to wear, off a slot to remove. Click for details.", GameUi.With(_small, anchor: TextAnchor.MiddleRight));
             var bag = new Rect(panel.x + 16f, bagTop + 26f, panel.width - 32f, panel.yMax - bagTop - 42f);
-            Fill(bag, new Color(0.08f, 0.08f, 0.1f, 0.9f));
+            GameUi.Inset(bag);
             var loose = profile.Artifacts.Where(a => !profile.Equipped.Contains(a.Id)).ToList();
             if (profile.Artifacts.Count == 0) GUI.Label(bag, "No artifacts yet. Beat a Guardian to earn one.", _faint);
             var perRow = Mathf.Max(1, Mathf.FloorToInt((bag.width - 8f) / (BagSize + Gap)));
@@ -328,7 +468,7 @@ namespace TheArtifacts.PC.Game
             for (var i = 0; i < loose.Count; i++)
             {
                 var rect = new Rect(bag.x + 8f + (i % perRow) * (BagSize + Gap), bag.y + 8f + (i / perRow) * (BagSize + Gap), BagSize, BagSize);
-                Fill(rect, new Color(0.14f, 0.14f, 0.17f, 0.95f));
+                GameUi.Slot(rect);
                 if (!(!_dragFromSlot && _dragging == loose[i].Id)) IconTile(rect, PrototypeContent.Artifact(loose[i].Id), loose[i].Count);
                 tiles.Add((rect, loose[i].Id));
             }
@@ -374,7 +514,7 @@ namespace TheArtifacts.PC.Game
             if (_dragging != null)
             {
                 var r = new Rect(e.mousePosition.x - _dragOffset.x, e.mousePosition.y - _dragOffset.y, BagSize, BagSize);
-                Fill(r, new Color(0.25f, 0.22f, 0.12f, 0.75f));
+                GameUi.Slot(r, new Color(0.5f, 0.4f, 0.15f, 0.35f));
                 IconTile(r, PrototypeContent.Artifact(_dragging));
             }
         }
@@ -393,9 +533,9 @@ namespace TheArtifacts.PC.Game
 
         void StatsPage()
         {
-            var r = new Rect(20f, 20f, 270f, 330f);
+            var r = new Rect(20f, 20f, 270f, 348f);
             StatsWindow(r, Progress.Build(GameSession.Profile));
-            GUI.Label(new Rect(r.x + 12f, r.yMax - 28f, r.width - 24f, 22f), "S or Esc: close", _small);
+            GameUi.KeyHint(r.x + 16f, r.yMax - 32f, "S", "Close");
         }
 
         // ---------------- Skill window (K) ----------------
@@ -424,10 +564,10 @@ namespace TheArtifacts.PC.Game
             var keys = Progress.SkillKeys(profile);
             var e = Event.current;
             var panel = new Rect(screen.center.x - 360f, screen.center.y - 230f, 720f, 460f);
-            Fill(panel, new Color(0.04f, 0.04f, 0.06f, 0.92f));
-            GUI.Label(new Rect(panel.x + 16f, panel.y + 8f, 300f, 36f), "Skills", _title);
-            if (GUI.Button(new Rect(panel.xMax - 136f, panel.y + 12f, 120f, 30f), _hub ? "Campus (Esc)" : "Back")) _page = Home;
-            GUI.Label(new Rect(panel.x + 16f, panel.y + 46f, panel.width - 32f, 22f),
+            GameUi.Panel(panel, 0.94f);
+            GameUi.Header(panel, "Skills");
+            if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
+            GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
                 "Drag a skill onto the button you want. The next fight uses this layout.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
@@ -439,26 +579,27 @@ namespace TheArtifacts.PC.Game
                 tiles[i] = r;
                 var over = r.Contains(e.mousePosition);
                 var target = _skillDragging != null && over;
-                Fill(r, target ? new Color(0.2f, 0.55f, 0.25f, 0.9f) : keys[i] != null ? new Color(0.14f, 0.16f, 0.22f, 0.95f) : new Color(0.09f, 0.09f, 0.11f, 0.95f));
+                GameUi.Slot(r, target ? new Color(0.2f, 0.6f, 0.28f, 0.55f) : (Color?)null, empty: keys[i] == null && !target);
                 if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);
                 // The key cap, top left.
-                Fill(new Rect(r.x + 4f, r.y + 4f, 24f, 22f), new Color(0f, 0f, 0f, 0.6f));
-                GUI.Label(new Rect(r.x + 4f, r.y + 4f, 24f, 22f), Progress.SkillButtonNames[i], _faintLabel);
+                GameUi.Key(new Rect(r.x + 5f, r.y + 5f, 24f, 20f), Progress.SkillButtonNames[i]);
                 if (over && keys[i] != null) hovered = keys[i];
             }
 
             // What the skill under the cursor (or in hand) does.
             var shown = _skillDragging ?? hovered;
             var info = new Rect(panel.x + 16f, panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 6f, panel.width - 32f, 96f);
-            Fill(info, new Color(0.08f, 0.08f, 0.1f, 0.9f));
+            GameUi.Inset(info);
             if (shown != null)
             {
                 var (name, text) = SkillText(shown);
-                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), name, _label);
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), name, GameUi.Bold);
                 GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), text, _wrapPlain);
             }
             else GUI.Label(info, "Point at a skill to see what it does.", _faint);
-            GUI.Label(new Rect(panel.x + 16f, panel.yMax - 30f, panel.width - 32f, 22f), "K or Esc: close     A: auto-attack on/off (not a skill button)", _small);
+            var hx = panel.x + 20f;
+            hx += GameUi.KeyHint(hx, panel.yMax - 32f, "K", "Close");
+            GameUi.KeyHint(hx, panel.yMax - 32f, "A", "Auto-attack on or off in a fight (not a skill button)");
             if (_busy) return;
 
             if (e.type == EventType.MouseDown && e.button == 0)
@@ -493,7 +634,7 @@ namespace TheArtifacts.PC.Game
             if (_skillDragging != null)
             {
                 var r = new Rect(e.mousePosition.x - KeyTile * 0.5f, e.mousePosition.y - KeyTile * 0.5f, KeyTile, KeyTile);
-                Fill(r, new Color(0.25f, 0.22f, 0.12f, 0.8f));
+                GameUi.Slot(r, new Color(0.5f, 0.4f, 0.15f, 0.35f));
                 SkillTile(r, _skillDragging);
             }
         }
@@ -511,20 +652,23 @@ namespace TheArtifacts.PC.Game
         {
             var icon = AbilityText.ContainsKey(id) ? null : Icon(id);
             if (icon != null) GUI.DrawTexture(new Rect(r.x + 22f, r.y + 6f, r.width - 44f, r.height - 44f), icon, ScaleMode.ScaleToFit);
-            GUI.Label(new Rect(r.x + 6f, icon != null ? r.yMax - 38f : r.y + 30f, r.width - 12f, icon != null ? 34f : r.height - 36f), SkillText(id).name, _tile);
+            GUI.Label(new Rect(r.x + 6f, icon != null ? r.yMax - 38f : r.y + 30f, r.width - 12f, icon != null ? 34f : r.height - 36f),
+                AbilityText.ContainsKey(id) ? SkillText(id).name : PrototypeContent.Artifact(id).Name, GameUi.Tile);
         }
 
         /// <summary>Current stats, each with how much the equipped artifacts add to the bare character (+100).</summary>
         void StatsWindow(Rect r, PlayerBuild build)
         {
             var bare = PrototypeContent.Build(new string[0]);
-            Fill(r, new Color(0.04f, 0.04f, 0.06f, 0.82f));
-            GUI.Label(new Rect(r.x + 12f, r.y + 6f, r.width - 24f, 26f), $"Stats   gear score {build.GearScore}", _label);
-            var y = r.y + 34f;
+            GameUi.Panel(r, 0.88f);
+            GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 32f, 30f), "Stats", _cardTitle);
+            GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 32f, 30f), $"gear score {build.GearScore}", GameUi.With(_small, anchor: TextAnchor.MiddleRight));
+            GameUi.Fill(new Rect(r.x + 16f, r.y + 42f, r.width - 32f, 1f), GameUi.GoldDim);
+            var y = r.y + 50f;
             void Row(string name, string value, string bonus)
             {
-                GUI.Label(new Rect(r.x + 12f, y, 110f, 22f), name, _small);
-                GUI.Label(new Rect(r.x + 120f, y, 70f, 22f), value, _label);
+                GUI.Label(new Rect(r.x + 16f, y, 110f, 22f), name, _small);
+                GUI.Label(new Rect(r.x + 124f, y, 70f, 22f), value, _label);
                 if (bonus != null) GUI.Label(new Rect(r.x + 186f, y, 80f, 22f), bonus, _bonus);
                 y += 24f;
             }
@@ -543,23 +687,22 @@ namespace TheArtifacts.PC.Game
             var icon = Icon(a.Id);
             if (icon != null) GUI.DrawTexture(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), icon, ScaleMode.ScaleToFit);
             else GUI.Label(new Rect(r.x + 4f, r.y + 6f, r.width - 8f, r.height - 12f), a.Name, _tile);
-            Fill(new Rect(r.x, r.yMax - 4f, r.width, 4f), GradeColor(a));
-            if (count > 1) GUI.Label(new Rect(r.xMax - 30f, r.y + 2f, 28f, 18f), $"x{count}", _small);
+            GameUi.Fill(new Rect(r.x + 6f, r.yMax - 5f, r.width - 12f, 3f), GradeColor(a), 1.5f);
+            if (count > 1) GUI.Label(new Rect(r.xMax - 34f, r.y + 2f, 30f, 18f), $"x{count}", GameUi.With(GameUi.Bold, size: 13, anchor: TextAnchor.MiddleRight));
         }
 
         /// <summary>The clicked artifact's details: grade, slot, effect, stats.</summary>
         void Popup(Rect screen, ArtifactDef a, Event e)
         {
             var r = new Rect(screen.center.x - 190f, screen.center.y - 130f, 380f, 250f);
-            Fill(new Rect(r.x - 2f, r.y - 2f, r.width + 4f, r.height + 4f), GradeColor(a));
-            Fill(r, new Color(0.07f, 0.07f, 0.09f, 0.98f));
+            GameUi.Panel(r, 0.98f, GradeColor(a));
             var icon = Icon(a.Id);
             if (icon != null) GUI.DrawTexture(new Rect(r.x + 14f, r.y + 14f, 96f, 96f), icon, ScaleMode.ScaleToFit);
-            GUI.Label(new Rect(r.x + 122f, r.y + 14f, r.width - 136f, 48f), a.Name, _tile);
+            GUI.Label(new Rect(r.x + 122f, r.y + 14f, r.width - 136f, 48f), a.Name, GameUi.With(_cardTitle, size: 19, color: GradeColor(a)));
             GUI.Label(new Rect(r.x + 122f, r.y + 62f, r.width - 136f, 22f), $"{(a.IsGeneral ? $"{a.General} (general item)" : a.Rarity.ToString())}   {Progress.SlotName(a.Slot)}", _small);
             GUI.Label(new Rect(r.x + 14f, r.y + 120f, r.width - 28f, 44f), a.Description, _wrapPlain);
             GUI.Label(new Rect(r.x + 14f, r.y + 166f, r.width - 28f, 40f), StatLine(a), _wrapPlain);
-            if (GUI.Button(new Rect(r.xMax - 100f, r.yMax - 40f, 86f, 28f), "Close")
+            if (GameUi.Button(new Rect(r.xMax - 104f, r.yMax - 42f, 90f, 30f), "Close")
                 || e.type == EventType.MouseDown && !r.Contains(e.mousePosition))
             {
                 _popup = null;
@@ -567,23 +710,7 @@ namespace TheArtifacts.PC.Game
             }
         }
 
-        Texture2D Icon(string id)
-        {
-            if (_icons.TryGetValue(id, out var cached)) return cached;
-            Texture2D icon = null;
-            try
-            {
-                var path = System.IO.Path.Combine(Application.streamingAssetsPath, "icons", id + ".png");
-                if (System.IO.File.Exists(path))
-                {
-                    icon = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                    if (!icon.LoadImage(System.IO.File.ReadAllBytes(path))) icon = null;
-                }
-            }
-            catch (Exception ex) { Debug.LogWarning($"artifact_icon_missing id={id}: {ex.Message}"); }
-            _icons[id] = icon;
-            return icon;
-        }
+        static Texture2D Icon(string id) => GameUi.Icon(id);
 
         /// <summary>A general item is plain white; an artifact has its grade's colour.</summary>
         static Color GradeColor(ArtifactDef a) => a.IsGeneral ? new Color(0.9f, 0.9f, 0.9f) : RarityColor(a.Rarity);
@@ -612,14 +739,6 @@ namespace TheArtifacts.PC.Game
             _busy = true;
             try { await GameSession.SaveAsync(); }
             finally { _busy = false; }
-        }
-
-        static void Fill(Rect r, Color color)
-        {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = old;
         }
     }
 }

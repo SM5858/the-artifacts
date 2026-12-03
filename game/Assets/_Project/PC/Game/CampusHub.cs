@@ -1021,8 +1021,10 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>Names over the landmarks and the hub's own HUD, in GUI coordinates at the given scale.</summary>
-        public void DrawGui(Camera camera, float scale, float w, float h, GUIStyle label, GUIStyle center, PlayerProfile profile)
+        public void DrawGui(Camera camera, float scale, float w, float h, PlayerProfile profile)
         {
+            _plateName ??= GameUi.With(GameUi.Plate, size: 16);
+            _plateState ??= GameUi.With(GameUi.SmallCenter, size: 13);
             foreach (var mark in _landmarks)
             {
                 var g = PrototypeContent.GuardianById(mark.GuardianId);
@@ -1030,20 +1032,21 @@ namespace TheArtifacts.PC.Game
                 if (screen.z <= 0f) continue;
                 var at = new Vector2(screen.x / scale, (Screen.height - screen.y) / scale);
                 var state = profile != null ? Progress.State(profile, mark.GuardianId, DateTime.UtcNow) : DungeonState.Locked;
-                var box = new Rect(at.x - 130f, at.y - 44f, 260f, 44f);
-                Fill(box, new Color(0f, 0f, 0f, 0.6f));
-                GUI.Label(new Rect(box.x, box.y + 2f, box.width, 22f), $"{g.Landmark}", center);
-                GUI.Label(new Rect(box.x, box.y + 21f, box.width, 20f), $"{g.Name}: {StateText(state)}", center);
+                var box = new Rect(at.x - 120f, at.y - 46f, 240f, 46f);
+                GameUi.Strip(box);
+                GUI.Label(new Rect(box.x, box.y + 3f, box.width, 22f), g.Name, _plateName);
+                _plateState.normal.textColor = state == DungeonState.Open ? GameUi.Gold : GameUi.Dim;
+                GUI.Label(new Rect(box.x, box.y + 24f, box.width, 18f), $"{g.Landmark}  ·  {StateText(state)}", _plateState);
             }
 
             if (profile != null)
             {
                 var build = Progress.Build(profile);
-                var top = new Rect(16f, 16f, 470f, 54f);
-                Fill(top, new Color(0f, 0f, 0f, 0.6f));
-                GUI.Label(new Rect(28f, 18f, 450f, 24f), "Columbia University, Morningside campus", label);
-                GUI.Label(new Rect(28f, 42f, 450f, 24f),
-                    $"{GameSession.Account?.Username}   gear score {build.GearScore}   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", label);
+                var top = new Rect(16f, 16f, 330f, 62f);
+                GameUi.Panel(top, 0.8f);
+                GUI.Label(new Rect(30f, 20f, 300f, 28f), "Morningside Campus", GameUi.With(GameUi.Title, size: 20));
+                GUI.Label(new Rect(30f, 48f, 300f, 22f),
+                    $"{GameSession.Account?.Username}   ·   gear score {build.GearScore}   ·   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", GameUi.Small);
             }
 
             if (_notice != null && Time.time < _noticeUntil)
@@ -1051,33 +1054,50 @@ namespace TheArtifacts.PC.Game
                 var fade = Mathf.Clamp01((_noticeUntil - Time.time) / 1f);
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, fade);
-                var banner = new Rect(w * 0.5f - 330f, 86f, 660f, 54f);
-                Fill(banner, new Color(0.45f, 0.32f, 0.05f, 0.92f));
-                Fill(new Rect(banner.x, banner.yMax - 3f, banner.width, 3f), new Color(1f, 0.8f, 0.3f));
-                GUI.Label(banner, _notice, center);
+                var width = Mathf.Min(w - 80f, GameUi.Center.CalcSize(new GUIContent(_notice)).x + 60f);
+                GameUi.Banner(new Rect(w * 0.5f - width * 0.5f, 92f, width, 46f), _notice, GameUi.Gold);
                 GUI.color = old;
             }
+            else if (profile != null && Progress.NextFirstStep(profile) is FirstStep step)
+            {
+                // A player who has not won yet is told what to do next [DECIDED 2026-12-03 by the student].
+                var text = step == FirstStep.PutOnGear
+                    ? "Next:  press  I  and drag your Hunter's gear onto its slots"
+                    : "Next:  walk into a pillar of light and press  Enter  to challenge its Guardian";
+                var width = GameUi.Center.CalcSize(new GUIContent(text)).x + 60f;
+                GameUi.Banner(new Rect(w * 0.5f - width * 0.5f, 20f, width, 38f), text, GameUi.Blue);
+            }
 
-            var help = new Rect(w * 0.5f - 470f, h - 34f, 940f, 26f);
-            Fill(help, new Color(0f, 0f, 0f, 0.55f));
-            GUI.Label(help, "Arrows: walk    Right-drag or Option+drag: camera    Wheel: zoom    I: equipment    S: stats    K: skills    Tab: quests", center);
-            GUI.Label(new Rect(w - 420f, h - 24f, 410f, 20f), "Map: Columbia University Morningside campus map (2015)", label);
+            // The keys, along the bottom.
+            var hints = new[] { ("Arrows", "Walk"), ("I", "Equipment"), ("K", "Skills"), ("S", "Stats"), ("Tab", "Quests"), ("H", "Help") };
+            var total = hints.Sum(k => GameUi.KeyHintWidth(k.Item1, k.Item2)) - 18f;
+            var help = new Rect(w * 0.5f - total * 0.5f - 18f, h - 42f, total + 36f, 34f);
+            GameUi.Strip(help);
+            var x = help.x + 18f;
+            foreach (var (key, what) in hints) x += GameUi.KeyHint(x, help.y + 6f, key, what);
+            GUI.Label(new Rect(w - 330f, h - 22f, 322f, 18f), "Map: Columbia University Morningside campus map (2015)",
+                _credit ??= GameUi.With(GameUi.Small, size: 12, color: GameUi.Faint, anchor: TextAnchor.MiddleRight));
 
             if (Nearby == null || profile == null) return;
             var guardian = PrototypeContent.GuardianById(Nearby);
             var now = Progress.State(profile, Nearby, DateTime.UtcNow);
-            var prompt = now switch
+            var (promptKey, prompt) = now switch
             {
-                DungeonState.Open => $"Enter: challenge {guardian.Name}",
-                DungeonState.Resting => RestingText(profile, Nearby),
-                DungeonState.Revisit => $"E: visit the {guardian.Landmark} again (simulated check-in)",
-                _ when guardian.Boss => $"{guardian.Name} sleeps. Beat every Guardian to wake him.",
-                _ => $"E: visit the {guardian.Landmark} (simulated check-in) to open its dungeon",
+                DungeonState.Open => ("Enter", $"Challenge {guardian.Name}"),
+                DungeonState.Resting => (null, RestingText(profile, Nearby)),
+                DungeonState.Revisit => ("E", $"Visit the {guardian.Landmark} again (simulated check-in)"),
+                _ when guardian.Boss => ((string)null, $"{guardian.Name} sleeps. Beat every Guardian to wake him."),
+                _ => ("E", $"Visit the {guardian.Landmark} (simulated check-in) to open its dungeon"),
             };
-            var panel = new Rect(w * 0.5f - 300f, h - 120f, 600f, 52f);
-            Fill(panel, now == DungeonState.Open ? new Color(0.45f, 0.3f, 0.02f, 0.85f) : new Color(0.1f, 0.12f, 0.2f, 0.85f));
-            GUI.Label(panel, prompt, center);
+            var textWidth = GameUi.Center.CalcSize(new GUIContent(prompt)).x;
+            var keyWidth = promptKey == null ? 0f : promptKey.Length * 9f + 26f;
+            var panel = new Rect(w * 0.5f - (textWidth + keyWidth + 56f) * 0.5f, h - 112f, textWidth + keyWidth + 56f, 50f);
+            GameUi.Banner(panel, "", now == DungeonState.Open ? GameUi.Gold : GameUi.Blue);
+            if (promptKey != null) GameUi.Key(new Rect(panel.x + 22f, panel.y + 13f, keyWidth - 10f, 24f), promptKey);
+            GUI.Label(new Rect(panel.x + 28f + keyWidth, panel.y, textWidth + 8f, panel.height), prompt, GameUi.Center);
         }
+
+        GUIStyle _plateName, _plateState, _credit;
 
         static string RestingText(PlayerProfile profile, string guardianId)
         {
@@ -1633,12 +1653,5 @@ namespace TheArtifacts.PC.Game
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
-        static void Fill(Rect r, Color color)
-        {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = old;
-        }
     }
 }

@@ -247,7 +247,7 @@ namespace TheArtifacts.PC.Combat
             Progress.GrantStarterGear(_testProfile);
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
             _testProfile.UnlockedGuardians.Add(PrototypeContent.Boss.Id);  // the test profile may fight the boss at once
-            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop);
+            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop, accountLoop ? StartTraining : (System.Action)null);
             BuildWorld();
             if (campusHub && accountLoop)
             {
@@ -257,7 +257,7 @@ namespace TheArtifacts.PC.Combat
                     // The quest list still works without the hub: never lose the game loop to a campus error.
                     Debug.LogException(e);
                     _hub = null;
-                    _frontEnd = new PcFrontEnd(StartQuest);
+                    _frontEnd = new PcFrontEnd(StartQuest, startTraining: StartTraining);
                 }
             }
             if (accountLoop) _inMenu = true;
@@ -268,6 +268,7 @@ namespace TheArtifacts.PC.Combat
         void StartQuest(string id)
         {
             _inMenu = false;
+            _trainingRequested = false;
             if (id != guardianId)
             {
                 guardianId = id;
@@ -277,6 +278,52 @@ namespace TheArtifacts.PC.Combat
             _hub?.Battle(id, ArenaRadiusOf(id));
             if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
             Restart();
+        }
+
+        // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
+
+        /// <summary>The next fight to start is the training fight (and, once it has started, the one running).</summary>
+        bool _trainingRequested;
+        /// <summary>The training fight's lessons while it runs; null in every other fight.</summary>
+        TrainingFight _training;
+        /// <summary>Esc was pressed in the training: until this time a second press skips it.</summary>
+        float _skipAskedUntil;
+        /// <summary>The help page is open over the fight (H), which waits.</summary>
+        bool _helpOpen;
+        /// <summary>F1: the developer's lines on the fight (who set the Guardian up, the event log).</summary>
+        bool _debugHud;
+        /// <summary>The Guardian's model and place the training borrows: the Lion's.</summary>
+        const string TrainingLook = "columbia_lion";
+
+        /// <summary>
+        /// The training fight (the welcome card, or the help page's button): the Lion's Echo, at the Lion's landmark.
+        /// It asks no server, gives no reward and leaves no record.
+        /// </summary>
+        void StartTraining()
+        {
+            _trainingRequested = true;
+            _inMenu = false;
+            if (guardianId != TrainingLook)
+            {
+                guardianId = TrainingLook;
+                ApplyGuardianLook();
+            }
+            _hub?.Battle(TrainingLook, GuardianRules.ArenaRadius);
+            if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
+            Debug.Log($"training_started user={GameSession.Account?.Username}");
+            Restart();
+        }
+
+        /// <summary>The training is over (won, or skipped): it is not offered again, and she is back on the campus.</summary>
+        void EndTraining(bool finished)
+        {
+            Debug.Log($"training_ended user={GameSession.Account?.Username} finished={finished} lesson={_training?.Number}");
+            _trainingRequested = false;
+            _training = null;
+            if (accountLoop && GameSession.SignedIn && Progress.FinishTutorial(GameSession.Profile)) _ = GameSession.SaveAsync();
+            BackToQuests();
+            _hub?.Notify(finished ? "Training complete. The ring is ready, and so are you."
+                : "Training skipped. Press H at any time to see how to play.");
         }
 
         /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
@@ -373,9 +420,17 @@ namespace TheArtifacts.PC.Combat
                     catch (System.Exception e) { Debug.LogException(e); }
                 }
             }
+            if (_frontEnd.Welcoming)
+            {
+                // A new account's welcome: Enter takes the training, Esc goes without.
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) _frontEnd.BeginTraining();
+                else if (kb.escapeKey.wasPressedThisFrame) _frontEnd.SkipTraining();
+                return;
+            }
             if (_frontEnd.Open)
             {
                 if (kb.escapeKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.Close();
+                else if (kb.hKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.ToggleHelp();
                 // S and K also close their own windows, or switch from another page (never while typing a sign-in).
                 else if (kb.sKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.ToggleStats();
                 else if (kb.kKey.wasPressedThisFrame && !_frontEnd.SigningIn) _frontEnd.ToggleSkills();
@@ -390,6 +445,11 @@ namespace TheArtifacts.PC.Combat
                 _hub.ClearNotice();
             }
             else if (kb.tabKey.wasPressedThisFrame) _frontEnd.ShowQuests();
+            else if (kb.hKey.wasPressedThisFrame)
+            {
+                _frontEnd.ToggleHelp();
+                _hub.ClearNotice();
+            }
             else if (kb.sKey.wasPressedThisFrame)
             {
                 _frontEnd.ToggleStats();
@@ -418,7 +478,11 @@ namespace TheArtifacts.PC.Combat
             _announcementUntil = 0f;
             _outcomeRecorded = false;
             FightSetup fight;
-            if (guardianMode == GuardianMode.Custom)
+            _helpOpen = false;
+            _skipAskedUntil = 0f;
+            if (_trainingRequested)
+                fight = new FightSetup(PrototypeContent.TrainingSetup, SetupSource.Scripted, null, null, false, 0);
+            else if (guardianMode == GuardianMode.Custom)
                 fight = new FightSetup(new GuardianSetup(customTier, customSkills, customStrategy), SetupSource.Scripted, null, null, false, 0);
             else
                 fight = await GameSession.Guardian.ConfigureAsync(new GuardianCall(guardianId, CurrentBuild.Artifacts.Select(a => a.Id),
@@ -441,7 +505,12 @@ namespace TheArtifacts.PC.Combat
             _rewardNotice = null;
             _moveTarget = null;
             _spellTarget = null;
-            _sim = new CombatSim(CurrentBuild, fight.Setup, seed, PrototypeContent.GuardianById(guardianId));
+            _training = _trainingRequested ? new TrainingFight(KeyOf) : null;
+            _sim = new CombatSim(CurrentBuild, fight.Setup, seed, _training != null ? PrototypeContent.TrainingGuardian : PrototypeContent.GuardianById(guardianId))
+            {
+                Training = _training?.Rules,
+            };
+            _training?.Begin(_sim);
             // On campus the buildings inside the arena stand in the fight, whole again for each attempt (Combat Spec 4.12).
             if (_hub != null && _hub.InBattle)
             {
@@ -477,6 +546,14 @@ namespace TheArtifacts.PC.Combat
             if (kb != null && _inMenu && _hub != null) UpdateHub(kb);
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
+            if (kb.f1Key.wasPressedThisFrame) _debugHud = !_debugHud;
+            if (_training != null && _sim.Outcome != CombatOutcome.Ongoing)
+            {
+                // The training's end leaves no record and gives no reward.
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
+                    EndTraining(finished: true);
+                return;
+            }
             if (_sim.Outcome != CombatOutcome.Ongoing)
             {
                 if (!_outcomeRecorded)
@@ -503,6 +580,25 @@ namespace TheArtifacts.PC.Combat
                     Restart();
                 }
                 return;
+            }
+
+            // The help page (H) lies over the fight, which waits for it to close.
+            if (kb.hKey.wasPressedThisFrame || (_helpOpen && kb.escapeKey.wasPressedThisFrame))
+            {
+                _helpOpen = !_helpOpen;
+                return;
+            }
+            if (_helpOpen) return;
+            // Esc twice leaves the training.
+            if (_training != null && kb.escapeKey.wasPressedThisFrame)
+            {
+                if (Time.time < _skipAskedUntil)
+                {
+                    EndTraining(finished: false);
+                    return;
+                }
+                _skipAskedUntil = Time.time + 3f;
+                Notice("Press Esc again to skip the training");
             }
 
             // Twelve skill buttons, Q W E R T F and 1 2 3 4 C V, each casting the skill the player put on it (her
@@ -543,6 +639,7 @@ namespace TheArtifacts.PC.Combat
                 _accumulator -= SimStep;
             }
 
+            _training?.Update();
             SyncViews();
             CollectEvents();
         }
@@ -1569,7 +1666,7 @@ namespace TheArtifacts.PC.Combat
         {
             _numbers.RemoveAll(n => Time.time - n.born > NumberSeconds);
             if (_camera == null || _numbers.Count == 0) return;
-            _numberStyle ??= new GUIStyle(_center) { fontSize = 26, fontStyle = FontStyle.Bold };
+            _numberStyle ??= GameUi.With(GameUi.Center, size: 28);
             foreach (var n in _numbers)
             {
                 var age = (Time.time - n.born) / NumberSeconds;
@@ -1582,23 +1679,11 @@ namespace TheArtifacts.PC.Combat
                 var alpha = age < 0.6f ? 1f : 1f - (age - 0.6f) / 0.4f;
                 var color = n.crit ? new Color(1f, 0.82f, 0.2f, alpha) : new Color(1f, 1f, 1f, alpha);
                 var text = n.amount.ToString("0") + (n.crit ? "!" : "");
-                ShadowLabel(new Rect(p.x - 100f, p.y - 30f, 200f, 60f), text, _numberStyle, color);
+                GameUi.Shadow(new Rect(p.x - 100f, p.y - 30f, 200f, 60f), text, _numberStyle, color);
             }
         }
 
         GUIStyle _numberStyle;
-
-        /// <summary>A label with a dark outline, readable on any background.</summary>
-        static void ShadowLabel(Rect r, string text, GUIStyle style, Color color)
-        {
-            var old = style.normal.textColor;
-            style.normal.textColor = new Color(0f, 0f, 0f, color.a * 0.85f);
-            foreach (var o in new[] { new Vector2(-2f, 0f), new Vector2(2f, 0f), new Vector2(0f, -2f), new Vector2(0f, 2f) })
-                GUI.Label(new Rect(r.x + o.x, r.y + o.y, r.width, r.height), text, style);
-            style.normal.textColor = color;
-            GUI.Label(r, text, style);
-            style.normal.textColor = old;
-        }
 
         void CollectEvents()
         {
@@ -1708,16 +1793,28 @@ namespace TheArtifacts.PC.Combat
 
         static string Name(string skillId) => PrototypeContent.Skill(skillId)?.Name ?? skillId;
 
-        GUIStyle _label, _center, _big, _quote;
         const float ReferenceWidth = 1280f, ReferenceHeight = 720f;
         float _guiScale = 1f;
+        GUIStyle _slotNote, _cooldown, _logStyle, _nameSmall, _resultBody, _speaker;
 
+        static readonly (Ability ability, string name)[] HotbarAbilities =
+        {
+            (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"),
+        };
+
+        // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
+        // the top, her bars and skills at the bottom, artifact skills on the right, what to do next in the middle.
+        // The developer's lines (who set the Guardian up) are behind F1.
         void OnGUI()
         {
-            _label ??= new GUIStyle(GUI.skin.label) { fontSize = 14, normal = { textColor = Color.white } };
-            _center ??= new GUIStyle(_label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            _big ??= new GUIStyle(_center) { fontSize = 40 };
-            _quote ??= new GUIStyle(_center) { fontSize = 22, fontStyle = FontStyle.BoldAndItalic, wordWrap = true };
+            GameUi.Begin();
+            _slotNote ??= GameUi.With(GameUi.SmallCenter, size: 12);
+            _cooldown ??= GameUi.With(GameUi.Center, size: 24);
+            _logStyle ??= GameUi.With(GameUi.Small, size: 13);
+            _nameSmall ??= GameUi.With(GameUi.Tile, size: 13);
+            _resultBody ??= GameUi.With(GameUi.Wrap, size: 17, anchor: TextAnchor.UpperCenter);
+            _speaker ??= GameUi.With(GameUi.Plate, size: 15, color: GameUi.Gold);
 
             // Lay the HUD out at 1280×720 and scale it to the Game view, so it fits a small window.
             _guiScale = Mathf.Min(Screen.width / ReferenceWidth, Screen.height / ReferenceHeight);
@@ -1726,175 +1823,208 @@ namespace TheArtifacts.PC.Combat
 
             if (_inMenu)
             {
-                if (_hub != null && !_frontEnd.SigningIn && !_frontEnd.ShowingEquipment) _hub.DrawGui(_camera, _guiScale, w, h, _label, _center, GameSession.Profile);
-                _frontEnd.Draw(w, h, _label);
+                // The campus's own HUD gives way to whatever page or card is open over it.
+                if (_hub != null && !_frontEnd.Open) _hub.DrawGui(_camera, _guiScale, w, h, GameSession.Profile);
+                _frontEnd.Draw(w, h);
                 return;
             }
             if (_fight == null)
             {
-                Bar(new Rect(0f, h * 0.4f, w, 60f), 1f, new Color(0f, 0f, 0f, 0.7f));
-                GUI.Label(new Rect(0f, h * 0.4f, w, 60f), "The Guardian is sizing you up...", _center);
+                GameUi.Banner(new Rect(w * 0.5f - 260f, h * 0.4f, 520f, 56f), "The Guardian is sizing you up...", GameUi.Gold, GameUi.Quote);
                 return;
             }
             if (_sim == null) return;
 
-            // Guardian HP and cast bar
-            var top = new Rect(w * 0.5f - 250f, 20f, 500f, 22f);
-            Bar(top, _sim.GuardianHp / _sim.GuardianMaxHp, new Color(0.8f, 0.15f, 0.15f));
-            ShadowLabel(top, $"{_sim.Guardian.Name} ({_sim.Guardian.Type}) {_sim.Tier.Id}   {Mathf.Ceil(_sim.GuardianHp):0} / {_sim.GuardianMaxHp:0}", _center, Color.white);
+            // The Guardian: its name, health, and what it is doing.
+            var top = new Rect(w * 0.5f - 270f, 40f, 540f, 20f);
+            GameUi.Shadow(new Rect(top.x, 10f, top.width, 28f), _sim.Guardian.Name, GameUi.Plate, GameUi.Text);
+            GameUi.Shadow(new Rect(top.x, 16f, top.width, 20f), $"{_sim.Guardian.Type}", GameUi.Small, GameUi.Dim);
+            GameUi.Bar(top, _sim.GuardianHp / _sim.GuardianMaxHp, GameUi.Foe, $"{Mathf.Ceil(_sim.GuardianHp):0} / {_sim.GuardianMaxHp:0}");
 
-            var cast = new Rect(w * 0.5f - 160f, 48f, 320f, 20f);
+            var cast = new Rect(w * 0.5f - 180f, 66f, 360f, 20f);
             if (_sim.Phase == GuardianPhase.Tell && _sim.ActiveTelegraphs.Count > 0)
             {
                 var next = _sim.ActiveTelegraphs.Min(t => t.HitTime) - _sim.Time;
                 var tell = _sim.TellFor(_sim.CurrentSkill);
-                Bar(cast, 1f - Mathf.Clamp01(next / tell), GuardianTell);
-                GUI.Label(cast, $"{_sim.CurrentSkill.Name}  {next:0.0}s", _center);
+                GameUi.Bar(cast, 1f - Mathf.Clamp01(next / tell), GuardianTell, $"{_sim.CurrentSkill.Name}   {next:0.0}s");
             }
             else if (_sim.Phase == GuardianPhase.Recovery)
-            {
-                Bar(cast, 1f, GuardianRecovery);
-                GUI.Label(cast, "OPENING  -  crit chance +50%", _center);
-            }
+                GameUi.Bar(cast, 1f, new Color(0.2f, 0.62f, 0.26f), "OPEN   ·   crit chance +50%");
             else if (_sim.IsStaggered)
-            {
-                Bar(cast, Mathf.Clamp01(_sim.StaggerRemaining / PlayerRules.LungeStagger), new Color(0.9f, 0.75f, 0.3f));
-                GUI.Label(cast, "STAGGERED  -  it cannot strike back", _center);
-            }
+                GameUi.Bar(cast, Mathf.Clamp01(_sim.StaggerRemaining / PlayerRules.LungeStagger), new Color(0.72f, 0.56f, 0.18f), "STAGGERED   ·   it cannot strike back");
             else if (_sim.Phase == GuardianPhase.Incapacitated)
-            {
-                Bar(cast, 1f, new Color(0.4f, 0.4f, 0.75f));
-                GUI.Label(cast, $"{_sim.ActiveStatus.ToString().ToUpperInvariant()}  -  it cannot attack" +
-                    (_sim.IsOpening ? ", crit chance +50%" : ""), _center);
-            }
+                GameUi.Bar(cast, 1f, new Color(0.36f, 0.36f, 0.72f),
+                    $"{_sim.ActiveStatus.ToString().ToUpperInvariant()}   ·   it cannot attack" + (_sim.IsOpening ? ", crit chance +50%" : ""));
             // Bound in place (Steel Bind): it can still attack, so this sits under whatever it is doing.
             if (_sim.IsGuardianBound)
-            {
-                var bound = new Rect(cast.x, cast.yMax + 4f, cast.width, 20f);
-                Bar(bound, Mathf.Clamp01(_sim.BindRemaining / 2f), new Color(0.5f, 0.52f, 0.58f));
-                ShadowLabel(bound, $"BOUND {_sim.BindRemaining:0.0}s  -  it cannot move, but it can still attack", _center, Color.white);
-            }
+                GameUi.Bar(new Rect(cast.x - 40f, cast.yMax + 4f, cast.width + 80f, 20f), Mathf.Clamp01(_sim.BindRemaining / 2f), new Color(0.45f, 0.47f, 0.53f),
+                    $"BOUND {_sim.BindRemaining:0.0}s   ·   it cannot move, but it can still attack");
 
             DrawDamageNumbers();
 
-            // Player HP and hotbar
-            var hp = new Rect(w * 0.5f - 250f, h - 132f, 500f, 20f);
-            Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, new Color(0.2f, 0.75f, 0.3f));
-            ShadowLabel(hp, $"HP {Mathf.Ceil(_sim.PlayerHp):0} / {_sim.PlayerMaxHp:0}", _center, Color.white);
-            var state = (_sim.IsRooted ? "ROOTED   " : _sim.SlowRemaining > 0f ? "SLOWED   " : "") + (_sim.IsEvading ? "EVADE   " : "") +
-                (_sim.AutoAttacking ? "AUTO-ATTACK ON" : "auto-attack off (A)");
-            ShadowLabel(new Rect(hp.x, hp.y - 22f, hp.width, 20f), state, _center, new Color(0.9f, 0.9f, 0.9f));
-            var mp = new Rect(w * 0.5f - 250f, h - 108f, 500f, 16f);
-            Bar(mp, _sim.PlayerMp / _sim.PlayerMaxMp, new Color(0.25f, 0.4f, 0.95f));
-            ShadowLabel(mp, $"MP {_sim.PlayerMp:0} / {_sim.PlayerMaxMp:0}", _center, Color.white);
+            // Her health and mana, and her skills on their buttons.
+            const float tileW = 80f, tileH = 72f, gap = 8f;
+            var barWidth = HotbarAbilities.Length * tileW + (HotbarAbilities.Length - 1) * gap;
+            var left = w * 0.5f - barWidth * 0.5f;
+            var hp = new Rect(left, h - 144f, barWidth, 22f);
+            GameUi.Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, GameUi.Health, $"HP   {Mathf.Ceil(_sim.PlayerHp):0} / {_sim.PlayerMaxHp:0}");
+            GameUi.Bar(new Rect(left, h - 118f, barWidth, 16f), _sim.PlayerMp / _sim.PlayerMaxMp, GameUi.Mana, $"MP   {_sim.PlayerMp:0} / {_sim.PlayerMaxMp:0}", GameUi.SmallCenter);
+            var state = (_sim.IsRooted ? "ROOTED     " : _sim.SlowRemaining > 0f ? "SLOWED     " : "") + (_sim.IsEvading ? "EVADING     " : "");
+            if (state.Length > 0) GameUi.Shadow(new Rect(left, hp.y - 24f, barWidth, 22f), state, GameUi.Center, GameUi.Bad);
+            var auto = new Rect(hp.xMax + 14f, hp.y - 1f, 190f, 24f);
+            GameUi.Key(new Rect(auto.x, auto.y + 1f, 24f, 22f), "A");
+            GameUi.Shadow(new Rect(auto.x + 32f, auto.y, 160f, 24f), _sim.AutoAttacking ? "Auto-attack on" : "Auto-attack off", GameUi.Label,
+                _sim.AutoAttacking ? GameUi.Good : GameUi.Dim);
 
-            var abilities = new[]
+            for (var i = 0; i < HotbarAbilities.Length; i++)
             {
-                (Ability.DoubleStrike, $"{KeyOf(Ability.DoubleStrike)} Double"), (Ability.Evade, $"{KeyOf(Ability.Evade)} Evade"),
-                (Ability.Lunge, $"{KeyOf(Ability.Lunge)} Lunge"), (Ability.UltimateSlash, $"{KeyOf(Ability.UltimateSlash)} Ultimate"),
-                (Ability.LightningBolt, $"{KeyOf(Ability.LightningBolt)} Lightning"), (Ability.FireBolt, $"{KeyOf(Ability.FireBolt)} Fire"),
-                (Ability.ManaBolt, $"{KeyOf(Ability.ManaBolt)} Mana"),
-            };
-            for (var i = 0; i < abilities.Length; i++)
-            {
-                var (ability, label) = abilities[i];
-                var slot = new Rect(w * 0.5f - abilities.Length * 51f + i * 102f, h - 80f, 94f, 50f);
+                var (ability, name) = HotbarAbilities[i];
+                var slot = new Rect(left + i * (tileW + gap), h - 94f, tileW, tileH);
                 var cd = _sim.CooldownRemaining(ability);
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
                 var blocked = _sim.BlockReason(ability, spell ? _spellTarget : null);
                 // Ready skills light up (the spells in their colors, Ultimate Slash gold); a cooldown drains as a dark band.
-                var ready = blocked == null ? ability switch
+                var accent = ability switch
                 {
-                    Ability.UltimateSlash => new Color(0.75f, 0.55f, 0.1f),
-                    Ability.LightningBolt => new Color(0.15f, 0.35f, 0.75f),
-                    Ability.FireBolt => new Color(0.7f, 0.3f, 0.08f),
-                    Ability.ManaBolt => new Color(0.3f, 0.3f, 0.7f),
-                    _ => new Color(0.2f, 0.3f, 0.42f),
-                } : new Color(0.12f, 0.12f, 0.14f);
-                Bar(slot, 1f, ready);
+                    Ability.UltimateSlash => new Color(0.95f, 0.72f, 0.2f),
+                    Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
+                    Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
+                    Ability.ManaBolt => new Color(0.6f, 0.55f, 1f),
+                    _ => new Color(0.55f, 0.72f, 0.9f),
+                };
+                var ready = blocked == null;
+                GameUi.Slot(slot, ready ? new Color(accent.r, accent.g, accent.b, 0.22f) : (Color?)null, empty: !ready);
+                if (ready) GameUi.Fill(new Rect(slot.x + 8f, slot.y + 3f, slot.width - 16f, 3f), accent, 1.5f);
+                GameUi.Key(new Rect(slot.x + 5f, slot.y + 9f, 22f, 18f), KeyOf(ability));
+                var old = GUI.color;
+                if (!ready) GUI.color = new Color(1f, 1f, 1f, 0.55f);
+                GUI.Label(new Rect(slot.x + 3f, slot.y + 28f, slot.width - 6f, 30f), name, _nameSmall);
+                GUI.color = old;
                 if (cd > 0f)
                 {
                     if (!_cooldownTotal.TryGetValue(ability, out var total) || cd > total) _cooldownTotal[ability] = total = cd;
-                    Fill(new Rect(slot.x, slot.y, slot.width * cd / total, slot.height), new Color(0f, 0f, 0f, 0.55f));
+                    GameUi.Fill(new Rect(slot.x, slot.y, slot.width * cd / total, slot.height), new Color(0f, 0f, 0f, 0.6f), 6f);
+                    GameUi.Shadow(new Rect(slot.x, slot.y + 4f, slot.width, slot.height), $"{cd:0.0}", _cooldown, GameUi.Text);
                 }
-                else _cooldownTotal.Remove(ability);
+                else
+                {
+                    _cooldownTotal.Remove(ability);
+                    var note = blocked == "opening" ? "when it is green" : blocked == "mana" ? "no MP" : blocked == "range" ? "too far"
+                        : blocked == "target" ? "no target" : blocked == "rooted" ? "rooted" : null;
+                    if (note != null) GUI.Label(new Rect(slot.x, slot.yMax - 17f, slot.width, 16f), note, _slotNote);
+                }
                 if (_rejectedAt.TryGetValue(ability, out var at) && Time.time - at < 0.35f)
-                    Fill(slot, new Color(1f, 0.15f, 0.1f, 0.45f * (1f - (Time.time - at) / 0.35f)));
-                GUI.Label(slot, cd > 0f ? $"{label}\n{cd:0.0}"
-                    : blocked == "opening" ? $"{label}\nwhen green"
-                    : blocked is "range" or "mana" or "target" or "rooted" ? $"{label}\n{blocked}" : label, _center);
+                    GameUi.Fill(slot, new Color(1f, 0.15f, 0.1f, 0.45f * (1f - (Time.time - at) / 0.35f)), 6f);
             }
             if (_sim.GcdRemaining > 0f)
-                Bar(new Rect(w * 0.5f - 250f, h - 28f, 500f * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 4f), 1f, Color.white);
+                GameUi.Fill(new Rect(left, h - 16f, barWidth * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 3f), new Color(1f, 1f, 1f, 0.8f), 1.5f);
 
-            // Ultimate Slash's moment: a pulsing gold call to press R while the Guardian is open.
+            // Ultimate Slash's moment: a pulsing gold call to press its button while the Guardian is open.
             if (_sim.Outcome == CombatOutcome.Ongoing && _sim.BlockReason(Ability.UltimateSlash) == null)
             {
-                var pulse = 0.65f + 0.35f * Mathf.Sin(Time.time * 10f);
-                var call = new Rect(w * 0.5f - 230f, h - 205f, 460f, 40f);
-                Fill(call, new Color(0.45f, 0.3f, 0.02f, 0.8f * pulse));
-                GUI.Label(call, $"Guardian is open!   Press {KeyOf(Ability.UltimateSlash)}  -  ULTIMATE SLASH", _center);
+                var old = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, 0.7f + 0.3f * Mathf.Sin(Time.time * 10f));
+                var call = new Rect(w * 0.5f - 230f, h - 216f, 460f, 40f);
+                GameUi.Banner(call, "", GameUi.Gold);
+                GameUi.Key(new Rect(call.x + 92f, call.y + 9f, 26f, 22f), KeyOf(Ability.UltimateSlash));
+                GUI.Label(new Rect(call.x + 128f, call.y, 300f, call.height), "The Guardian is open:  Ultimate Slash!", GameUi.Bold);
+                GUI.color = old;
             }
             // Why the last key did nothing.
             if (Time.time < _noticeUntil && _notice != null)
             {
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((_noticeUntil - Time.time) / 0.5f));
-                var box = new Rect(w * 0.5f - 300f, h - 160f, 600f, 24f);
-                Fill(box, new Color(0.25f, 0.05f, 0.03f, 0.75f));
-                GUI.Label(box, _notice, _center);
-                GUI.color = old;
-            }
-            // First seconds of a fight: the rules a new player could not guess.
-            if (_sim.Time < 12f && _sim.Outcome == CombatOutcome.Ongoing)
-            {
-                var old = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((12f - _sim.Time) / 2f));
-                var tips = new Rect(w * 0.5f - 330f, h * 0.3f, 660f, 92f);
-                Fill(tips, new Color(0f, 0f, 0f, 0.6f));
-                GUI.Label(tips,
-                    "Skills have cooldowns: the dark band on a slot drains until it is ready again.\n" +
-                    $"Step out of the red areas.  {KeyOf(Ability.Evade)} Evade dashes you through an attack (and out of a slow or root).\n" +
-                    $"{KeyOf(Ability.LightningBolt)} Lightning hits everything within 7 m.  Hold {KeyOf(Ability.FireBolt)}, aim with the mouse, release: a strong fireball.\n" +
-                    $"When the Guardian glows GREEN after its attack, press {KeyOf(Ability.UltimateSlash)} for Ultimate Slash.", _center);
+                var width = GameUi.Center.CalcSize(new GUIContent(_notice)).x + 48f;
+                GameUi.Banner(new Rect(w * 0.5f - width * 0.5f, h - 252f, width, 28f), _notice, GameUi.Bad);
                 GUI.color = old;
             }
 
             ArtifactSkillBar(w, h);
 
-            // Info and log
-            GUI.Label(new Rect(16f, 16f, 800f, 130f),
-                $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
-                $"Guardian: {_sim.Setup}   [{SetupLine()}]\n" +
-                $"Arrow keys, or hold a mouse button on the floor, to move   {KeyOf(Ability.DoubleStrike)} Double Strike  {KeyOf(Ability.Evade)} Evade  {KeyOf(Ability.Lunge)} Lunge  {KeyOf(Ability.UltimateSlash)} Ultimate Slash (when the Guardian glows green)  A auto-attack on/off\n" +
-                $"Hold {KeyOf(Ability.FireBolt)} to aim Fire Bolt (strong, straight line) with the mouse, release to cast   {KeyOf(Ability.LightningBolt)} Lightning bursts around you (7 m)   {KeyOf(Ability.ManaBolt)} Mana Bolt follows the Guardian" +
-                (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : "") + "\n" +
-                "Artifact skills: on the right, each with its button (set the buttons in the campus skill window, K)", _label);
-            GUI.Label(new Rect(16f, h - 190f, 360f, 170f), string.Join("\n", _log), _label);
+            // Top left: the training's lesson, or the way to the help page.
+            if (_training != null && _sim.Outcome == CombatOutcome.Ongoing) _training.Draw(w, h);
+            else if (_training == null)
+            {
+                GameUi.Strip(new Rect(16f, 16f, 176f, 34f));
+                GameUi.KeyHint(28f, 22f, "H", "Help");
+                GUI.Label(new Rect(110f, 22f, 72f, 22f), $"{(int)_sim.Time / 60}:{(int)_sim.Time % 60:00}", GameUi.With(GameUi.Small, anchor: TextAnchor.MiddleRight));
+            }
+            // The developer's lines (F1): who set the Guardian up and with what, for checking the adaptive Guardian.
+            if (_debugHud)
+            {
+                var info = new Rect(16f, _training != null ? h * 0.5f : 58f, 620f, 66f);
+                GameUi.Strip(info);
+                GUI.Label(new Rect(info.x + 10f, info.y + 4f, info.width - 20f, info.height - 8f),
+                    $"{(accountLoop ? GameSession.Account?.Username : build.ToString())} (gear {_sim.Build.GearScore})   {_sim.Time:0.0}s\n" +
+                    $"Guardian: {_sim.Setup}\n[{SetupLine()}]" +
+                    (_spellTarget != null ? $"   Target: {_sim.FindLoreTarget(_spellTarget)?.Name ?? _sim.FindWeakPoint(_spellTarget)?.Name} ({_spellTarget})" : ""),
+                    _logStyle);
+            }
+            // What just happened, bottom left.
+            for (var i = 0; i < _log.Count; i++)
+                GameUi.Shadow(new Rect(18f, h - 30f - (_log.Count - i) * 19f, 380f, 19f), _log[i], _logStyle, new Color(0.9f, 0.88f, 0.82f, 0.55f + 0.45f * (i + 1) / _log.Count));
 
             // The adaptive Guardian's opening line (GDD 6.4): shown at fight start, then fades.
-            var left = _announcementUntil - Time.time;
-            if (left > 0f && _fight.Announcement != null)
+            var showFor = _announcementUntil - Time.time;
+            if (showFor > 0f && _fight.Announcement != null)
             {
                 var old = GUI.color;
-                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(left));
-                Bar(new Rect(w * 0.5f - 360f, h * 0.2f, 720f, 70f), 1f, new Color(0.08f, 0.05f, 0.02f, 0.75f));
-                GUI.Label(new Rect(w * 0.5f - 350f, h * 0.2f, 700f, 70f), $"{_sim.Guardian.Name}: \"{_fight.Announcement}\"", _quote);
+                GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(showFor));
+                var box = new Rect(w * 0.5f - 380f, h * 0.2f, 760f, 96f);
+                GameUi.Panel(box, 0.85f, GameUi.Gold);
+                GUI.Label(new Rect(box.x, box.y + 8f, box.width, 20f), _sim.Guardian.Name, _speaker);
+                GUI.Label(new Rect(box.x + 24f, box.y + 28f, box.width - 48f, 62f), $"“{_fight.Announcement}”", GameUi.Quote);
                 GUI.color = old;
             }
 
-            if (_sim.Outcome != CombatOutcome.Ongoing)
+            if (_sim.Outcome != CombatOutcome.Ongoing) Result(w, h);
+
+            if (_helpOpen)
             {
-                Bar(new Rect(0f, h * 0.35f, w, 150f), 1f, new Color(0f, 0f, 0f, 0.7f));
-                GUI.Label(new Rect(0f, h * 0.35f, w, 90f), _sim.Outcome == CombatOutcome.Win ? "VICTORY" : "DEFEAT", _big);
-                GUI.Label(new Rect(0f, h * 0.35f + 90f, w, 40f),
-                    (_reward != null ? $"{(_ending ? "The Origin Sage yields. Reward" : "Reward")}: {_reward}\n" : "") +
-                    (accountLoop && !Progress.IsUnlocked(Profile, guardianId)
-                        ? $"{_sim.Time:0.0}s    The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again.    {(_hub != null ? "Enter back to campus" : "Enter quest list")}"
-                        : $"{_sim.Time:0.0}s    R retry    " +
-                          (accountLoop ? (_hub != null ? "Enter back to campus" : "Enter quest list") : $"B switch build (now {build})") + $"    M Guardian mode (now {guardianMode})") +
-                    (accountLoop && GameSession.SaveError != null ? $"\nNot saved: {GameSession.SaveError}" : ""), _center);
+                GameUi.Veil(w, h, 0.6f);
+                if (_frontEnd.DrawHelp(w, h, _skillKeys, inFight: true)) _helpOpen = false;
             }
+        }
+
+        /// <summary>The fight is over: the word, what was won, and the keys that lead on.</summary>
+        void Result(float w, float h)
+        {
+            var won = _sim.Outcome == CombatOutcome.Win;
+            GameUi.Veil(w, h, 0.45f);
+            var box = new Rect(w * 0.5f - 380f, h * 0.5f - 140f, 760f, 250f);
+            GameUi.Panel(box, 0.95f, won ? GameUi.Gold : GameUi.Bad);
+            var word = _training != null ? "Training Complete" : won ? "Victory" : "Defeat";
+            GUI.Label(new Rect(box.x, box.y + 18f, box.width, 76f), word, GameUi.With(GameUi.Big, size: _training != null ? 46 : 60, color: won ? GameUi.Gold : GameUi.Bad));
+            GameUi.Fill(new Rect(box.center.x - 150f, box.y + 100f, 300f, 1f), GameUi.GoldDim);
+
+            var closed = accountLoop && !Progress.IsUnlocked(Profile, guardianId);
+            string body;
+            if (_training != null)
+                body = "You know how a fight goes. The Guardians hit harder, and each has a trick of its own.\n" +
+                       "Your Hunter's gear is in your bag: on the campus, press I and put it on before your first fight.";
+            else if (won)
+                body = (_reward != null ? $"{(_ending ? "The Origin Sage yields.  " : "")}<b>Reward:</b>  {_reward}\n" : "") +
+                       (closed ? $"The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again." : "");
+            else
+                body = "The Guardian remembers this. Each defeat makes it a little easier on you.\nChange what you wear (I on the campus) and it will change its plan.";
+            if (accountLoop && GameSession.SaveError != null) body += $"\nNot saved: {GameSession.SaveError}";
+            GUI.Label(new Rect(box.x + 40f, box.y + 114f, box.width - 80f, 84f), body, _resultBody);
+
+            var hints = new List<(string key, string what)>();
+            var home = _hub != null ? "Back to campus" : "Quest list";
+            if (_training != null) hints.Add(("Enter", home));
+            else
+            {
+                if (!closed) hints.Add(("R", "Fight again"));
+                if (accountLoop) hints.Add(("Enter", home));
+                else hints.Add(("B", $"Switch build (now {build})"));
+                if (!closed && _debugHud) hints.Add(("M", $"Guardian mode (now {guardianMode})"));
+            }
+            var total = hints.Sum(k => GameUi.KeyHintWidth(k.key, k.what)) - 18f;
+            var x = box.center.x - total * 0.5f;
+            foreach (var (key, what) in hints) x += GameUi.KeyHint(x, box.yMax - 40f, key, what);
+            GUI.Label(new Rect(box.xMax - 110f, box.y + 12f, 96f, 20f), $"{(int)_sim.Time / 60}:{(int)_sim.Time % 60:00}", GameUi.With(GameUi.Small, anchor: TextAnchor.MiddleRight));
         }
 
         /// <summary>Where this attempt's setup came from, for the info line.</summary>
@@ -1913,42 +2043,31 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>
-        /// The artifact skills, stacked at the right edge, each with the button it is on.
+        /// The artifact skills she wears, stacked at the right edge, each with its picture and the button it is on.
         /// </summary>
         void ArtifactSkillBar(float w, float h)
         {
             _hudRects.Clear();
-            for (var i = 0; i < PlayerRules.SkillBarSize; i++)
+            var worn = Enumerable.Range(1, PlayerRules.SkillBarSize).Select(n => (SkillBarSlot)n).Where(slot => _sim.ArtifactAt(slot) != null).ToList();
+            for (var i = 0; i < worn.Count; i++)
             {
-                var slot = (SkillBarSlot)(i + 1);
-                var rect = new Rect(w - 196f, h * 0.5f - 165f + i * 56f, 180f, 50f);
+                var slot = worn[i];
+                var rect = new Rect(w - 226f, h * 0.5f - worn.Count * 31f + i * 62f, 210f, 56f);
                 _hudRects.Add(rect);
                 var artifact = _sim.ArtifactAt(slot);
                 var cd = _sim.ArtifactSkillCooldownRemaining(slot);
-                var color = artifact == null ? new Color(0.1f, 0.1f, 0.12f)
-                    : cd > 0f ? new Color(0.12f, 0.12f, 0.14f) : new Color(0.2f, 0.25f, 0.35f);
-                Bar(rect, 1f, color);
-                var label = (artifact != null ? $"{KeyOf(artifact.Id)}  {artifact.Name}" : "(empty)") + (cd > 0f ? $"\n{cd:0.0}s" : "");
-                GUI.Label(rect, label, _center);
+                var ready = cd <= 0f && _sim.ArtifactSkillBlockReason(slot) == null;
+                GameUi.Slot(rect, ready ? new Color(0.84f, 0.69f, 0.4f, 0.16f) : (Color?)null, empty: !ready);
+                var icon = GameUi.Icon(artifact.Id);
+                if (icon != null) GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 6f, 44f, 44f), icon, ScaleMode.ScaleToFit);
+                GameUi.Key(new Rect(rect.x + 56f, rect.y + 7f, 22f, 18f), KeyOf(artifact.Id));
+                GUI.Label(new Rect(rect.x + 56f, rect.y + 26f, rect.width - 62f, 26f), artifact.Name, GameUi.With(_nameSmall, anchor: TextAnchor.MiddleLeft));
+                if (cd > 0f)
+                {
+                    GameUi.Fill(rect, new Color(0f, 0f, 0f, 0.5f), 6f);
+                    GameUi.Shadow(new Rect(rect.x + 6f, rect.y + 6f, 44f, 44f), $"{cd:0}", _cooldown, GameUi.Text);
+                }
             }
-        }
-
-        static void Fill(Rect r, Color color)
-        {
-            var old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = old;
-        }
-
-        static void Bar(Rect r, float fill, Color color)
-        {
-            var old = GUI.color;
-            GUI.color = new Color(0f, 0f, 0f, 0.6f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture);
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width * Mathf.Clamp01(fill), r.height), Texture2D.whiteTexture);
-            GUI.color = old;
         }
     }
 }
