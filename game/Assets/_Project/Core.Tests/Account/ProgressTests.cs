@@ -49,6 +49,34 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_lions_fang", "hunters_dagger" }), "the dagger goes in her other hand");
         }
 
+        [Test]
+        public void Tutorial_IsOfferedToANewAccountOnce_AndNotToASaveThatHasFought()
+        {
+            var p = new PlayerProfile();
+            Assert.That(Progress.NeedsTutorial(p), Is.True);
+            Assert.That(Progress.FinishTutorial(p), Is.True);
+            Assert.That(Progress.NeedsTutorial(p), Is.False);
+            Assert.That(Progress.FinishTutorial(p), Is.False, "nothing more to save");
+
+            var old = Unlocked(Lion);
+            Progress.RecordLoss(old, Lion);
+            Assert.That(Progress.NeedsTutorial(old), Is.False, "a save from before the training that has already fought");
+        }
+
+        [Test]
+        public void FirstSteps_PutOnTheGear_ThenChallengeAGuardian_ThenNothingOnceSheHasWon()
+        {
+            var p = Unlocked(Lion);
+            Progress.GrantStarterGear(p);
+            Assert.That(Progress.NextFirstStep(p), Is.EqualTo(FirstStep.PutOnGear));
+
+            Assert.That(Progress.ToggleEquip(p, "hunters_dagger"), Is.Null);
+            Assert.That(Progress.NextFirstStep(p), Is.EqualTo(FirstStep.ChallengeGuardian));
+
+            Progress.RecordWin(p, Lion, new Random(1), Now);
+            Assert.That(Progress.NextFirstStep(p), Is.Null);
+        }
+
         static PlayerProfile Armed()
         {
             var p = new PlayerProfile();

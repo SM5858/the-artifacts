@@ -28,6 +28,9 @@ namespace TheArtifacts.Core.Account
     }
 
     /// <summary>The rules that change a <see cref="PlayerProfile"/>: unlock → win → equip → revisit (GDD 2, 6.1, 6.6, 7).</summary>
+    /// <summary>The steps a new player is guided through on the campus (<see cref="Progress.NextFirstStep"/>).</summary>
+    public enum FirstStep { PutOnGear, ChallengeGuardian }
+
     public static class Progress
     {
         /// <summary>
@@ -148,6 +151,39 @@ namespace TheArtifacts.Core.Account
                 if (!Owns(profile, id)) profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
             profile.StarterGearGranted = true;
             return true;
+        }
+
+        // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
+
+        /// <summary>
+        /// A new account is offered the training fight once: until it is finished or skipped. A save from before the
+        /// training existed that has already fought a Guardian is not asked.
+        /// </summary>
+        public static bool NeedsTutorial(PlayerProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            return !profile.TutorialDone && !profile.Guardians.Any(g => g.Wins > 0 || g.FailedSinceWin > 0);
+        }
+
+        /// <summary>The training was finished or skipped; returns true if the profile changed and needs saving.</summary>
+        public static bool FinishTutorial(PlayerProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            if (profile.TutorialDone) return false;
+            profile.TutorialDone = true;
+            return true;
+        }
+
+        /// <summary>
+        /// What a player who has not won yet should do next on the campus, for the line that guides her there:
+        /// put on the starter gear, then challenge a Guardian. Null once she has won a fight.
+        /// </summary>
+        public static FirstStep? NextFirstStep(PlayerProfile profile)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            if (profile.Guardians.Any(g => g.Wins > 0)) return null;
+            if (profile.Equipped.Count == 0 && profile.Artifacts.Count > 0) return FirstStep.PutOnGear;
+            return FirstStep.ChallengeGuardian;
         }
 
         // ---------------- Skill buttons [DECIDED 2026-11-30 by the student: she chooses which button casts which skill] ----------------

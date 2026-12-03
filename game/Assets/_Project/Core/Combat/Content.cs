@@ -862,6 +862,20 @@ namespace TheArtifacts.Core.Combat
                     "unhurried: keep moving, give his staff and his sword room, and strike while he recovers." },
         };
 
+        /// <summary>
+        /// The training fight's opponent [DECIDED 2026-12-03 by the student: a practice fight for a first-time player]:
+        /// an echo of the Columbia Lion with a fraction of its health, nothing worn, no mechanic of its own and no
+        /// reward. Not one of <see cref="Guardians"/>: it has no landmark, dungeon or record.
+        /// </summary>
+        public static readonly GuardianProfile TrainingGuardian = new GuardianProfile
+        {
+            Id = "training_echo", Name = "Lion's Echo", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
+            HpMultiplier = 0.3f,
+        };
+
+        /// <summary>The training fight's setup: the lowest tier (the longest warnings) and two plain skills.</summary>
+        public static GuardianSetup TrainingSetup => new GuardianSetup("T1", new[] { "slam", "cleave" }, "steady");
+
         /// <summary>The boss, fought once every other Guardian has been beaten.</summary>
         public static GuardianProfile Boss => Guardians.First(g => g.Boss);
 

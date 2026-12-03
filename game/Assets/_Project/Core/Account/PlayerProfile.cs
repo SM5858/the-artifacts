@@ -35,6 +35,11 @@ namespace TheArtifacts.Core.Account
         /// <see cref="Progress.SkillKeys"/>, which fills in the defaults and drops what is no longer worn.
         /// </summary>
         public List<string> SkillKeys = new List<string>();
+        /// <summary>
+        /// The training fight was finished or skipped (<see cref="Progress.FinishTutorial"/>); false for a new account,
+        /// which is offered it once (<see cref="Progress.NeedsTutorial"/>).
+        /// </summary>
+        public bool TutorialDone;
     }
 
     [Serializable]

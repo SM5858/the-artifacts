@@ -306,6 +306,16 @@ The course build needs an ending, so the game has a boss: the Origin Sage, the s
 
 All numbers are first values, not yet played. [PROPOSED] for the full game: a mechanic of his own beyond these two skills.
 
+### 4.14 The training fight [DECIDED 2026-12-03 by the student]
+
+The training fight (GDD 9) uses the same engine with a few rules of its own, which hold in that fight only (`CombatSim.Training`; null in every real fight):
+
+- **Opponent:** the *Lion's Echo* (`PrototypeContent.TrainingGuardian`): a Beast with 30% of its tier's health, nothing worn, no mechanic of its own, no loot. It is not one of the game's Guardians: no landmark, dungeon or record. Setup: T1 (the longest warnings), Slam and Cleave, Steady.
+- **Held:** while a lesson holds it, the Echo neither chases nor chooses a skill; the lesson may have it cast one skill at a time (Slam, when she is within 7 m).
+- **Health floors:** the Echo cannot fall below 45% of its health, nor the player below 1 HP, until the last lesson lowers the Echo's floor to 0 and lets it fight freely.
+- **Longer opening:** in the lesson on Ultimate Slash, each recovery is 2.5 s longer.
+- **No phase two and no closing rift** (4.10, 4.11), however long the training takes.
+
 ## 5. Rewards (Q5)
 
 ### 5.1 Drop on a win

@@ -60,6 +60,17 @@ namespace TheArtifacts.Core.Combat
 
     public enum CombatOutcome { Ongoing, Win, Loss }
 
+    /// <summary>What the training fight's lessons control (<see cref="CombatSim.Training"/>).</summary>
+    public sealed class TrainingRules
+    {
+        /// <summary>While set, a Guardian with nothing in hand stands still: no chase, no skill of its own choosing.</summary>
+        public bool GuardianHolds;
+        /// <summary>Damage does not take the Guardian, or the player, below this much health (0: it can fall).</summary>
+        public float GuardianHpFloor, PlayerHpFloor;
+        /// <summary>Seconds added to the Guardian's recovery after each skill: a longer opening to learn Ultimate Slash in.</summary>
+        public float LongerRecovery;
+    }
+
     public enum CombatEventType
     {
         AbilityUsed,
@@ -276,13 +287,30 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The Book Keeper's fire patches (Combat Spec 4.9).</summary>
         public IReadOnlyList<FirePatch> Fires => _fires;
         /// <summary>Phase two: at or below half HP (Combat Spec 4.10).</summary>
-        public bool IsEnraged => GuardianHp <= GuardianMaxHp * GuardianRules.EnrageAtHpShare;
+        public bool IsEnraged => Training == null && GuardianHp <= GuardianMaxHp * GuardianRules.EnrageAtHpShare;
         /// <summary>Alma Mater's ward is up: she takes less damage until the owl is struck (Combat Spec 4.9).</summary>
         public bool IsWarded { get; private set; }
         /// <summary>The arena's radius now: the full radius until the rift starts closing (Combat Spec 4.11).</summary>
-        public float ArenaRadiusNow => Time < GuardianRules.RiftCloseStart ? ArenaRadius
+        public float ArenaRadiusNow => Training != null || Time < GuardianRules.RiftCloseStart ? ArenaRadius
             : Math.Max(GuardianRules.RiftMinRadius, ArenaRadius - (Time - GuardianRules.RiftCloseStart) * GuardianRules.RiftCloseSpeed);
         public IReadOnlyList<CombatEvent> Events => _events;
+
+        /// <summary>
+        /// Set for the training fight only (null in every real fight): its lessons hold the Guardian still and keep
+        /// both sides alive until the last one. In training the Guardian is never enraged and the rift does not close.
+        /// </summary>
+        public TrainingRules Training { get; set; }
+
+        /// <summary>
+        /// Training: the Guardian starts this skill now, if it is doing nothing else (held or not). Returns whether it did.
+        /// </summary>
+        public bool CastNow(string skillId)
+        {
+            var skill = PrototypeContent.Skill(skillId) ?? throw new ArgumentException($"Unknown skill '{skillId}'.");
+            if (Training == null || Outcome != CombatOutcome.Ongoing || Phase != GuardianPhase.Idle || IsStaggered) return false;
+            StartSkill(skill);
+            return true;
+        }
 
         // ---- Private state ----
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
@@ -1159,7 +1187,7 @@ namespace TheArtifacts.Core.Combat
             // The Guardian's own defences, its tier's, and those of the artifacts it wears; then their passives on damage taken.
             var resist = type == DamageType.Physical ? Guardian.Def + Tier.Def + Gear.Def : Guardian.Res + Tier.Res + Gear.Res;
             amount *= _dealtVsType * (1f - PlayerRules.Rating(resist)) * Gear.DamageTaken;
-            GuardianHp = Math.Max(0f, GuardianHp - amount);
+            GuardianHp = Math.Max(Math.Min(GuardianHp, Training?.GuardianHpFloor ?? 0f), GuardianHp - amount);
             Emit(CombatEventType.GuardianDamaged, source, amount);
             if (crit) Emit(CombatEventType.CriticalHit, source, amount);
             if (weakPoint != null) Emit(CombatEventType.WeakPointHit, weakPoint.Id, amount);
@@ -1207,7 +1235,7 @@ namespace TheArtifacts.Core.Combat
                 FireTraits(TraitTrigger.DamageBlocked, Ability.None, blocked, Phase == GuardianPhase.Recovery);
             }
             if (amount >= PlayerHp && TrySurviveLethal()) amount = PlayerHp - 1f;
-            PlayerHp = Math.Max(0f, PlayerHp - amount);
+            PlayerHp = Math.Max(Math.Min(PlayerHp, Training?.PlayerHpFloor ?? 0f), PlayerHp - amount);
             Emit(CombatEventType.PlayerDamaged, source, amount);
             FireTraits(TraitTrigger.HitTaken, Ability.None, amount, Phase == GuardianPhase.Recovery);
         }
@@ -1448,6 +1476,12 @@ namespace TheArtifacts.Core.Combat
             switch (Phase)
             {
                 case GuardianPhase.Idle:
+                    if (Training != null && Training.GuardianHolds)
+                    {
+                        // Held by the lesson: it stands and waits, and its next skill is not owed for the time it stood.
+                        _nextSkillTime = Math.Max(_nextSkillTime, Time + _strategy.Interval);
+                        break;
+                    }
                     if (TryGimmick()) break;
                     if (Time >= _nextSkillTime)
                     {
@@ -1628,8 +1662,9 @@ namespace TheArtifacts.Core.Combat
             if (_telegraphs.Count == 0 && _pulsesLeft == 0)
             {
                 Phase = GuardianPhase.Recovery;
-                _phaseEnd = Time + skill.Recovery;
-                Emit(CombatEventType.RecoveryStarted, skill.Id, skill.Recovery);
+                var recovery = skill.Recovery + (Training?.LongerRecovery ?? 0f);
+                _phaseEnd = Time + recovery;
+                Emit(CombatEventType.RecoveryStarted, skill.Id, recovery);
             }
         }
 
@@ -1702,7 +1737,7 @@ namespace TheArtifacts.Core.Combat
                 _enragedAnnounced = true;
                 Emit(CombatEventType.Enraged, Guardian.Id, GuardianHp);
             }
-            if (Time >= GuardianRules.RiftCloseStart)
+            if (Training == null && Time >= GuardianRules.RiftCloseStart)
             {
                 if (!_riftAnnounced)
                 {
