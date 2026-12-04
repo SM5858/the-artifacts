@@ -12,9 +12,9 @@ namespace TheArtifacts.PC.Game
 {
     /// <summary>
     /// The campus hub [DECIDED 2026-11-28 by the student, for the core-loop recording]: a small walkable Columbia
-    /// Morningside campus built at run time from the university's campus map (StreamingAssets/campus_map.png, cropped
-    /// to the main campus between 120th and 114th Streets, with the map's blue building plans painted over as paving and
-    /// its green lawns painted as grass; tools/campus_map.md). The map lies on the ground; each building is a stone box
+    /// Morningside campus built at run time on a drawing of its ground (StreamingAssets/campus_map.png: the campus
+    /// between 120th and 114th Streets, its paving, lawns and the streets round it, drawn by tools/campus_map/draw_ground.py;
+    /// our own drawing since 2026-12-04, the university.s map until then; tools/campus_map.md). It lies on the ground; each building is a stone box
     /// on its footprint, without a name. Each Guardian stands as
     /// a statue at its landmark, with a ring and a beam of light showing whether its dungeon is locked, open, or resting.
     /// The quest list stays as the fallback (Tab).
@@ -1078,8 +1078,6 @@ namespace TheArtifacts.PC.Game
             GameUi.Strip(help);
             var x = help.x + 18f;
             foreach (var (key, what) in hints) x += GameUi.KeyHint(x, help.y + 6f, key, what);
-            GUI.Label(new Rect(w - 330f, h - 22f, 322f, 18f), "Map: Columbia University Morningside campus map (2015)",
-                _credit ??= GameUi.With(GameUi.Small, size: 12, color: GameUi.Faint, anchor: TextAnchor.MiddleRight));
 
             if (Nearby == null || profile == null) return;
             var guardian = PrototypeContent.GuardianById(Nearby);
@@ -1100,7 +1098,7 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(panel.x + 28f + keyWidth, panel.y, textWidth + 8f, panel.height), prompt, GameUi.Center);
         }
 
-        GUIStyle _plateName, _plateState, _credit;
+        GUIStyle _plateName, _plateState;
 
         static string RestingText(PlayerProfile profile, string guardianId)
         {
