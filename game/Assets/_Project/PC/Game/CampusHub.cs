@@ -1045,7 +1045,7 @@ namespace TheArtifacts.PC.Game
                 var build = Progress.Build(profile);
                 var top = new Rect(16f, 16f, 330f, 62f);
                 GameUi.Panel(top, 0.8f);
-                GUI.Label(new Rect(30f, 20f, 300f, 28f), "Morningside Campus", GameUi.With(GameUi.Title, size: 20));
+                GUI.Label(new Rect(30f, 20f, 300f, 28f), "University Campus", GameUi.With(GameUi.Title, size: 20));
                 GUI.Label(new Rect(30f, 48f, 300f, 22f),
                     $"{GameSession.Account?.Username}   ·   gear score {build.GearScore}   ·   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", GameUi.Small);
             }

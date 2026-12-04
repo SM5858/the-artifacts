@@ -30,7 +30,7 @@ namespace TheArtifacts.PC.Combat
         [Tooltip("On: the game loop (sign in, quest list, equipment; the account's build and unlocks). " +
                  "Off: test fights with the build and Guardian below.")]
         [SerializeField] bool accountLoop = true;
-        [Tooltip("On (with the game loop): home is a small walkable Columbia campus built from the campus map, with each " +
+        [Tooltip("On (with the game loop): home is a small walkable campus, with each " +
                  "Guardian at its landmark. Off: home is the quest list.")]
         [SerializeField] bool campusHub = true;
         [Tooltip("Off [DECIDED 2026-11-28, until the mobile check-in exists]: every dungeon is open without a visit. " +
@@ -1746,7 +1746,7 @@ namespace TheArtifacts.PC.Combat
                 }
                 if (e.Type == CombatEventType.Enraged) Notice($"{_sim.Guardian.Name} is enraged: faster, and chaining skills!");
                 if (e.Type == CombatEventType.RiftClosing) Notice("The rift is closing in! Its edge burns.");
-                if (e.Type == CombatEventType.Ward) Notice(e.Id == "ward" ? "A ward shields Alma Mater: strike the owl!" : "The ward breaks!");
+                if (e.Type == CombatEventType.Ward) Notice(e.Id == "ward" ? "A ward shields the Scholar: strike the owl!" : "The ward breaks!");
                 if (e.Type == CombatEventType.AbilityRejected) ExplainRejection(e.Id);
                 // The model lunges when a skill lands (hit or dodged) and swings lighter for an auto-attack.
                 if (e.Type == CombatEventType.SkillHit || e.Type == CombatEventType.SkillMissed) _motion?.Strike();

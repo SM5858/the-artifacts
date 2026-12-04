@@ -663,7 +663,7 @@ namespace TheArtifacts.Core.Combat
             // Alma Mater statue
             // Heirloom since 2026-11-30 (the student; it was a Relic with +150 HP, +10 Res): its stats rise to the
             // Heirloom budget of 32 points.
-            new ArtifactDef { Id = "wreath_of_alma_mater", Name = "Wreath of Alma Mater", Description = "Max MP +30%",
+            new ArtifactDef { Id = "wreath_of_alma_mater", Name = "Scholar's Wreath", Description = "Max MP +30%",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Heirloom, Hp = 200f, Res = 12f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Mp, Value = 1.3f }) } },
             // Mythic since 2026-11-30 (the student; it was a Relic with +25 Intelligence): the game's ranged weapon. Its
@@ -671,7 +671,7 @@ namespace TheArtifacts.Core.Combat
             // the Guardian is bound in steel for 2 s (GuardianStatus.Bind: it cannot walk or charge, but still uses its
             // other skills) and takes light damage (0.5 × Intelligence, magic). The stats, the damage and the cooldown are
             // proposed.
-            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater",
+            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Scholar's Staff",
                 Description = "Intelligence +30%. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
                 Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
@@ -713,13 +713,13 @@ namespace TheArtifacts.Core.Combat
                 } },
 
             // Columbia Lion statue
-            new ArtifactDef { Id = "columbia_lions_fang", Name = "Columbia Lion's Fang", Description = "20% more damage to Beasts",
+            new ArtifactDef { Id = "columbia_lions_fang", Name = "Bronze Lion's Fang", Description = "20% more damage to Beasts",
                 Slot = ArtifactSlot.RightHand, Rarity = Rarity.Heirloom, Strength = 20f, Precision = 12f, Weapon = WeaponKind.Dagger,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Beast, Value = 0.2f }) } },
             // The Pelt's trait [DECIDED 2026-11-30 by the student]: 10% less damage, always, and the skill Beast Form,
             // which raises her stats for 10 s (which stats and by how much: Strength +30% and run speed +20%, 45 s
             // cooldown, proposed). Its first trait (survive a killing blow once) went to the Columbia Blue Robe.
-            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Columbia Lion's Pelt",
+            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Bronze Lion's Pelt",
                 Description = "Take 10% less damage. Skill: Beast Form, Strength +30% and run 20% faster for 10 s (45 s cooldown)",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Mythic, Hp = 200f, Def = 15f, Speed = 10f,
                 Trait = new[]
@@ -733,12 +733,12 @@ namespace TheArtifacts.Core.Combat
                 } },
 
             // Columbia bookstore
-            new ArtifactDef { Id = "columbia_blue_mortarboard", Name = "Columbia Blue Mortarboard", Description = "20% more damage to Undead",
+            new ArtifactDef { Id = "columbia_blue_mortarboard", Name = "Blue Mortarboard", Description = "20% more damage to Undead",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Relic, Precision = 25f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Undead, Value = 0.2f }) } },
             // The Robe's trait [DECIDED 2026-11-30 by the student]: it was an equipment skill (30% less damage for 4 s),
             // which did little in a fight won by not being hit; it now saves her once (the Lion's Pelt's first trait).
-            new ArtifactDef { Id = "columbia_blue_robe", Name = "Columbia Blue Robe", Description = "Once per fight, survive a killing blow at 1 HP",
+            new ArtifactDef { Id = "columbia_blue_robe", Name = "Blue Robe", Description = "Once per fight, survive a killing blow at 1 HP",
                 Slot = ArtifactSlot.Armor, Rarity = Rarity.Treasure, Hp = 200f, Def = 8f, Res = 12f,
                 Trait = new[]
                 {
@@ -820,10 +820,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The three prototype Guardians (GDD 6.4, Combat Spec 4.5). Def and Res are per Guardian, not per tier.</summary>
         public static readonly IReadOnlyList<GuardianProfile> Guardians = new[]
         {
-            new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
+            new GuardianProfile { Id = "alma_mater", Name = "Verdigris Scholar", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
                 Gimmick = GuardianGimmick.OwlWard,
-                Landmark = "Alma Mater statue", LootPool = AlmaItems, Held = AlmaItems,
-                StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of Alma Mater's robe. Students say " +
+                Landmark = "Scholar statue", LootPool = AlmaItems, Held = AlmaItems,
+                StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of the scholar's robe. Students say " +
                     "the first of each class to find it will graduate at the top. The owl still peeks out now and then: " +
                     "watch the robe.",
                 // Lore (GDD 6.7): a small owl hides in the folds of the statue's robe. When it peeks out, strike it.
@@ -831,14 +831,14 @@ namespace TheArtifacts.Core.Combat
                 {
                     new WeakPoint { Id = "owl", Name = "Owl", FirstAppearance = 12f, Interval = 15f, Duration = 3f, DamageMultiplier = 2f },
                 } },
-            new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
+            new GuardianProfile { Id = "columbia_lion", Name = "Bronze Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.Roar,
-                Landmark = "Columbia Lion statue", LootPool = LionItems, Held = LionItems,
-                StoryCard = "The lion has stood for Columbia for more than a century. It keeps no secrets and plays no tricks: " +
+                Landmark = "Lion statue", LootPool = LionItems, Held = LionItems,
+                StoryCard = "The lion has stood watch over the campus for more than a century. It keeps no secrets and plays no tricks: " +
                     "read its moves, step out of its reach, and strike when it tires." },
             new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, Nature = GuardianNature.Earth, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.SpreadingFire,
-                Landmark = "Columbia bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
+                Landmark = "Campus bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
                 StoryCard = "The keeper has guarded these shelves longer than anyone remembers, and it fears for its books " +
                     "far more than for itself. Fire near the shelves would break its nerve.",
                 // Lore (GDD 6.7): the keeper fears for its books. Burning a shelf behind it makes it flee in fear.
