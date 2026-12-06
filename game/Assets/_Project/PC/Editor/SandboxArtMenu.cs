@@ -23,7 +23,7 @@ namespace TheArtifacts.PC.Editor
         public const string PlayerModelPath = "Assets/_Project/Art/Models/Player/player.fbx";
         /// <summary>Worn artifacts (tools/blender/prepare_artifact.py), one FBX per artifact id, posed in the player's rest space.</summary>
         public const string ArtifactModelsRoot = "Assets/_Project/Art/Models/Artifacts";
-        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "staff_of_alma_mater", "columbia_lions_pelt",
+        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "hunters_staff", "staff_of_alma_mater", "columbia_lions_pelt",
             // The Origin Sage's staff and sword: the player's (a boss reward), and his own at his size, posed in his
             // hands (CombatSandbox.GuardianWeapons; they wear the player's items' materials).
             "sage_staff", "sage_sword", "boss_sage_staff", "boss_sage_sword" };
@@ -39,7 +39,7 @@ namespace TheArtifacts.PC.Editor
             ("StoneFloor", 10f), ("OakWood", 1f), ("GolemStone", 1f), ("AgedBronze", 1f), ("DarkBronze", 1f), ("Verdigris", 1f),
             // Generated Guardian models' own texture sets (UV-mapped, so no tiling): tools/blender/prepare_generated.py.
             ("AlmaMater", 1f), ("ColumbiaLion", 1f), ("BookKeeper", 1f), ("Player", 1f),
-            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
+            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("HuntersStaff", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
             ("OriginSage", 1f), ("SageStaff", 1f), ("SageSword", 1f),
         };
 

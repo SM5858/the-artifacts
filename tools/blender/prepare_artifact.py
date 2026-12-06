@@ -19,6 +19,15 @@ texture set, posed in the player's hand. Run inside Blender with the generated o
     hold(obj, "player_rig", "Hand_R", **HOLDS["staff_of_alma_mater"])
     export(obj, repo)
 
+    # Hunter's Staff (starter gear, 2026-12-06; art_source/generated/starter_staff_sheet.png, the student's design):
+    # 8k triangles, 1.5 m, the grip at the leather wrap (0.53 of its length from the butt). Its long axis was taken
+    # from the generation's vertices (their principal direction, the end with the crystal being the wider); it is
+    # round, so any direction across it serves as the edge. Held upright like the Staff of Alma Mater.
+    obj = decimate("GEN_starter_staff", "hunters_staff", 8000)
+    orient(obj, grip=(-0.015, 0.008, 0.032), to_tip=(-0.486, 0.300, 0.821), edge=(0.525, 0.851, 0.0), length=1.5)
+    hold(obj, "player_rig", "Hand_R", **HOLDS["staff_of_alma_mater"])
+    export(obj, repo)
+
     # Lion's Fang (art_source/generated/lions_fang_sheet.png): measured on the generation, see orient().
     obj = decimate("GEN_lions_fang", "columbia_lions_fang", 16000)
     orient(obj, grip=(-0.236, 0.036, 0.223), to_tip=(0.709, -0.146, -0.689), edge=(0.209, -0.89, 0.404), length=0.40)
