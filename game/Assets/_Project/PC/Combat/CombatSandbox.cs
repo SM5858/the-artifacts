@@ -361,6 +361,14 @@ namespace TheArtifacts.PC.Combat
         void OpenEveryDungeon()
         {
             if (!GameSession.SignedIn) return;
+            // Profiles saved before 2026-12-06 can hold tens of thousands of these (one a frame, see below): keep one each.
+            var visits = GameSession.Profile.Visits;
+            if (visits.Count > 64)
+            {
+                var kept = new System.Collections.Generic.HashSet<string>();
+                for (var i = visits.Count - 1; i >= 0; i--)
+                    if (visits[i].Source == "auto_unlock" && !kept.Add(visits[i].GuardianId)) visits.RemoveAt(i);
+            }
             var opened = false;
             foreach (var g in PrototypeContent.Guardians)
             {
@@ -368,8 +376,11 @@ namespace TheArtifacts.PC.Combat
                 var waits = !visitRequired && (state == DungeonState.Locked || state == DungeonState.Revisit);
                 var rests = !weeklyRest && state == DungeonState.Resting;
                 if (g.Boss || (!waits && !rests)) continue;  // the boss opens by wins, not visits
-                Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
-                Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source=auto_unlock");
+                // A visit does not reopen a dungeon that rests (Progress.CheckIn: too soon), so with the rest off it is
+                // reopened here; asking for a visit instead added one every frame and never opened it.
+                if (rests) GameSession.Profile.UnlockedGuardians.Add(g.Id);
+                else Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
+                Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source={(rests ? "auto_reopen" : "auto_unlock")}");
                 opened = true;
             }
             if (opened) _ = GameSession.SaveAsync();
