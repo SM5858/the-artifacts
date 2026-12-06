@@ -29,6 +29,10 @@ namespace TheArtifacts.Core.Account
         public bool StoryCleared;
         /// <summary>The starter gear was handed out (<see cref="Progress.GrantStarterGear"/>); false in saves from before it existed.</summary>
         public bool StarterGearGranted;
+        /// <summary>How many of the starter items were handed out; 0 in saves from before it was kept (then three, if any).</summary>
+        public int StarterGearSet;
+        /// <summary>The passive skill she has chosen (a <see cref="TheArtifacts.Core.Combat.PassiveSkill"/> name), "" for none; read it through <see cref="Progress.Passive"/>.</summary>
+        public string PassiveSkill = "";
         /// <summary>
         /// The skill on each of the twelve skill buttons (<see cref="Progress.SkillButtonNames"/>), "" for none: an
         /// ability's name or an equipped artifact's id. Empty until the player first rearranges them; read it through

@@ -37,7 +37,7 @@ The engine owns the authoritative world state. The Guardian receives only the al
 
 | Authoritative world state (engine only) | Allowed challenger snapshot (sent to the Guardian) | Blocked from agent context |
 |---|---|---|
-| Quest unlocks, inventory, HP, cooldowns, reward rolls, account and visit records | Challenger stats, skills, equipped artifacts with each one's trait text (the item tooltip; added 2026-11-30), whether the single easing step is unlocked (not the attempt count, 2026-11-20), the name and creature type of the Guardian being fought (added 2026-11-30, so a trait such as "20% more damage to Beasts" can be read), and the setup options and ranges the engine allows | GPS and location history, private player data, hidden reward rolls, unequipped inventory |
+| Quest unlocks, inventory, HP, cooldowns, reward rolls, account and visit records | Challenger stats, the skills on her buttons for this fight with each one's kind and reach (her whole fixed list until 2026-12-06), her passive skill (added 2026-12-06), equipped artifacts with each one's trait text (the item tooltip; added 2026-11-30) and weapon kind (2026-12-06), whether the single easing step is unlocked (not the attempt count, 2026-11-20), the name and creature type of the Guardian being fought (added 2026-11-30, so a trait such as "20% more damage to Beasts" can be read), and the setup options and ranges the engine allows | GPS and location history, private player data, hidden reward rolls, unequipped inventory |
 
 ### 2.3 Interface (executable extension artifact)
 

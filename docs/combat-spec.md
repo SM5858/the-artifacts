@@ -58,7 +58,7 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 | E | Lunge **[leap DECIDED 2026-11-25; longer and higher 2026-11-28]** | 10 s | A leap up to 12 m toward the Guardian over 0.75 s, rising above the Guardian's head and cutting down onto it (PC presentation, 2026-11-28) (no longer an instant jump), cutting down as she lands: 1.0 × Strength if the Guardian is in melee range on landing. Movement is ignored in the air | switch tactics (re-engage after evading) |
 | R | Ultimate Slash **[DECIDED 2026-11-28; replaced Overpower]** | 30 s | Only while the Guardian is open (it glows green: recovering from a skill, or the Book Keeper's fear) and within 8 m of its body. She blinks around it and strikes 12 times, 0.09 s apart (about 1 s), 1.0 × Strength each (12 × in all; Overpower was 8 ×); untouchable meanwhile; every hit counts as in an opening (+50% crit) and staggers 0.3 s. | situational burst |
 | T | Lightning Bolt **[reworked 2026-11-28; centred on the player the same day]** | 6 s | Magic: 100 + 1.25 × Intelligence to everything within 7 m of the player, instantly (electricity bursts out from her; no aim); costs 20 MP. Weaker than Fire Bolt; needs her within 7 m of the Guardian's body. Sets off lightning lore targets in the circle. | wide, close |
-| F | Fire Bolt **[reworked 2026-11-28]** | 8 s | Magic: 180 + 2.5 × Intelligence. A fireball (0.9 m radius) flies straight along the aimed line at 26 m/s up to 25 m and hits the first thing in its path, so a bad aim misses; costs 30 MP. Aimed at a bookshelf it flies to the shelf (GDD 6.7). | strong, skill shot |
+| F | Fire Bolt **[reworked 2026-11-28; damage raised 2026-12-06]** | 8 s | Magic: 350 + 6 × Intelligence (180 + 2.5 × until 2026-12-06: a spell that can miss hits harder than a blow that cannot). A fireball (0.9 m radius) flies straight along the aimed line at 26 m/s up to 25 m and hits the first thing in its path, so a bad aim misses; costs 30 MP. Aimed at a bookshelf it flies to the shelf (GDD 6.7). | strong, skill shot |
 | 1 | Mana Bolt **[DECIDED 2026-11-30 by the student; numbers proposed]** | 3 s | Magic: 60 + 1.0 × Intelligence. A bolt of plain mana flies after the Guardian at 30 m/s from up to 25 m: no aim, it follows its target and always lands (a structure in the way stops it). No element, so lore targets ignore it; no stagger; costs 10 MP. The basic ranged attack, for a caster between her other spells. | weak, sure |
 | Right-click (or Ctrl+click on a trackpad) | Move | — | Run to the clicked point (hold to steer); walk out of telegraphed areas | evade |
 
@@ -66,7 +66,30 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 
 **Skill buttons [DECIDED 2026-11-30 by the student]:** there are twelve skill buttons, Q W E R T F and 1 2 3 4 C V, and the player chooses which skill each one casts: her six abilities and her equipped artifacts' skills share them. By default the abilities are on Q W E R T F and artifact skills start at 1. On campus the skill window (K) shows the buttons; dragging a skill onto a button puts it there for the next fight, and the skill that was on that button takes the one it came from, so no skill is ever left without a button. The layout is saved with the account. Rearranging the bar during a fight (clicking two slots) is gone. The auto-attack toggle stays on A.
 
-**Ultimates and the R button [DECIDED 2026-12-06 by the student]:** a skill is an ultimate or it is not (`PlayerRules.Ultimates`; today Ultimate Slash alone, and no artifact's skill), and the **R button takes only an ultimate**: another skill cannot be dropped on it, and a swap that would leave another skill there is refused; a layout saved earlier with another skill on R moves that skill to a free button. An ultimate may be moved to an empty button, which leaves R empty. The skill window marks R and names an ultimate as one. This prepares for a second, ranged ultimate to choose between (not designed yet).
+**Ultimates and the R button [DECIDED 2026-12-06 by the student]:** a skill is an ultimate or it is not (`PlayerRules.Ultimates`: Ultimate Slash and Meteor; no artifact's skill), and the **R button takes one ultimate and nothing else**: another skill cannot be dropped on R, and an ultimate cannot be put on any other button, so she brings one ultimate to a fight. The one she has not chosen waits off the buttons, in the skill window's row "Not on a button"; dragging it onto R takes the other's place. Ultimate Slash is on R until she chooses. A layout saved before these rules is mended on reading (a skill on R goes to a free button, an ultimate elsewhere comes off).
+
+**Meteor [DECIDED 2026-12-06 by the student: the magic ultimate, of fire; how it works and the numbers are proposed]:** hold its button to see the blast's circle under the mouse, release to mark the spot (no farther than 25 m). Two seconds later a meteor falls there: **400 + 12 × Intelligence** (magic, fire; no crit) to the Guardian if its body is within the 5 m circle, and nothing if it has walked out; a hit staggers it 1 s. The struck ground burns 4 s: every 0.5 s the Guardian standing on it takes 0.25 × Intelligence. Costs 50 MP; 30 s cooldown. It can be called at any time and she is not protected meanwhile. Fire lore targets in the blast are set off (the Book Keeper's shelves). Against Ultimate Slash: that one needs the Guardian's opening and to be within 8 m, cannot miss, and makes her untouchable; this one needs mana and a right guess of where the Guardian will be. With the best general items it stays under the burst cap (GDD 6.6), checked in CI.
+
+**Passive skill [DECIDED 2026-12-06 by the student: one slot, and the three; numbers and exclusions proposed]:** she has one passive skill at a time, chosen in the skill window (all three from the start; none until she chooses), saved with the account.
+
+| Passive | Effect | For |
+|---|---|---|
+| Meditation | All her mana regeneration, her own and her items', × 1.5 | a caster |
+| Mana Vamp | Each melee hit that lands gives 4 MP | blade and spell together |
+| Momentum | Each melee hit that lands takes 0.5 s off every running cooldown (abilities and item skills), except an ultimate's | a fighter |
+
+A melee hit here is an auto-attack, each of Double Strike's cuts, or Lunge; Ultimate Slash's twelve blows do not count.
+
+**Mana regeneration from items [DECIDED 2026-12-06 by the student: items for magic regenerate mana]:** an item may regenerate mana (MP a second, on top of her own 2). The Hunter's Staff gives 2, the Scholar's Staff and the Staff of the Origin Sage 3 each. In the item budget 1 MP a second costs 2 points (proposed).
+
+**Melee and magic are not mirrors [DECIDED 2026-12-06 by the student]:** the auto-attack is the same blow whatever she holds (a staff is swung, by Strength), so a caster leans on her spells. Melee is limited by cooldowns, lands for sure in reach, and comes in small, frequent blows; magic is limited by mana, mostly has to be aimed, and comes in large, rare ones. The passives and the mana an item regenerates are what let a player mix the two.
+
+**Caster beside fighter (bot, 2026-12-06; `CasterBotTests`, the Bronze Lion, 0.6 s reaction, 30% of telegraphs missed, five fights each):** damage a second, the caster's by the share of her aimed spells that are aimed well. Not a playtest.
+
+| Build | Fighter (Momentum) | Caster (Meditation), aim 100% / 70% / 50% |
+|---|---|---|
+| Starter gear, T1 | 108 | 120 / 84 / 67 |
+| Artifacts (Fang and Robe; the Scholar's Staff), T2 | 166 | 252 / 169 / 149 |
 
 ### 3.3 Test builds
 
@@ -91,6 +114,7 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 | Hunter's Dagger | right hand | +5 Strength |
 | Hunter's Vest | armor | +50 HP |
 | Hunter's Boots | boots | +5 Def |
+| Hunter's Staff (2026-12-06) | right hand (a staff: held and swung as one) | +1 Intelligence, regenerates 2 MP a second |
 
 **Main hand and off hand [DECIDED 2026-12-01 by the student]:** her right hand holds her main weapon, her left an off-hand weapon. Any weapon can be the main one. Only some kinds can be off-hand: a dagger, a one-handed sword, a shield, or a magic off-hand (a tome, an orb); a staff, for one, cannot (`WeaponKind`, `ArtifactDef.CanOffHand`). A single weapon is always in her right hand: the off-hand slot takes an item only beside a main weapon, and when the main weapon comes off, an off-hand weapon moves to the right hand (a shield, tome or orb, which can never be a main weapon, comes off with it). Both items count (the Fang with the Hunter's Dagger: +25 Strength in all). Today's weapons: the Hunter's Dagger and the Lion's Fang are daggers, the Staff of Alma Mater a staff; no sword, shield, tome or orb exists yet. On the equipment page a weapon dropped on the main hand becomes the main weapon and the one it replaces moves to the off hand if it may; dropping the main weapon on the off hand swaps the two when both can lead; a click puts a weapon on with the higher grade leading.
 

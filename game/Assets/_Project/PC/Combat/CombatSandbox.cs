@@ -120,6 +120,7 @@ namespace TheArtifacts.PC.Combat
             Ability.LightningBolt => "T Lightning",
             Ability.FireBolt => "F Fire Bolt",
             Ability.ManaBolt => "Mana Bolt",
+            Ability.Meteor => "Meteor",
             _ => a.ToString(),
         };
 
@@ -238,7 +239,7 @@ namespace TheArtifacts.PC.Combat
 
         PlayerProfile Profile => accountLoop ? GameSession.Profile : _testProfile;
 
-        PlayerBuild CurrentBuild => accountLoop ? Progress.Build(GameSession.Profile)
+        PlayerBuild CurrentBuild => accountLoop ? Progress.Build(GameSession.Profile).With(Progress.Passive(GameSession.Profile))
             : build == TestBuild.Geared ? PrototypeContent.GearedBuild : PrototypeContent.StarterBuild;
 
         void Start()
@@ -502,7 +503,9 @@ namespace TheArtifacts.PC.Combat
                 fight = new FightSetup(new GuardianSetup(customTier, customSkills, customStrategy), SetupSource.Scripted, null, null, false, 0);
             else
                 fight = await GameSession.Guardian.ConfigureAsync(new GuardianCall(guardianId, CurrentBuild.Artifacts.Select(a => a.Id),
-                    Progress.FailedAttempts(Profile, guardianId), adaptive: guardianMode == GuardianMode.Adaptive));
+                    Progress.FailedAttempts(Profile, guardianId), adaptive: guardianMode == GuardianMode.Adaptive,
+                    skillIds: accountLoop ? Progress.SkillKeys(Profile) : null,
+                    passiveSkill: accountLoop && Progress.Passive(Profile) != PassiveSkill.None ? Progress.Passive(Profile).ToString() : null));
             if (token != _attemptToken || this == null) return;  // restarted again, or the scene closed, while waiting
 
             _fight = fight;
@@ -624,7 +627,7 @@ namespace TheArtifacts.PC.Combat
             for (var i = 0; i < buttons.Length; i++)
             {
                 var id = _skillKeys[i];
-                if (id == null || id == nameof(Ability.FireBolt) || !buttons[i].wasPressedThisFrame) continue;
+                if (id == null || IsAimed(id) || !buttons[i].wasPressedThisFrame) continue;
                 if (System.Enum.TryParse<Ability>(id, out var ability))
                 {
                     if (_pendingAbility == Ability.None) _pendingAbility = ability;
@@ -642,7 +645,7 @@ namespace TheArtifacts.PC.Combat
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                var spell = _pendingAbility == Ability.FireBolt;
+                var spell = _pendingAbility == Ability.FireBolt || _pendingAbility == Ability.Meteor;
                 _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
                     spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle,
                     // A held item's shot (Holy Arrow) is aimed where the mouse is when its key is pressed.
@@ -674,11 +677,12 @@ namespace TheArtifacts.PC.Combat
         string[] FightSkillKeys()
         {
             if (accountLoop && GameSession.Profile != null) return Progress.SkillKeys(GameSession.Profile);
-            var keys = new string[Progress.SkillButtonNames.Count];
-            for (var i = 0; i < Progress.Abilities.Count; i++) keys[i] = Progress.Abilities[i].ToString();
-            var next = Progress.Abilities.Count;
+            var keys = Progress.SkillKeys(_testProfile);
             foreach (var id in _sim.ArtifactSkillBar)
-                if (id != null && next < keys.Length) keys[next++] = id;
+            {
+                var free = System.Array.FindIndex(keys, 6, k => k == null);
+                if (id != null && free >= 0) keys[free] = id;
+            }
             return keys;
         }
 
@@ -747,27 +751,36 @@ namespace TheArtifacts.PC.Combat
             }
         }
 
+        /// <summary>The spells aimed with the mouse: Fire Bolt (a line) and Meteor (a spot).</summary>
+        static readonly Ability[] Aimed = { Ability.FireBolt, Ability.Meteor };
+        static bool IsAimed(string skillId) => Aimed.Any(a => a.ToString() == skillId);
+
         /// <summary>
-        /// Fire Bolt is aimed with the mouse: hold its button (F by default) to see the fireball's line, release to cast at the point under the
-        /// cursor. A cursor on a bookshelf aims at that shelf; on the Guardian while its weak point is out, at the weak point.
-        /// (Lightning Bolt bursts around her and needs no aim.)
+        /// Fire Bolt and Meteor are aimed with the mouse: hold the spell's button to see the fireball's line or the
+        /// meteor's circle, release to cast at the point under the cursor. A cursor on a bookshelf aims at that shelf;
+        /// on the Guardian while its weak point is out, at the weak point. (Lightning Bolt bursts around her and needs no aim.)
         /// </summary>
         void ReadSpellAim(Keyboard kb)
         {
-            var at = System.Array.IndexOf(_skillKeys, nameof(Ability.FireBolt));
-            var key = at >= 0 ? SkillButtons(kb)[at] : null;
+            UnityEngine.InputSystem.Controls.KeyControl KeyFor(Ability a)
+            {
+                var at = System.Array.IndexOf(_skillKeys, a.ToString());
+                return at >= 0 ? SkillButtons(kb)[at] : null;
+            }
             if (_aiming == Ability.None)
             {
-                if (key != null && key.wasPressedThisFrame) _aiming = Ability.FireBolt;
+                foreach (var a in Aimed)
+                    if (KeyFor(a) is { } pressed && pressed.wasPressedThisFrame) { _aiming = a; break; }
                 return;
             }
+            var key = KeyFor(_aiming);
             if ((key != null && key.isPressed) || _pendingAbility != Ability.None) return;
 
             _pendingAbility = _aiming;
             _aiming = Ability.None;
             _pendingAim = MouseFloor();
             _pendingSpellTarget = null;
-            if (_pendingAim is not Vec2 point) return;
+            if (_pendingAim is not Vec2 point || _pendingAbility == Ability.Meteor) return;  // a meteor falls where it is aimed
             var shelf = _sim.Guardian.LoreTargets
                 .Where(t => !_sim.IsLoreSpent(t.Id) && Vec2.Distance(t.Position, point) <= 2f)
                 .OrderBy(t => Vec2.Distance(t.Position, point))
@@ -1654,6 +1667,14 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.AbilityUsed when e.Id == "FireBolt":
                     GameAudio.Play(GameAudio.Sound.Fire, 0.8f, 0.3f);
                     break;
+                // Meteor: a rush of air as she calls it, and a blast that shakes the view when it lands.
+                case CombatEventType.AbilityUsed when e.Id == "Meteor":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.1f);
+                    break;
+                case CombatEventType.MeteorLanded:
+                    GameAudio.Play(GameAudio.Sound.Fire, 1f, 0.1f);
+                    GameAudio.Play(GameAudio.Sound.Crumble, 0.9f, 0.1f);
+                    break;
                 // A Guardian skill landing (hit or dodged): the sound of its theme.
                 case CombatEventType.SkillHit:
                 case CombatEventType.SkillMissed:
@@ -1736,6 +1757,7 @@ namespace TheArtifacts.PC.Combat
                     Shake(e.Id == "guardian_auto" ? 0.08f : 0.2f, 0.2f);
                 }
                 if (e.Type == CombatEventType.PlayerKnockedBack) Shake(0.45f, 0.35f);
+                if (e.Type == CombatEventType.MeteorLanded) Shake(0.5f, 0.45f);
                 PlaySound(e);
                 if (e.Type == CombatEventType.GuardianDamaged && e.Amount >= 0.5f)
                 {
@@ -1798,7 +1820,9 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.SkillMissed => $"You avoid {Name(e.Id)}",
                     CombatEventType.Evaded => $"  evaded {Name(e.Id)}!",
                     CombatEventType.PlayerStatusApplied => e.Id == "Root" ? $"ROOTED for {e.Amount:0.#}s  (W Evade breaks it)" : $"SLOWED for {e.Amount:0.#}s  (W Evade breaks it)",
-                    CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : "Lightning hit nothing",
+                    CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : e.Id == "meteor" ? "Meteor missed" : "Lightning hit nothing",
+                    CombatEventType.AbilityUsed when e.Id == "Meteor" => "METEOR!",
+                    CombatEventType.GuardianDamaged when e.Id == "meteor_burn" => null,
                     CombatEventType.BuffStarted => "Guardian is furious",
                     CombatEventType.AbilityRejected => $"Can't: {e.Id.Replace(":", " - ")}",
                     CombatEventType.AbilityUsed when e.Id == "UltimateSlash" => "ULTIMATE SLASH!",
@@ -1839,7 +1863,7 @@ namespace TheArtifacts.PC.Combat
         static readonly (Ability ability, string name)[] HotbarAbilities =
         {
             (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
-            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"), (Ability.Meteor, "Meteor"),
         };
 
         // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
@@ -1902,8 +1926,11 @@ namespace TheArtifacts.PC.Combat
             DrawDamageNumbers();
 
             // Her health and mana, and her skills on their buttons.
+            // Only the skills on a button are shown, in the order of their buttons (of two ultimates, the one on R).
             const float tileW = 80f, tileH = 72f, gap = 8f;
-            var barWidth = HotbarAbilities.Length * tileW + (HotbarAbilities.Length - 1) * gap;
+            var shown = HotbarAbilities.Where(a => System.Array.IndexOf(_skillKeys, a.ability.ToString()) >= 0)
+                .OrderBy(a => System.Array.IndexOf(_skillKeys, a.ability.ToString())).ToArray();
+            var barWidth = Mathf.Max(7, shown.Length) * tileW + (Mathf.Max(7, shown.Length) - 1) * gap;
             var left = w * 0.5f - barWidth * 0.5f;
             var hp = new Rect(left, h - 144f, barWidth, 22f);
             GameUi.Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, GameUi.Health, $"HP   {Mathf.Ceil(_sim.PlayerHp):0} / {_sim.PlayerMaxHp:0}");
@@ -1915,9 +1942,13 @@ namespace TheArtifacts.PC.Combat
             GameUi.Shadow(new Rect(auto.x + 32f, auto.y, 160f, 24f), _sim.AutoAttacking ? "Auto-attack on" : "Auto-attack off", GameUi.Label,
                 _sim.AutoAttacking ? GameUi.Good : GameUi.Dim);
 
-            for (var i = 0; i < HotbarAbilities.Length; i++)
+            var passive = _sim.Build.PassiveSkill;
+            if (passive != PassiveSkill.None)
+                GameUi.Shadow(new Rect(left - 204f, hp.y - 1f, 190f, 24f), passive == PassiveSkill.ManaVamp ? "Mana Vamp" : passive.ToString(),
+                    GameUi.With(GameUi.Label, anchor: TextAnchor.MiddleRight), GameUi.Gold);
+            for (var i = 0; i < shown.Length; i++)
             {
-                var (ability, name) = HotbarAbilities[i];
+                var (ability, name) = shown[i];
                 var slot = new Rect(left + i * (tileW + gap), h - 94f, tileW, tileH);
                 var cd = _sim.CooldownRemaining(ability);
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
@@ -1926,6 +1957,7 @@ namespace TheArtifacts.PC.Combat
                 var accent = ability switch
                 {
                     Ability.UltimateSlash => new Color(0.95f, 0.72f, 0.2f),
+                    Ability.Meteor => new Color(1f, 0.38f, 0.1f),
                     Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
                     Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
                     Ability.ManaBolt => new Color(0.6f, 0.55f, 1f),
@@ -1959,7 +1991,7 @@ namespace TheArtifacts.PC.Combat
                 GameUi.Fill(new Rect(left, h - 16f, barWidth * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 3f), new Color(1f, 1f, 1f, 0.8f), 1.5f);
 
             // Ultimate Slash's moment: a pulsing gold call to press its button while the Guardian is open.
-            if (_sim.Outcome == CombatOutcome.Ongoing && _sim.BlockReason(Ability.UltimateSlash) == null)
+            if (_sim.Outcome == CombatOutcome.Ongoing && KeyOf(Ability.UltimateSlash) != "-" && _sim.BlockReason(Ability.UltimateSlash) == null)
             {
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, 0.7f + 0.3f * Mathf.Sin(Time.time * 10f));

@@ -14,9 +14,19 @@ namespace TheArtifacts.Core.Guardian
         public string[] EquippedArtifactIds { get; }
         public int AttemptsOnThisGuardian { get; }
         public bool Adaptive { get; }
+        /// <summary>
+        /// The skills on her buttons for this fight (ability names and artifact ids, as Progress.SkillKeys gives them),
+        /// or null for the default layout; and her passive skill's name, or null. Sent since 2026-12-06 so the agent
+        /// sees how she means to fight, not only what she wears.
+        /// </summary>
+        public string[] SkillIds { get; }
+        public string PassiveSkill { get; }
 
-        public GuardianCall(string guardianId, IEnumerable<string> equippedArtifactIds, int attemptsOnThisGuardian, bool adaptive)
+        public GuardianCall(string guardianId, IEnumerable<string> equippedArtifactIds, int attemptsOnThisGuardian, bool adaptive,
+            IEnumerable<string> skillIds = null, string passiveSkill = null)
         {
+            SkillIds = skillIds?.Where(id => !string.IsNullOrEmpty(id)).ToArray();
+            PassiveSkill = passiveSkill;
             GuardianId = guardianId ?? throw new ArgumentNullException(nameof(guardianId));
             EquippedArtifactIds = (equippedArtifactIds ?? Enumerable.Empty<string>()).ToArray();
             AttemptsOnThisGuardian = attemptsOnThisGuardian;

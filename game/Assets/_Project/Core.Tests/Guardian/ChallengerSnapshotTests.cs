@@ -14,6 +14,7 @@ namespace TheArtifacts.Core.Tests.Guardian
             nameof(ChallengerSnapshot.SkillIds),
             nameof(ChallengerSnapshot.EquippedArtifactIds),
             nameof(ChallengerSnapshot.Eased),
+            nameof(ChallengerSnapshot.PassiveSkill),
         };
 
         [Test]

@@ -137,6 +137,7 @@ namespace TheArtifacts.PC.Combat
             if (_camera != null) foreach (var t in _billboards) t.rotation = _camera.transform.rotation;
             UpdateVines(sim);
             UpdateAim(sim, player, aiming, aimPoint);
+            UpdateMeteors(sim, aiming, aimPoint);
             UpdateStatusRing(sim, player);
             // Her strikes on their way down (Judgement): a sword of light for each, falling onto its marked spot.
             foreach (var strike in sim.PlayerStrikes)
@@ -327,6 +328,7 @@ namespace TheArtifacts.PC.Combat
             _sparks.Clear();
             foreach (var rg in _rings) if (rg.Ring != null) Object.Destroy(rg.Ring.gameObject);
             _rings.Clear();
+            ResetMeteors();
             ResetSkillEffects();
             _seenLightning = float.NegativeInfinity;
             _aimLine.enabled = _aimCircle.enabled = _statusRing.enabled = false;

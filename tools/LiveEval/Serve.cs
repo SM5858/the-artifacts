@@ -26,6 +26,8 @@ namespace LiveEval
             public int AttemptsOnThisGuardian { get; set; }
             public bool Adaptive { get; set; }
             public string GuardianId { get; set; }
+            public string[] SkillIds { get; set; }
+            public string PassiveSkill { get; set; }
         }
 
         static readonly JsonSerializerOptions ReadOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
@@ -152,7 +154,7 @@ namespace LiveEval
                 }
 
                 var decision = await GuardianService.DecideOrUnavailableAsync(model, body.EquippedArtifactIds,
-                    body.AttemptsOnThisGuardian, body.Adaptive, body.GuardianId);
+                    body.AttemptsOnThisGuardian, body.Adaptive, body.GuardianId, body.SkillIds, body.PassiveSkill);
                 Console.WriteLine($"{DateTime.UtcNow:o} {Trace.Line(decision, "local")}");
                 await Write(response, 200, JsonSerializer.Serialize(decision));
             }

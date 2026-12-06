@@ -10,9 +10,9 @@ namespace TheArtifacts.Core.Combat
     {
         /// <summary>
         /// Her ultimate skills [DECIDED 2026-12-06 by the student: a skill is an ultimate or it is not, and the R button
-        /// takes only ultimates]. Ultimate Slash is the one there is today.
+        /// takes only ultimates]. Ultimate Slash is the melee one; Meteor the magic one (2026-12-06).
         /// </summary>
-        public static readonly IReadOnlyList<Ability> Ultimates = new[] { Ability.UltimateSlash };
+        public static readonly IReadOnlyList<Ability> Ultimates = new[] { Ability.UltimateSlash, Ability.Meteor };
         public static bool IsUltimate(Ability ability) => Ultimates.Contains(ability);
 
         public const float GlobalCooldown = 1.0f;
@@ -25,6 +25,18 @@ namespace TheArtifacts.Core.Combat
         public const float StatK = 100f;
         public const float CritMultiplier = 1.5f;
         public const float MpRegenPerSecond = 2f;
+
+        // The passive skill [DECIDED 2026-12-06 by the student: one passive at a time, chosen in the skill window; the
+        // three and what each does are the student's, the numbers and what is left out of each are proposed].
+        /// <summary>Meditation: all her mana regeneration (her own and her items') is multiplied by this.</summary>
+        public const float MeditationRegen = 1.5f;
+        /// <summary>Mana Vamp: MP gained by each melee hit that lands (an auto-attack, Double Strike's cuts, Lunge; not Ultimate Slash's blows).</summary>
+        public const float ManaVampPerHit = 4f;
+        /// <summary>
+        /// Momentum: each melee hit that lands (as for Mana Vamp) takes this many seconds off every cooldown that is
+        /// running, her abilities' and her items' skills', except an ultimate's.
+        /// </summary>
+        public const float MomentumSeconds = 0.5f;
         /// <summary>A single artifact may multiply a stat by at most this much (Combat Spec 5.4).</summary>
         public const float MaxStatMultiplierPerArtifact = 2f;
 
@@ -127,8 +139,9 @@ namespace TheArtifacts.Core.Combat
         /// target (the Book Keeper's bookshelves, GDD 6.7) it flies to that target.
         /// </summary>
         public const float FireBoltCooldown = 8f;
-        public const float FireBoltBaseDamage = 180f;
-        public const float FireBoltCoefficient = 2.5f;
+        // Raised 2026-12-06 (the student: spells can miss, so they hit harder than blows that cannot): 180 + 2.5 x before.
+        public const float FireBoltBaseDamage = 350f;
+        public const float FireBoltCoefficient = 6f;
         public const float FireBoltManaCost = 30f;
         public const float FireBoltRange = 25f;
         public const float FireBoltSpeed = 26f;
@@ -149,12 +162,37 @@ namespace TheArtifacts.Core.Combat
         public const float ManaBoltRange = 25f;
         public const float ManaBoltSpeed = 30f;
         public const float ManaBoltRadius = 0.5f;
+        /// <summary>
+        /// Meteor [DECIDED 2026-12-06 by the student: the magic ultimate, of fire; how it works and its numbers are
+        /// proposed]. She marks a spot within <see cref="MeteorRange"/> (the aimed point; the Guardian without one) and a
+        /// meteor falls there <see cref="MeteorDelay"/> later: one blow of <see cref="MeteorCoefficient"/> x Intelligence
+        /// (fire, magic; as much as Ultimate Slash's twelve, without their crits) to the Guardian if its body is then
+        /// within <see cref="MeteorRadius"/>, and nothing if it has walked out. It may be called at any time, and she is
+        /// not protected meanwhile. The ground it struck burns for <see cref="MeteorBurnSeconds"/>: every
+        /// <see cref="MeteorBurnTick"/> the Guardian standing on it takes <see cref="MeteorBurnCoefficient"/> x Intelligence.
+        /// Fire lore targets inside the blast are set off.
+        /// </summary>
+        public const float MeteorCooldown = 30f;
+        public const float MeteorManaCost = 50f;
+        public const float MeteorRange = 25f;
+        public const float MeteorDelay = 2f;
+        public const float MeteorRadius = 5f;
+        public const float MeteorBaseDamage = 400f;
+        public const float MeteorCoefficient = 12f;
+        public const float MeteorStagger = 1f;
+        public const float MeteorBurnSeconds = 4f;
+        public const float MeteorBurnTick = 0.5f;
+        public const float MeteorBurnCoefficient = 0.25f;
+
         /// <summary>How close a spell must come to a lore target to hit it.</summary>
         public const float LoreHitRadius = 1.2f;
 
         /// <summary>Diminishing returns: 0 at 0, 50% at <see cref="StatK"/>, never 100%.</summary>
         public static float Rating(float value) => value <= 0f ? 0f : value / (value + StatK);
     }
+
+    /// <summary>The passive skill she has chosen (one at a time): see <see cref="PlayerRules.MeditationRegen"/> and the two after it.</summary>
+    public enum PassiveSkill { None, Meditation, ManaVamp, Momentum }
 
     public enum DamageType { Physical, Magic }
 
@@ -177,6 +215,8 @@ namespace TheArtifacts.Core.Combat
         public const float HpPerPoint = 10f;
         public const float MpPerPoint = 10f;
         public const float PointsPerSpeed = 2f;
+        /// <summary>Points for each MP a second an item regenerates (proposed, 2026-12-06).</summary>
+        public const float PointsPerMpRegen = 2f;
 
         /// <summary>
         /// The strongest burst (Ultimate Slash, every hit critical) may take at most this share of T1 HP. 0.5 for Overpower's
@@ -228,7 +268,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>An artifact's flat stats in budget points, for comparing grades (traits not counted).</summary>
         public static float Points(ArtifactDef a) =>
             a.Strength + a.Intelligence + a.Agility + a.Def + a.Res + a.Precision
-            + a.Hp / HpPerPoint + a.Mp / MpPerPoint + a.Speed * PointsPerSpeed;
+            + a.Hp / HpPerPoint + a.Mp / MpPerPoint + a.Speed * PointsPerSpeed + a.MpRegen * PointsPerMpRegen;
     }
 
     /// <summary>
@@ -293,9 +333,10 @@ namespace TheArtifacts.Core.Combat
 
         // ---- Structures in the arena (Combat Spec 4.12) [DECIDED 2026-11-28 by the student] ----
         /// <summary>A piece of a building inside the arena: two Fire Bolts break it; any Guardian skill smashes it.</summary>
-        public const float ObstacleHp = 500f;
+        // Doubled with Fire Bolt's damage on 2026-12-06, so that it still takes a starter two bolts, and the Guardian as long to push through.
+        public const float ObstacleHp = 1000f;
         /// <summary>The Guardian shoulders through a structure in its way at this damage per second.</summary>
-        public const float BulldozePerSecond = 900f;
+        public const float BulldozePerSecond = 1800f;
         /// <summary>The player's footprint against structures.</summary>
         public const float PlayerRadius = 0.5f;
     }
@@ -395,6 +436,11 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public bool Ranged;
         public float Hp, Mp, Strength, Intelligence, Agility, Def, Res, Precision, Speed;
+        /// <summary>
+        /// Mana it regenerates, MP a second, on top of her own [DECIDED 2026-12-06 by the student: items for magic, such
+        /// as a staff, regenerate mana]. In the budget it costs <see cref="ItemBudget.PointsPerMpRegen"/> points each.
+        /// </summary>
+        public float MpRegen;
         /// <summary>The artifact's trait (Combat Spec 5.4).</summary>
         public IReadOnlyList<TraitPart> Trait = new TraitPart[0];
     }
@@ -428,6 +474,12 @@ namespace TheArtifacts.Core.Combat
         public float CooldownReduction => PlayerRules.Rating(this[StatKind.Agility]);
         public float CritChance => PlayerRules.Rating(this[StatKind.Precision]);
         public float RunSpeed => PlayerRules.RunSpeed * (1f + this[StatKind.Speed] / 100f);
+        /// <summary>MP regenerated a second: her own and what her items add (before the Meditation passive).</summary>
+        public float MpRegen => PlayerRules.MpRegenPerSecond + Artifacts.Sum(a => a.MpRegen);
+        /// <summary>The passive skill she has chosen; set for a fight from the account (<see cref="With"/>).</summary>
+        public PassiveSkill PassiveSkill { get; private set; }
+        /// <summary>This build with a passive skill chosen.</summary>
+        public PlayerBuild With(PassiveSkill passive) { PassiveSkill = passive; return this; }
 
         public IReadOnlyList<ArtifactDef> Artifacts { get; }
         readonly Dictionary<ArtifactDef, ArtifactSlot> _slots;
@@ -679,8 +731,8 @@ namespace TheArtifacts.Core.Combat
             // other skills) and takes light damage (0.5 × Intelligence, magic). The stats, the damage and the cooldown are
             // proposed.
             new ArtifactDef { Id = "staff_of_alma_mater", Name = "Scholar's Staff",
-                Description = "Intelligence +30%. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
+                Description = "Intelligence +30%. Regenerates 3 MP a second. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, MpRegen = 3f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }),
@@ -694,8 +746,8 @@ namespace TheArtifacts.Core.Combat
             // skills; the flat stats, coefficients and cooldowns are proposed].
             // His staff: magic damage +30%, and Holy Arrow, a shaft of holy light (magic; Holy doubles against Undead).
             new ArtifactDef { Id = "sage_staff", Name = "Staff of the Origin Sage",
-                Description = "Magic damage +30%. Skill: Holy Arrow, after a 0.8 s cast a shaft of holy light flies straight where you aim; very heavy magic damage if it hits, doubled against the Undead (15 s cooldown)",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 50f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
+                Description = "Magic damage +30%. Regenerates 3 MP a second. Skill: Holy Arrow, after a 0.8 s cast a shaft of holy light flies straight where you aim; very heavy magic damage if it hits, doubled against the Undead (15 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 50f, Mp = 100f, MpRegen = 3f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealt, Damage = DamageType.Magic, Value = 0.3f }),
@@ -929,6 +981,10 @@ namespace TheArtifacts.Core.Combat
                 Slot = ArtifactSlot.Armor, General = GeneralGrade.Standard, Hp = 50f },
             new ArtifactDef { Id = "hunters_boots", Name = "Hunter's Boots", Description = "Sturdy leather ankle boots. No trait.",
                 Slot = ArtifactSlot.Boots, General = GeneralGrade.Standard, Def = 5f },
+            // The basic staff [2026-12-06, the student: the staff is the one ranged weapon for now, and items for magic
+            // regenerate mana]: 1 point of Intelligence and 2 MP a second (4 points); with less its bearer ran dry within a fight. Held like the artifact staffs.
+            new ArtifactDef { Id = "hunters_staff", Name = "Hunter's Staff", Description = "A plain ash staff. Regenerates 2 MP a second. No trait.",
+                Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Intelligence = 1f, MpRegen = 2f, Ranged = true, Weapon = WeaponKind.Staff },
         };
 
         /// <summary>Ids the starter gear had for a few hours on 2026-11-30, before the student's designs; saves are renamed on load.</summary>

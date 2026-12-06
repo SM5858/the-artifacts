@@ -14,7 +14,7 @@ namespace TheArtifacts.LocalServer
     /// </summary>
     public static class GuardianDecisionJson
     {
-        /// <summary>The request body: <c>{equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId}</c>.</summary>
+        /// <summary>The request body: <c>{equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId}</c>, and <c>skillIds</c> and <c>passiveSkill</c> when the call has them.</summary>
         public static string WriteCall(GuardianCall call)
         {
             var sb = new StringBuilder();
@@ -28,6 +28,21 @@ namespace TheArtifacts.LocalServer
             sb.Append(",\"adaptive\":").Append(call.Adaptive ? "true" : "false");
             sb.Append(",\"guardianId\":");
             WriteString(sb, call.GuardianId);
+            if (call.SkillIds != null)
+            {
+                sb.Append(",\"skillIds\":[");
+                for (var i = 0; i < call.SkillIds.Length; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    WriteString(sb, call.SkillIds[i]);
+                }
+                sb.Append(']');
+            }
+            if (!string.IsNullOrEmpty(call.PassiveSkill))
+            {
+                sb.Append(",\"passiveSkill\":");
+                WriteString(sb, call.PassiveSkill);
+            }
             sb.Append('}');
             return sb.ToString();
         }

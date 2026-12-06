@@ -572,6 +572,14 @@ namespace TheArtifacts.PC.Game
             [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
             [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
             [nameof(Ability.ManaBolt)] = ("Mana Bolt", "A bolt of plain mana that follows the Guardian and always lands. Weak, cheap, quick to cast again. No element."),
+            [nameof(Ability.Meteor)] = ("Meteor", "Hold the button, mark a spot with the mouse, release: two seconds later a meteor falls there. A very heavy blow of fire if the Guardian is still in the circle, nothing if it has walked out; the ground then burns. Costs much MP."),
+        };
+        // The passive skill [DECIDED 2026-12-06 by the student]: one at a time, chosen here.
+        static readonly Dictionary<PassiveSkill, (string name, string text)> PassiveText = new Dictionary<PassiveSkill, (string, string)>
+        {
+            [PassiveSkill.Meditation] = ("Meditation", "Mana comes back half as fast again: her own and what her items regenerate. For a caster."),
+            [PassiveSkill.ManaVamp] = ("Mana Vamp", "Each melee hit that lands gives 4 MP (an auto-attack, Double Strike's cuts, Lunge; not Ultimate Slash's blows). For one who fights with blade and spell."),
+            [PassiveSkill.Momentum] = ("Momentum", "Each melee hit that lands takes half a second off every cooldown that is running, except an ultimate's. For a fighter."),
         };
         const float KeyTile = 104f;
         /// <summary>The skill under the pressed mouse button, and the one being dragged (after it moved a little).</summary>
@@ -583,12 +591,12 @@ namespace TheArtifacts.PC.Game
             var profile = GameSession.Profile;
             var keys = Progress.SkillKeys(profile);
             var e = Event.current;
-            var panel = new Rect(screen.center.x - 360f, screen.center.y - 230f, 720f, 460f);
+            var panel = new Rect(screen.center.x - 360f, screen.center.y - 300f, 720f, 600f);
             GameUi.Panel(panel, 0.94f);
             GameUi.Header(panel, "Skills");
             if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
-                "Drag a skill onto the button you want. The next fight uses this layout. R takes only an ultimate skill.", _small);
+                "Drag a skill onto the button you want. The next fight uses this layout. R takes one ultimate skill, and only that.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
             var tiles = new Rect[keys.Length];
@@ -600,9 +608,7 @@ namespace TheArtifacts.PC.Game
                 var over = r.Contains(e.mousePosition);
                 var target = _skillDragging != null && over;
                 // R takes only an ultimate: a drop that would leave another skill there shows red and is refused.
-                var from = _skillDragging != null ? System.Array.IndexOf(keys, _skillDragging) : -1;
-                var refused = target && (i == Progress.UltimateButton ? !Progress.IsUltimate(_skillDragging)
-                    : from == Progress.UltimateButton && keys[i] != null && !Progress.IsUltimate(keys[i]));
+                var refused = target && Progress.IsUltimate(_skillDragging) != (i == Progress.UltimateButton);
                 GameUi.Slot(r, refused ? new Color(0.7f, 0.2f, 0.2f, 0.55f) : target ? new Color(0.2f, 0.6f, 0.28f, 0.55f)
                     : i == Progress.UltimateButton ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null, empty: keys[i] == null && !target);
                 if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);
@@ -613,14 +619,56 @@ namespace TheArtifacts.PC.Game
                 if (over && keys[i] != null) hovered = keys[i];
             }
 
+            // Under the buttons: the skills on no button (the ultimate she has not chosen), and her passive skill.
+            var rowY = panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 22f;
+            var off = Progress.SkillsOff(profile);
+            GUI.Label(new Rect(left, rowY - 22f, 2f * KeyTile + Gap, 20f), "Not on a button", _small);
+            var offTiles = new Rect[System.Math.Min(off.Count, 2)];
+            for (var j = 0; j < offTiles.Length; j++)
+            {
+                var r = offTiles[j] = new Rect(left + j * (KeyTile + Gap), rowY, KeyTile, KeyTile);
+                GameUi.Slot(r, Progress.IsUltimate(off[j]) ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null);
+                if (off[j] != _skillDragging) SkillTile(r, off[j]);
+                if (Progress.IsUltimate(off[j]))
+                    GUI.Label(new Rect(r.x + 6f, r.y + 5f, r.width - 12f, 20f), "Ultimate", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleRight));
+                if (r.Contains(e.mousePosition)) hovered = off[j];
+            }
+            if (off.Count == 0) GUI.Label(new Rect(left, rowY + 40f, 2f * KeyTile + Gap, 20f), "Every skill has a button.", _faint);
+            var passiveLeft = left + 2f * (KeyTile + Gap) + 14f;
+            var passiveWidth = (left + 6f * KeyTile + 5f * Gap - passiveLeft - 2f * Gap) / 3f;
+            var chosen = Progress.Passive(profile);
+            PassiveSkill? hoveredPassive = null;
+            GUI.Label(new Rect(passiveLeft, rowY - 22f, 3f * passiveWidth, 20f), "Passive skill (one at a time: click to choose)", _small);
+            for (var j = 0; j < Progress.Passives.Count; j++)
+            {
+                var passive = Progress.Passives[j];
+                var r = new Rect(passiveLeft + j * (passiveWidth + Gap), rowY, passiveWidth, KeyTile);
+                var on = passive == chosen;
+                GameUi.Slot(r, on ? new Color(0.5f, 0.4f, 0.15f, 0.55f) : (Color?)null, empty: !on);
+                GUI.Label(new Rect(r.x + 6f, r.y + 30f, r.width - 12f, r.height - 60f), PassiveText[passive].name, GameUi.Tile);
+                if (on) GUI.Label(new Rect(r.x + 6f, r.yMax - 26f, r.width - 12f, 20f), "chosen", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleCenter));
+                if (r.Contains(e.mousePosition)) hoveredPassive = passive;
+                if (!_busy && _skillDragging == null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+                {
+                    Progress.SetPassive(profile, on ? PassiveSkill.None : passive);
+                    e.Use();
+                    SaveEquip(null);
+                }
+            }
+
             // What the skill under the cursor (or in hand) does.
             var shown = _skillDragging ?? hovered;
-            var info = new Rect(panel.x + 16f, panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 6f, panel.width - 32f, 96f);
+            var info = new Rect(panel.x + 16f, rowY + KeyTile + 12f, panel.width - 32f, 96f);
             GameUi.Inset(info);
-            if (shown != null)
+            if (shown == null && hoveredPassive is PassiveSkill described)
+            {
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), PassiveText[described].name + "  ·  Passive", GameUi.Bold);
+                GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), PassiveText[described].text, _wrapPlain);
+            }
+            else if (shown != null)
             {
                 var (name, text) = SkillText(shown);
-                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), Progress.IsUltimate(shown) ? name + "  ·  Ultimate (R only)" : name, GameUi.Bold);
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), Progress.IsUltimate(shown) ? name + "  ·  Ultimate (goes on R)" : name, GameUi.Bold);
                 GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), text, _wrapPlain);
             }
             else GUI.Label(info, "Point at a skill to see what it does.", _faint);
@@ -635,6 +683,14 @@ namespace TheArtifacts.PC.Game
                     if (keys[i] != null && tiles[i].Contains(e.mousePosition))
                     {
                         _skillPressed = keys[i];
+                        _skillPressedAt = e.mousePosition;
+                        _status = null;
+                        e.Use();
+                    }
+                for (var j = 0; j < offTiles.Length; j++)
+                    if (offTiles[j].Contains(e.mousePosition))
+                    {
+                        _skillPressed = off[j];
                         _skillPressedAt = e.mousePosition;
                         _status = null;
                         e.Use();

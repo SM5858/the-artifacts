@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor }
 
     /// <summary>
     /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
@@ -97,6 +97,8 @@ namespace TheArtifacts.Core.Combat
         LoreTriggered,
         /// <summary>A spell of another element hit a lore target and did nothing; Id is "target:ability".</summary>
         LoreNoEffect,
+        /// <summary>A meteor of the player's struck the ground (whether or not it hit); Amount is its radius.</summary>
+        MeteorLanded,
         /// <summary>A Guardian skill threw the player back; Id is the skill, Amount the distance.</summary>
         PlayerKnockedBack,
         /// <summary>A Guardian skill put crowd control on the player; Id is the status (Slow, Root), Amount its duration.</summary>
@@ -225,6 +227,8 @@ namespace TheArtifacts.Core.Combat
         float CooldownReduction => PlayerRules.Rating(Stat(StatKind.Agility));
         public float PlayerMp { get; private set; }
         public float PlayerMaxMp => Build.MaxMp;
+        /// <summary>MP she regenerates a second now: her own and her items', and half as much again with Meditation.</summary>
+        public float MpRegen => Build.MpRegen * (Build.PassiveSkill == PassiveSkill.Meditation ? PlayerRules.MeditationRegen : 1f);
         public float GcdRemaining { get; private set; }
         public float GuardRemaining { get; private set; }
         /// <summary>Crowd control on the player (Guardian Frost Wave, Binding Glyph): seconds left of each.</summary>
@@ -316,7 +320,7 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.ManaBolt, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.ManaBolt, 0f }, { Ability.Meteor, 0f },
         };
         float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
         Vec2 _knockDir;
@@ -547,6 +551,7 @@ namespace TheArtifacts.Core.Combat
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
             UpdateWielded();
+            UpdateMeteors();
             UpdateProjectiles(dt);
             UpdateArena(dt);
             if (CheckEnd()) return;
@@ -575,7 +580,7 @@ namespace TheArtifacts.Core.Combat
             SlowRemaining = Math.Max(0f, SlowRemaining - dt);
             RootRemaining = Math.Max(0f, RootRemaining - dt);
             _playerAutoTimer = Math.Max(0f, _playerAutoTimer - dt);
-            PlayerMp = Math.Min(Build.MaxMp, PlayerMp + PlayerRules.MpRegenPerSecond * dt);
+            PlayerMp = Math.Min(Build.MaxMp, PlayerMp + MpRegen * dt);
             foreach (var key in _equipmentCooldowns.Keys.ToArray())
                 _equipmentCooldowns[key] = Math.Max(0f, _equipmentCooldowns[key] - dt);
             _damageTakenBuffs.RemoveAll(b => b.End <= Time);
@@ -727,12 +732,14 @@ namespace TheArtifacts.Core.Combat
             return away.LengthSquared > 1e-8f ? GuardianPosition + away.Normalized() * r : GuardianPosition - GuardianFacing * r;
         }
 
-        static bool IsSpell(Ability ability) => ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.ManaBolt;
+        static bool IsSpell(Ability ability) =>
+            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.ManaBolt || ability == Ability.Meteor;
 
         static (float ManaCost, float Range) SpellCost(Ability ability) => ability switch
         {
             Ability.FireBolt => (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange),
             Ability.ManaBolt => (PlayerRules.ManaBoltManaCost, PlayerRules.ManaBoltRange),
+            Ability.Meteor => (PlayerRules.MeteorManaCost, PlayerRules.MeteorRange),
             _ => (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange),
         };
 
@@ -864,8 +871,11 @@ namespace TheArtifacts.Core.Combat
             {
                 _autoHitAt = -1f;
                 if (InMeleeRange && !IsKnockedDown)
+                {
                     DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
                         stagger: PlayerRules.AutoStagger);
+                    MeleeHitLanded();
+                }
                 else Emit(CombatEventType.AbilityRejected, "AutoAttack:range", 0f);
             }
             for (var i = 0; i < _strikes.Count;)
@@ -904,6 +914,24 @@ namespace TheArtifacts.Core.Combat
                     break;
             }
             _aimedWeakPoint = aimed;
+            MeleeHitLanded();
+        }
+
+        /// <summary>
+        /// A melee blow of hers has landed (an auto-attack, one of Double Strike's cuts, Lunge; Ultimate Slash's blows
+        /// do not count): what her passive skill gives for it.
+        /// </summary>
+        void MeleeHitLanded()
+        {
+            if (Build.PassiveSkill == PassiveSkill.ManaVamp)
+                PlayerMp = Math.Min(Build.MaxMp, PlayerMp + PlayerRules.ManaVampPerHit);
+            else if (Build.PassiveSkill == PassiveSkill.Momentum)
+            {
+                foreach (var key in _cooldowns.Keys.ToArray())
+                    if (!PlayerRules.IsUltimate(key)) _cooldowns[key] = Math.Max(0f, _cooldowns[key] - PlayerRules.MomentumSeconds);
+                foreach (var key in _equipmentCooldowns.Keys.ToArray())
+                    _equipmentCooldowns[key] = Math.Max(0f, _equipmentCooldowns[key] - PlayerRules.MomentumSeconds);
+            }
         }
 
         void Perform(Ability ability, string target)
@@ -962,11 +990,83 @@ namespace TheArtifacts.Core.Combat
                     });
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.ManaBoltCooldown);
                     break;
+
+                case Ability.Meteor:
+                {
+                    // The marked spot: the aimed point (no farther than its range), else where the Guardian stands.
+                    PlayerMp -= PlayerRules.MeteorManaCost;
+                    var spot = target != null ? FindLoreTarget(target).Position : _hasAim ? _aimInput : GuardianPosition;
+                    var reach = spot - PlayerPosition;
+                    if (reach.Length > PlayerRules.MeteorRange) spot = PlayerPosition + reach.Normalized() * PlayerRules.MeteorRange;
+                    _meteors.Add(new MeteorFall { Id = ++_nextMeteorId, Position = spot, Radius = PlayerRules.MeteorRadius, PlacedAt = Time, HitTime = Time + PlayerRules.MeteorDelay });
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.MeteorCooldown);
+                    break;
+                }
             }
 
             GcdRemaining = PlayerRules.GlobalCooldown;
             Emit(CombatEventType.AbilityUsed, ability.ToString(), 0f);
             FireTraits(TraitTrigger.AbilityUsed, ability, 0f, inRecovery);
+        }
+
+        // ---------------- Meteor ----------------
+
+        /// <summary>A meteor on its way down: where it will land, how wide, and when.</summary>
+        public sealed class MeteorFall
+        {
+            public int Id { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float PlacedAt { get; internal set; }
+            public float HitTime { get; internal set; }
+        }
+
+        /// <summary>Ground a meteor has struck, burning until <see cref="Until"/>.</summary>
+        public sealed class BurningGround
+        {
+            public int Id { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float Until { get; internal set; }
+            internal float NextTick;
+        }
+
+        readonly List<MeteorFall> _meteors = new List<MeteorFall>();
+        readonly List<BurningGround> _burning = new List<BurningGround>();
+        int _nextMeteorId;
+        public IReadOnlyList<MeteorFall> Meteors => _meteors;
+        public IReadOnlyList<BurningGround> Burning => _burning;
+
+        bool OnGround(Vec2 centre, float radius) => Vec2.Distance(GuardianPosition, centre) <= radius + Guardian.BodyRadius;
+
+        void UpdateMeteors()
+        {
+            for (var i = 0; i < _meteors.Count;)
+            {
+                var m = _meteors[i];
+                if (m.HitTime > Time + 1e-6f) { i++; continue; }
+                _meteors.RemoveAt(i);
+                Emit(CombatEventType.MeteorLanded, "meteor", m.Radius);
+                foreach (var t in Guardian.LoreTargets)
+                    if (!IsLoreSpent(t.Id) && t.Element == Element.Fire && Vec2.Distance(t.Position, m.Position) <= m.Radius)
+                        HitLore(t, Element.Fire, Ability.Meteor);
+                if (OnGround(m.Position, m.Radius))
+                    DamageGuardian(PlayerRules.MeteorBaseDamage + PlayerRules.MeteorCoefficient * PlayerIntelligence, "meteor", DamageType.Magic,
+                        stagger: PlayerRules.MeteorStagger, element: Element.Fire);
+                else Emit(CombatEventType.SpellMissed, "meteor", 0f);
+                _burning.Add(new BurningGround { Id = m.Id, Position = m.Position, Radius = m.Radius, Until = Time + PlayerRules.MeteorBurnSeconds, NextTick = Time + PlayerRules.MeteorBurnTick });
+            }
+            for (var i = _burning.Count - 1; i >= 0; i--)
+            {
+                var b = _burning[i];
+                while (b.NextTick <= Time + 1e-6f && b.NextTick <= b.Until + 1e-6f)
+                {
+                    b.NextTick += PlayerRules.MeteorBurnTick;
+                    if (OnGround(b.Position, b.Radius))
+                        DamageGuardian(PlayerRules.MeteorBurnCoefficient * PlayerIntelligence, "meteor_burn", DamageType.Magic, element: Element.Fire);
+                }
+                if (b.Until <= Time) _burning.RemoveAt(i);
+            }
         }
 
         /// <summary>Where a spell is aimed: the input's floor point, else the lore target, else the Guardian.</summary>
@@ -1164,6 +1264,7 @@ namespace TheArtifacts.Core.Combat
             }
             DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
                 stagger: PlayerRules.AutoStagger);
+            MeleeHitLanded();
             _playerAutoTimer = PlayerRules.AutoSwing;
         }
 

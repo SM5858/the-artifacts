@@ -146,10 +146,14 @@ namespace TheArtifacts.Core.Account
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var renamed = RenameItems(profile);
-            if (profile.StarterGearGranted) return renamed;
-            foreach (var id in PrototypeContent.StarterItemIds)
+            // How many of the starter items this account has been handed: the first three for a save from before the
+            // count was kept (the Hunter's Staff came fourth, on 2026-12-06).
+            var given = profile.StarterGearGranted ? Math.Max(profile.StarterGearSet, 3) : 0;
+            if (given >= PrototypeContent.StarterItemIds.Count) return renamed;
+            foreach (var id in PrototypeContent.StarterItemIds.Skip(given))
                 if (!Owns(profile, id)) profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
             profile.StarterGearGranted = true;
+            profile.StarterGearSet = PrototypeContent.StarterItemIds.Count;
             return true;
         }
 
@@ -191,18 +195,21 @@ namespace TheArtifacts.Core.Account
         /// <summary>The twelve skill buttons, in the order <see cref="SkillKeys"/> lists them.</summary>
         public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4", "C", "V" };
 
-        /// <summary>The R button [DECIDED 2026-12-06 by the student]: it takes only an ultimate skill (<see cref="IsUltimate"/>).</summary>
+        /// <summary>
+        /// The R button [DECIDED 2026-12-06 by the student]: it takes only an ultimate skill (<see cref="IsUltimate"/>),
+        /// and an ultimate goes nowhere else, so she brings one ultimate to a fight: the one she has put on R.
+        /// </summary>
         public const int UltimateButton = 3;
 
         /// <summary>Whether a skill on the buttons (an ability's name, or an artifact's id) is an ultimate. No artifact's skill is one today.</summary>
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt).</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt); Meteor, the second ultimate, waits off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
-            Ability.ManaBolt,
+            Ability.ManaBolt, Ability.Meteor,
         };
 
         /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>
@@ -210,11 +217,16 @@ namespace TheArtifacts.Core.Account
             profile.Equipped.Where(id => PrototypeContent.Artifact(id).Trait.Any(p => p.Mode == TraitMode.EquipmentSkill))
                 .Take(PlayerRules.SkillBarSize);
 
+        /// <summary>Every skill she has: her abilities, then her equipped artifacts' skills.</summary>
+        static List<string> Skills(PlayerProfile profile) =>
+            Abilities.Select(a => a.ToString()).Concat(ArtifactSkills(profile)).ToList();
+
         /// <summary>
         /// The skill on each button now, null for an empty one: the saved layout, without skills she no longer has (an
-        /// artifact taken off) and with every skill she has and has not placed put on a free button (her abilities from
-        /// Q, an artifact's skill from 1). Every skill always has a button, so none can be lost by rearranging. R holds
-        /// only an ultimate: anything else saved there, or looking for a free button, goes elsewhere.
+        /// artifact taken off), and with every skill she has and has not placed put on a free button (her abilities from
+        /// Q, an artifact's skill from 1). R holds only an ultimate and an ultimate sits only on R: of two ultimates one
+        /// is on R (the first, until she chooses) and the other is off the buttons (<see cref="SkillsOff"/>); any other
+        /// skill has a button as long as one is free.
         /// </summary>
         public static string[] SkillKeys(PlayerProfile profile)
         {
@@ -226,40 +238,68 @@ namespace TheArtifacts.Core.Account
             {
                 var id = profile.SkillKeys[i];
                 if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)
-                    && (i != UltimateButton || IsUltimate(id))) keys[i] = id;  // a layout saved before R took only ultimates
+                    && (i == UltimateButton) == IsUltimate(id)) keys[i] = id;  // also mends a layout saved before these rules
             }
             void Place(string id, int from)
             {
                 if (keys.Contains(id)) return;
+                if (IsUltimate(id))
+                {
+                    if (keys[UltimateButton] == null) keys[UltimateButton] = id;
+                    return;
+                }
                 for (var n = 0; n < keys.Length; n++)
                 {
                     var i = (from + n) % keys.Length;
-                    if (keys[i] != null) continue;
-                    if (i == UltimateButton && !IsUltimate(id)) continue;
+                    if (keys[i] != null || i == UltimateButton) continue;
                     keys[i] = id;
                     return;
                 }
             }
             foreach (var id in abilities) Place(id, 0);
-            foreach (var id in artifacts) Place(id, abilities.Count);
+            foreach (var id in artifacts) Place(id, abilities.Count(a => !IsUltimate(a)));
             return keys;
         }
 
+        /// <summary>The skills she has that are on no button: the ultimate she has not chosen (and any skill that found no free button).</summary>
+        public static List<string> SkillsOff(PlayerProfile profile)
+        {
+            var keys = SkillKeys(profile);
+            return Skills(profile).Where(id => !keys.Contains(id)).ToList();
+        }
+
         /// <summary>
-        /// Puts a skill on a button (0–11). The skill that was there takes the button this one came from, so the two
-        /// swap. Refused when the swap would leave a skill that is not an ultimate on R. Returns null on success, or why
-        /// it was refused.
+        /// Puts a skill on a button (0–11). An ultimate goes only on R, and takes the place of the one there, which
+        /// comes off the buttons. Any other skill goes on any button but R: it swaps with the skill there, or, coming
+        /// from off the buttons, takes its place. Returns null on success, or why it was refused.
         /// </summary>
         public static string SetSkillKey(PlayerProfile profile, string skillId, int button)
         {
             var keys = SkillKeys(profile);
             if (button < 0 || button >= keys.Length) return "No such skill button.";
+            if (!Skills(profile).Contains(skillId)) return "You do not have that skill.";
+            if (IsUltimate(skillId) != (button == UltimateButton))
+                return IsUltimate(skillId) ? "An ultimate skill goes on R." : "Only an ultimate skill can go on R.";
             var from = Array.IndexOf(keys, skillId);
-            if (from < 0) return "You do not have that skill.";
-            (keys[from], keys[button]) = (keys[button], keys[from]);
-            if (keys[UltimateButton] != null && !IsUltimate(keys[UltimateButton])) return "Only an ultimate skill can go on R.";
+            if (from >= 0) (keys[from], keys[button]) = (keys[button], keys[from]);
+            else keys[button] = skillId;
             profile.SkillKeys = keys.Select(k => k ?? "").ToList();
             return null;
+        }
+
+        // ---------------- The passive skill [DECIDED 2026-12-06 by the student: one at a time, chosen in the skill window] ----------------
+
+        /// <summary>The passive skills she can choose from: all three from the start.</summary>
+        public static readonly IReadOnlyList<PassiveSkill> Passives = new[] { PassiveSkill.Meditation, PassiveSkill.ManaVamp, PassiveSkill.Momentum };
+
+        /// <summary>The passive skill she has chosen (none until she chooses).</summary>
+        public static PassiveSkill Passive(PlayerProfile profile) =>
+            Enum.TryParse<PassiveSkill>(profile?.PassiveSkill, out var passive) ? passive : PassiveSkill.None;
+
+        public static void SetPassive(PlayerProfile profile, PassiveSkill passive)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            profile.PassiveSkill = passive == PassiveSkill.None ? "" : passive.ToString();
         }
 
         /// <summary>Gives items whose id changed (PrototypeContent.RenamedItemIds) their new id. Returns true if any did.</summary>

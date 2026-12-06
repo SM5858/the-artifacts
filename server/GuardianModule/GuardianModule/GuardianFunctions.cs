@@ -39,10 +39,12 @@ namespace GuardianModule
             string[] equippedArtifactIds,
             int attemptsOnThisGuardian,
             bool adaptive,
-            string guardianId = null)
+            string guardianId = null,
+            string[] skillIds = null,
+            string passiveSkill = null)
         {
             var model = adaptive ? await ResolveModelAsync(context, secrets) : null;
-            var decision = await GuardianService.DecideOrUnavailableAsync(model, equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId);
+            var decision = await GuardianService.DecideOrUnavailableAsync(model, equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId, skillIds, passiveSkill);
 
             _logger.LogInformation(
                 "guardian_trace player={Player} guardian={Guardian} adaptive={Adaptive} gear={Gear} attempts={Attempts} eased={Eased} snapshot={Hash} " +
