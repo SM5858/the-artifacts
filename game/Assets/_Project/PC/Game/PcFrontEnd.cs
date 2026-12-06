@@ -588,7 +588,7 @@ namespace TheArtifacts.PC.Game
             GameUi.Header(panel, "Skills");
             if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
-                "Drag a skill onto the button you want. The next fight uses this layout.", _small);
+                "Drag a skill onto the button you want. The next fight uses this layout. R takes only an ultimate skill.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
             var tiles = new Rect[keys.Length];
@@ -599,10 +599,17 @@ namespace TheArtifacts.PC.Game
                 tiles[i] = r;
                 var over = r.Contains(e.mousePosition);
                 var target = _skillDragging != null && over;
-                GameUi.Slot(r, target ? new Color(0.2f, 0.6f, 0.28f, 0.55f) : (Color?)null, empty: keys[i] == null && !target);
+                // R takes only an ultimate: a drop that would leave another skill there shows red and is refused.
+                var from = _skillDragging != null ? System.Array.IndexOf(keys, _skillDragging) : -1;
+                var refused = target && (i == Progress.UltimateButton ? !Progress.IsUltimate(_skillDragging)
+                    : from == Progress.UltimateButton && keys[i] != null && !Progress.IsUltimate(keys[i]));
+                GameUi.Slot(r, refused ? new Color(0.7f, 0.2f, 0.2f, 0.55f) : target ? new Color(0.2f, 0.6f, 0.28f, 0.55f)
+                    : i == Progress.UltimateButton ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null, empty: keys[i] == null && !target);
                 if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);
                 // The key cap, top left.
                 GameUi.Key(new Rect(r.x + 5f, r.y + 5f, 24f, 20f), Progress.SkillButtonNames[i]);
+                if (i == Progress.UltimateButton)
+                    GUI.Label(new Rect(r.x + 32f, r.y + 5f, r.width - 38f, 20f), "Ultimate", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleRight));
                 if (over && keys[i] != null) hovered = keys[i];
             }
 
@@ -613,7 +620,7 @@ namespace TheArtifacts.PC.Game
             if (shown != null)
             {
                 var (name, text) = SkillText(shown);
-                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), name, GameUi.Bold);
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), Progress.IsUltimate(shown) ? name + "  ·  Ultimate (R only)" : name, GameUi.Bold);
                 GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), text, _wrapPlain);
             }
             else GUI.Label(info, "Point at a skill to see what it does.", _faint);

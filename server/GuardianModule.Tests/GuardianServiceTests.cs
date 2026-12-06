@@ -133,7 +133,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo("Timeout"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
             Assert.That(d.LatencyMs, Is.InRange(3000, 4500));
         }
 
@@ -160,8 +160,8 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo(reason));
-            Assert.That(d.StatTier, Is.EqualTo("T3"), "the default Guardian");
-            Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge" }));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge", "fury" }));
         }
 
         [Test]
@@ -182,7 +182,7 @@ namespace GuardianModule.Tests
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
             Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
         }
 
         [Test]
@@ -234,7 +234,7 @@ namespace GuardianModule.Tests
 
             foreach (var id in Geared)
                 Assert.That(traits[id], Is.EqualTo(PrototypeContent.Artifact(id).Description).And.Not.Empty, id);
-            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("name").GetString(), Is.EqualTo("Alma Mater"));
+            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("name").GetString(), Is.EqualTo("Verdigris Scholar"));
             Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("creature_type").GetString(), Is.EqualTo("undead"));
         }
 

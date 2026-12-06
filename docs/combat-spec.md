@@ -66,6 +66,8 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 
 **Skill buttons [DECIDED 2026-11-30 by the student]:** there are twelve skill buttons, Q W E R T F and 1 2 3 4 C V, and the player chooses which skill each one casts: her six abilities and her equipped artifacts' skills share them. By default the abilities are on Q W E R T F and artifact skills start at 1. On campus the skill window (K) shows the buttons; dragging a skill onto a button puts it there for the next fight, and the skill that was on that button takes the one it came from, so no skill is ever left without a button. The layout is saved with the account. Rearranging the bar during a fight (clicking two slots) is gone. The auto-attack toggle stays on A.
 
+**Ultimates and the R button [DECIDED 2026-12-06 by the student]:** a skill is an ultimate or it is not (`PlayerRules.Ultimates`; today Ultimate Slash alone, and no artifact's skill), and the **R button takes only an ultimate**: another skill cannot be dropped on it, and a swap that would leave another skill there is refused; a layout saved earlier with another skill on R moves that skill to a free button. An ultimate may be moved to an empty button, which leaves R empty. The skill window marks R and names an ultimate as one. This prepares for a second, ranged ultimate to choose between (not designed yet).
+
 ### 3.3 Test builds
 
 | | Starter | Geared |
@@ -226,7 +228,7 @@ Challenger strength is the **gear score**: the sum of equipped artifact rarity p
 | 3–5 | T2 | 4 | Steady, Reactive | 4 of the 8 skills, and the strategy |
 | 6+ | T3 | 5 | all four | 5 of the 8 skills, and the strategy |
 
-T4 and T5 are not reached by an open Guardian now; they remain for the scripted Custom mode and the gated variant. The scripted baseline (4.4: T3, three skills, Steady) is unchanged and is still the fallback; it is used as it is and is not one of the setups the agent could choose.
+T4 and T5 are not reached by an open Guardian now; they remain for the scripted Custom mode and the gated variant. The scripted baseline (4.4: T3, three skills, Steady) is unchanged; it is used as it is and is not one of the setups the agent could choose. **Fallback Guardian [DECIDED 2026-12-06 by the student]:** when the adaptive Guardian is asked for and the agent gives no usable answer (no service, late, out of range), the fight is at **T2** for every challenger, Steady, with the four skills of the Guardian's creature type (`PrototypeContent.FallbackSetupFor`). Until then it was the scripted baseline (T3), which a new account met whenever the agent was down; T1 was not chosen so that a fight without the agent is not too easy. The scripted mode itself (the comparison's baseline) stays T3 with three skills.
 
 **Easing [DECIDED 2026-11-20] (GDD 6.4):** after 10 failed attempts on a Guardian whose best reward is Heirloom or lower (50 when its pool has a Treasure or Mythic), the engine lowers the tier by one (0–2 stays T1; 3–5 becomes T1; 6+ becomes T2), with that tier's skill count and strategies. One step only; the scripted baseline never eases. (Before 2026-11-30 the band gained the tier below and the agent was asked to pick it.)
 **Gated variant (stretch):** allowed tiers T4–T5 for every gear score.

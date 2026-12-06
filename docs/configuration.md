@@ -59,7 +59,7 @@ The Guardian ships as a **function-calling interface**: the model must answer by
 
 1. The engine checks each field of the proposed setup against the options and the allowed range for this challenger's strength.
 2. Valid → the engine builds the Guardian from the setup and starts the fight.
-3. Out of range, malformed, or later than the **3 s** deadline → the engine uses the **default Guardian** (the scripted baseline's setup), starts the fight, and records the fallback in the trace.
+3. Out of range, malformed, or later than the **3 s** deadline → the engine uses the **default Guardian** (the scripted baseline's setup), starts the fight, and records the fallback in the trace. **Since 2026-12-06 [DECIDED by the student] the default Guardian here and in 4 and 5 is the fallback Guardian: T2 for every challenger, Steady, its creature type's four skills (Combat Spec 4.6); the scripted mode keeps the T3 baseline.**
 4. Service unavailable → every attempt uses the default Guardian and the session is flagged.
 5. The game client checks again **[DECIDED 2026-11-20]**: it waits at most **3.5 s** for the server (the 3 s deadline plus the round trip), re-validates the returned setup against its own content, and uses its local default Guardian if the reply is late, out of range, or missing. A call error flags the session, and later attempts skip the call. Code: `Core/Guardian/GuardianClient.cs`.
 

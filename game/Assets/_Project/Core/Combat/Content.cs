@@ -8,6 +8,13 @@ namespace TheArtifacts.Core.Combat
     /// <summary>Player rules from Combat Spec 2 and 3.2.</summary>
     public static class PlayerRules
     {
+        /// <summary>
+        /// Her ultimate skills [DECIDED 2026-12-06 by the student: a skill is an ultimate or it is not, and the R button
+        /// takes only ultimates]. Ultimate Slash is the one there is today.
+        /// </summary>
+        public static readonly IReadOnlyList<Ability> Ultimates = new[] { Ability.UltimateSlash };
+        public static bool IsUltimate(Ability ability) => Ultimates.Contains(ability);
+
         public const float GlobalCooldown = 1.0f;
         /// <summary>Artifact skill bar slots, on keys 1, 2, 3, 4, C, V.</summary>
         public const int SkillBarSize = 6;
@@ -983,11 +990,23 @@ namespace TheArtifacts.Core.Combat
         public static GuardianSetup DefaultSetup => new GuardianSetup("T3", new[] { "cleave", "slam", "charge" }, "steady");
 
         /// <summary>
-        /// A Guardian's own scripted setup, used when the agent is not asked or its answer cannot be used: T3, Steady, and
+        /// A Guardian's own scripted setup, used when the agent is not asked (the scripted mode): T3, Steady, and
         /// the first three skills of its creature type's pool. The same for every challenger.
         /// </summary>
         public static GuardianSetup DefaultSetupFor(string guardianId) =>
             new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "steady");
+
+        /// <summary>The tier fought when the agent was asked and could not answer.</summary>
+        public const string FallbackTier = "T2";
+
+        /// <summary>
+        /// The setup used when the adaptive Guardian was asked for and the agent did not give a usable answer (no service,
+        /// too late, a setup outside what is allowed) [DECIDED 2026-12-06 by the student]: T2 for every challenger, so a
+        /// fight without the agent is neither as easy as a new account's T1 nor the scripted baseline's T3; Steady, with
+        /// the four skills of the Guardian's creature type (T2 brings four). The scripted mode keeps <see cref="DefaultSetupFor"/>.
+        /// </summary>
+        public static GuardianSetup FallbackSetupFor(string guardianId) =>
+            new GuardianSetup(FallbackTier, SpeciesPools[GuardianById(guardianId).Type].Take(SkillCountFor(FallbackTier)).ToArray(), "steady");
 
         /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
         public const int MinSkills = 4;

@@ -250,6 +250,33 @@ namespace TheArtifacts.Core.Tests.Account
         }
 
         [Test]
+        public void SkillKeys_RTakesOnlyAnUltimate()
+        {
+            var p = new PlayerProfile();
+            Assert.That(Progress.IsUltimate("UltimateSlash"), Is.True);
+            Assert.That(Progress.IsUltimate("FireBolt"), Is.False);
+            Assert.That(Progress.IsUltimate("columbia_lions_pelt"), Is.False, "no artifact skill is an ultimate today");
+
+            // Another skill cannot be dropped on R, and the ultimate cannot be swapped with one (it would land on R).
+            Assert.That(Progress.SetSkillKey(p, "FireBolt", Progress.UltimateButton), Is.Not.Null);
+            Assert.That(Progress.SetSkillKey(p, "UltimateSlash", 0), Is.Not.Null);
+            Assert.That(Progress.SkillKeys(p)[Progress.UltimateButton], Is.EqualTo("UltimateSlash"), "a refused move changes nothing");
+
+            // Onto an empty button it may go; R is then empty, and it can come back.
+            Assert.That(Progress.SetSkillKey(p, "UltimateSlash", 9), Is.Null);
+            Assert.That(Progress.SkillKeys(p)[Progress.UltimateButton], Is.Null);
+            Assert.That(Progress.SetSkillKey(p, "UltimateSlash", Progress.UltimateButton), Is.Null);
+
+            // A layout saved before the rule, with another skill on R: that skill finds another button, none is lost.
+            p.SkillKeys = new System.Collections.Generic.List<string> { "UltimateSlash", "Evade", "Lunge", "DoubleStrike", "LightningBolt", "FireBolt", "ManaBolt" };
+            var keys = Progress.SkillKeys(p);
+            Assert.That(keys[Progress.UltimateButton], Is.Null);
+            Assert.That(keys[0], Is.EqualTo("UltimateSlash"));
+            Assert.That(keys.Count(k => k == "DoubleStrike"), Is.EqualTo(1));
+            Assert.That(keys.Count(k => k != null), Is.EqualTo(7));
+        }
+
+        [Test]
         public void SkillKeys_DraggingASkillOntoAButtonSwapsTheTwo_AndIsKept()
         {
             var p = new PlayerProfile();

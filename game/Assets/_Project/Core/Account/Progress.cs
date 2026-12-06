@@ -191,6 +191,13 @@ namespace TheArtifacts.Core.Account
         /// <summary>The twelve skill buttons, in the order <see cref="SkillKeys"/> lists them.</summary>
         public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4", "C", "V" };
 
+        /// <summary>The R button [DECIDED 2026-12-06 by the student]: it takes only an ultimate skill (<see cref="IsUltimate"/>).</summary>
+        public const int UltimateButton = 3;
+
+        /// <summary>Whether a skill on the buttons (an ability's name, or an artifact's id) is an ultimate. No artifact's skill is one today.</summary>
+        public static bool IsUltimate(string skillId) =>
+            Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
+
         /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt).</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
@@ -206,7 +213,8 @@ namespace TheArtifacts.Core.Account
         /// <summary>
         /// The skill on each button now, null for an empty one: the saved layout, without skills she no longer has (an
         /// artifact taken off) and with every skill she has and has not placed put on a free button (her abilities from
-        /// Q, an artifact's skill from 1). Every skill always has a button, so none can be lost by rearranging.
+        /// Q, an artifact's skill from 1). Every skill always has a button, so none can be lost by rearranging. R holds
+        /// only an ultimate: anything else saved there, or looking for a free button, goes elsewhere.
         /// </summary>
         public static string[] SkillKeys(PlayerProfile profile)
         {
@@ -217,7 +225,8 @@ namespace TheArtifacts.Core.Account
             for (var i = 0; i < keys.Length && i < profile.SkillKeys.Count; i++)
             {
                 var id = profile.SkillKeys[i];
-                if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)) keys[i] = id;
+                if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)
+                    && (i != UltimateButton || IsUltimate(id))) keys[i] = id;  // a layout saved before R took only ultimates
             }
             void Place(string id, int from)
             {
@@ -226,6 +235,7 @@ namespace TheArtifacts.Core.Account
                 {
                     var i = (from + n) % keys.Length;
                     if (keys[i] != null) continue;
+                    if (i == UltimateButton && !IsUltimate(id)) continue;
                     keys[i] = id;
                     return;
                 }
@@ -237,7 +247,8 @@ namespace TheArtifacts.Core.Account
 
         /// <summary>
         /// Puts a skill on a button (0–11). The skill that was there takes the button this one came from, so the two
-        /// swap. Returns null on success, or why it was refused.
+        /// swap. Refused when the swap would leave a skill that is not an ultimate on R. Returns null on success, or why
+        /// it was refused.
         /// </summary>
         public static string SetSkillKey(PlayerProfile profile, string skillId, int button)
         {
@@ -246,6 +257,7 @@ namespace TheArtifacts.Core.Account
             var from = Array.IndexOf(keys, skillId);
             if (from < 0) return "You do not have that skill.";
             (keys[from], keys[button]) = (keys[button], keys[from]);
+            if (keys[UltimateButton] != null && !IsUltimate(keys[UltimateButton])) return "Only an ultimate skill can go on R.";
             profile.SkillKeys = keys.Select(k => k ?? "").ToList();
             return null;
         }

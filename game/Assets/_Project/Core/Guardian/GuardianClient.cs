@@ -66,9 +66,9 @@ namespace TheArtifacts.Core.Guardian
 
     /// <summary>
     /// Client side of the Guardian call (Configuration Document 2.5, 2.8): one call before each attempt, a 3.5 s client
-    /// timeout (the server's 3 s model deadline plus the round trip), no retries, and the local default Guardian on
-    /// any failure. After the service is unavailable once, the session is flagged and later attempts use the default
-    /// without calling it.
+    /// timeout (the server's 3 s model deadline plus the round trip), no retries, and the local fallback Guardian
+    /// (PrototypeContent.FallbackSetupFor: T2) on any failure. After the service is unavailable once, the session is
+    /// flagged and later attempts use the fallback without calling it.
     /// </summary>
     public sealed class GuardianClient
     {
@@ -119,9 +119,9 @@ namespace TheArtifacts.Core.Guardian
             if (decision == null) return Local(call.GuardianId, FallbackReason.Malformed, latency);
             if (decision.FallbackReason == nameof(FallbackReason.ServiceUnavailable)) SessionFlagged = true;
 
-            // The server's own fallback is the default Guardian; use this client's copy of it.
+            // The server's own fallback is the fallback Guardian; use this client's copy of it.
             if (decision.UsedFallback)
-                return new FightSetup(PrototypeContent.DefaultSetupFor(call.GuardianId), SetupSource.Server, decision.FallbackReason, null, false, latency);
+                return new FightSetup(PrototypeContent.FallbackSetupFor(call.GuardianId), SetupSource.Server, decision.FallbackReason, null, false, latency);
 
             // The server validated the model's setup already; check it again against the content this client ships with.
             var eased = PrototypeContent.IsEased(call.GuardianId, call.AttemptsOnThisGuardian);
@@ -138,7 +138,7 @@ namespace TheArtifacts.Core.Guardian
             new FightSetup(PrototypeContent.DefaultSetupFor(guardianId), SetupSource.Scripted, nameof(FallbackReason.None), null, false, 0);
 
         static FightSetup Local(string guardianId, FallbackReason reason, long latencyMs) =>
-            new FightSetup(PrototypeContent.DefaultSetupFor(guardianId), SetupSource.LocalFallback, reason.ToString(), null, false, latencyMs);
+            new FightSetup(PrototypeContent.FallbackSetupFor(guardianId), SetupSource.LocalFallback, reason.ToString(), null, false, latencyMs);
 
         static long Elapsed(DateTime started) => (long)(DateTime.UtcNow - started).TotalMilliseconds;
 

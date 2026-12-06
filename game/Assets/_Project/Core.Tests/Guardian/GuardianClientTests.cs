@@ -64,7 +64,20 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.LocalFallback));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.ServiceUnavailable)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id).ToString()));
+        }
+
+        [Test]
+        public void WithoutTheAgent_EveryGuardianIsFoughtAtT2_WithItsCreatureTypesFourSkills()
+        {
+            foreach (var g in PrototypeContent.Guardians)
+            {
+                var setup = PrototypeContent.FallbackSetupFor(g.Id);
+                Assert.That(setup.StatTier, Is.EqualTo("T2"), g.Id);
+                Assert.That(setup.StrategyId, Is.EqualTo("steady"), g.Id);
+                Assert.That(setup.SkillIds, Is.EqualTo(PrototypeContent.SpeciesPools[g.Type]), g.Id);
+            }
+            Assert.That(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).StatTier, Is.EqualTo("T3"), "the scripted mode is as it was");
         }
 
         [Test]
@@ -91,7 +104,7 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.Server));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.Timeout)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id).ToString()));
             Assert.That(fight.Announcement, Is.Null);
         }
 

@@ -118,7 +118,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo("Malformed"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"), "the default Guardian");
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
             Assert.That(d.StopReason, Is.EqualTo(stopReason));
         }
 
@@ -154,7 +154,7 @@ namespace GuardianModule.Tests
 
             Assert.That(handler.Calls, Is.EqualTo(1), "no retries");
             Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
         }
 
         [Test]
@@ -357,7 +357,7 @@ namespace GuardianModule.Tests
             Assert.That(read.UsedFallback, Is.True);
             Assert.That(read.FallbackReason, Is.EqualTo("ServiceUnavailable"));
             Assert.That(read.Announcement, Is.Null);
-            Assert.That(read.SkillIds, Is.EqualTo(new[] { "slam", "stomp", "crushing_blow" }), "the Book Keeper's own scripted setup: a Construct's first three");
+            Assert.That(read.SkillIds, Is.EqualTo(new[] { "slam", "stomp", "crushing_blow", "rubble_throw" }), "the Book Keeper's fallback setup: a Construct's four");
         }
 
         [TestCase("")]
