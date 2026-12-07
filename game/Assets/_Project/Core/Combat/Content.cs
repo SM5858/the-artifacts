@@ -1023,14 +1023,24 @@ namespace TheArtifacts.Core.Combat
             { "training_sword", "hunters_dagger" }, { "padded_tunic", "hunters_vest" }, { "leather_boots", "hunters_boots" },
         };
 
-        /// <summary>What a new account owns (not worn until the player equips it).</summary>
-        public static readonly IReadOnlyList<string> StarterItemIds = GeneralItems.Select(a => a.Id).ToArray();
+        /// <summary>The beginner's items, all of them: what an account owns once it has been through both trainings.</summary>
+        public static readonly IReadOnlyList<string> BeginnerItemIds = GeneralItems.Select(a => a.Id).ToArray();
 
-        /// <summary>These items plus the starter gear for every slot they leave empty: a player who has put all of it on.</summary>
+        /// <summary>
+        /// What a new account owns (not worn until the player equips it): the vest, the boots and the Charm. The two
+        /// weapons are not among them [DECIDED 2026-12-06 by the student]: a training lends its weapon, and gives it
+        /// as a gift to whoever finishes that training (<see cref="TrainingWeapon"/>).
+        /// </summary>
+        public static readonly IReadOnlyList<string> StarterItemIds = new[] { "hunters_vest", "hunters_boots", CharmId };
+
+        /// <summary>The weapon a training lends, and gives when it is finished: the staff for the ranged one, the dagger for the blade's.</summary>
+        public static string TrainingWeapon(bool ranged) => ranged ? "hunters_staff" : "hunters_dagger";
+
+        /// <summary>These items plus the beginner's items for every slot they leave empty: a player who has earned and put on all of them.</summary>
         public static string[] WithStarterGear(params string[] artifactIds)
         {
             var worn = artifactIds.ToList();
-            foreach (var id in StarterItemIds)
+            foreach (var id in BeginnerItemIds)
             {
                 // It goes on if, worn with the rest, every slot still holds no more than it can.
                 var with = worn.Append(id).Select(Artifact).ToList();

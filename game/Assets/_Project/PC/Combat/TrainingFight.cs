@@ -64,8 +64,8 @@ namespace TheArtifacts.PC.Combat
             {
                 Title = "Move",
                 Text = () => (ranged
-                        ? "The ring <b>lends you a practice staff</b> for this training: it is in your hand, and it brings your mana back faster. "
-                        : "The ring <b>lends you a practice dagger</b> for this training: it is in your hand. ") +
+                        ? "The ring <b>lends you a staff</b> for this training: it is in your hand, and it brings your mana back faster. Finish the training and it is yours. "
+                        : "The ring <b>lends you a dagger</b> for this training: it is in your hand. Finish the training and it is yours. ") +
                     "Walk with the <b>arrow keys</b>, or hold the mouse button on the ground where you want to go.",
                 Goals = () => new[] { ("Walk around", _walked / 8f) },
             };
@@ -92,8 +92,9 @@ namespace TheArtifacts.PC.Combat
             var finish = new Lesson
             {
                 Title = "Defeat the Echo",
-                Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down. " +
-                             "Afterwards, <b>I</b> is where you put on your own gear, and <b>K</b> where you choose your ultimate and a passive skill.",
+                Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down, and " +
+                             (ranged ? "the staff" : "the dagger") + " is your <b>gift</b>. " +
+                             "Afterwards, <b>I</b> is where you put on your gear, and <b>K</b> where you choose your ultimate and a passive skill.",
                 Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
                 Enter = () =>
                 {

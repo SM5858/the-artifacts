@@ -61,16 +61,22 @@ namespace TheArtifacts.PC.Combat
                     Circle(view.Mark, spot, m.Radius, 0.1f);
                     view.Mark.startColor = view.Mark.endColor = new Color(1f, 0.3f, 0.05f, 0.9f);
                     Ring(new Vector3(spot.x, 0.12f, spot.z), m.Radius, 0.4f, Mathf.Max(0.05f, m.HitTime - sim.Time), FireEdge);
+                    // The bought effect: its rune burns on the spot until the meteor lands, and its pillar of fire rises then.
+                    if (Bought("meteor", out var fx))
+                        Quiet(Spawn(fx, spot, Quaternion.identity, Vector3.one * (m.Radius / Mathf.Max(0.1f, fx.Size)), fx.Lead / Mathf.Max(0.2f, m.HitTime - sim.Time)), 0f);
                     Burst(spot + Vector3.up * 0.3f, 0.6f, 2.4f, 0.35f, FireCore, 6f);
                     _meteorViews[m.Id] = view;
                 }
                 var left = m.HitTime - sim.Time;
                 if (left <= MeteorFallSeconds)
                 {
-                    if (view.Rock == null) view.Rock = BoltInFlight(view.Spot + MeteorFrom, FireCore, FireEdge, 3.2f);
+                    if (view.Rock == null) view.Rock = BoltInFlight(view.Spot + MeteorFrom, FireCore, FireEdge, 6f);
                     var t = 1f - Mathf.Clamp01(left / MeteorFallSeconds);
                     view.Rock.transform.position = Vector3.Lerp(view.Spot + MeteorFrom, view.Spot + Vector3.up * 0.8f, t * t);
-                    Spark(view.Rock.transform.position, Random.onUnitSphere * 3f + Vector3.up * 2f, 0.4f, FireEdge, 0.5f);
+                    // It trails fire and smoke-dark embers all the way down.
+                    for (var k = 0; k < 3; k++)
+                        Spark(view.Rock.transform.position + Random.insideUnitSphere * 1.2f, Random.onUnitSphere * 3f + Vector3.up * 2f, Random.Range(0.4f, 0.9f), k == 0 ? FireCore : FireEdge, Random.Range(0.5f, 1.1f));
+                    Burst(view.Rock.transform.position, 2.5f, 0.6f, 0.3f, FireEdge, 0f);
                 }
                 // The mark beats faster as the meteor nears.
                 var beat = 0.6f + 0.4f * Mathf.Sin(Time.time * Mathf.Lerp(8f, 30f, 1f - Mathf.Clamp01(left / PlayerRules.MeteorDelay)));
@@ -127,11 +133,14 @@ namespace TheArtifacts.PC.Combat
                 Burst(at + Vector3.up * (1.6f * k), radius * 0.7f, 0.3f, 0.4f + 0.06f * k, k % 2 == 0 ? FireCore : FireEdge, 0f);
             Ring(new Vector3(at.x, 0.12f, at.z), 0.5f, radius * 2.4f, 0.6f, FireEdge);
             Ring(new Vector3(at.x, 0.12f, at.z), 0.5f, radius * 1.4f, 0.45f, Color.white);
-            for (var i = 0; i < 60; i++)
+            Ring(new Vector3(at.x, 0.14f, at.z), radius * 0.3f, radius * 3.4f, 0.9f, FireCore);
+            Later(0.12f, () => Ring(new Vector3(at.x, 0.14f, at.z), 0.5f, radius * 2.8f, 0.7f, FireEdge));
+            Burst(at + Vector3.up * 2f, radius, radius * 4f, 0.5f, FireCore, 40f);
+            for (var i = 0; i < 140; i++)
             {
                 var dir = Random.onUnitSphere;
                 dir.y = Mathf.Abs(dir.y) + 0.3f;
-                Spark(at, dir.normalized * Random.Range(6f, 18f), Random.Range(0.6f, 1.2f), i % 3 == 0 ? FireCore : FireEdge, 0.4f);
+                Spark(at, dir.normalized * Random.Range(6f, 26f), Random.Range(0.6f, 1.6f), i % 3 == 0 ? FireCore : FireEdge, Random.Range(0.35f, 0.8f));
             }
         }
 

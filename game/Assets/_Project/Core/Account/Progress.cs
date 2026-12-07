@@ -146,15 +146,33 @@ namespace TheArtifacts.Core.Account
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var renamed = RenameItems(profile);
-            // How many of the starter items this account has been handed: the first three for a save from before the
-            // count was kept (the Hunter's Staff came fourth and the Hunter's Charm fifth, on 2026-12-06).
-            var given = profile.StarterGearGranted ? Math.Max(profile.StarterGearSet, 3) : 0;
-            if (given >= PrototypeContent.StarterItemIds.Count) return renamed;
-            foreach (var id in PrototypeContent.StarterItemIds.Skip(given))
+            // Each change to the starter gear raises this; an account that was handed an earlier set is handed what it
+            // lacks of today's (the Charm, 2026-12-06) and keeps what it has (the dagger, and a staff, from when the
+            // weapons were starter gear).
+            if (profile.StarterGearGranted && profile.StarterGearSet >= StarterGearVersion) return renamed;
+            foreach (var id in PrototypeContent.StarterItemIds)
                 if (!Owns(profile, id)) profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
             profile.StarterGearGranted = true;
-            profile.StarterGearSet = PrototypeContent.StarterItemIds.Count;
+            profile.StarterGearSet = StarterGearVersion;
             return true;
+        }
+
+        const int StarterGearVersion = 6;
+
+        /// <summary>
+        /// The gift for finishing a training [DECIDED 2026-12-06 by the student]: the weapon it lent
+        /// (PrototypeContent.TrainingWeapon) becomes hers, and goes into her hand if that is empty. Returns the item
+        /// given, or null if she had it already.
+        /// </summary>
+        public static ArtifactDef GrantTrainingWeapon(PlayerProfile profile, bool ranged)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var id = PrototypeContent.TrainingWeapon(ranged);
+            if (Owns(profile, id)) return null;
+            profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+            if (!profile.Equipped.Any(e => PrototypeContent.Artifact(e).Slot == ArtifactSlot.RightHand))
+                TryEquip(profile, profile.Equipped.Append(id));
+            return PrototypeContent.Artifact(id);
         }
 
         // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
@@ -205,7 +223,7 @@ namespace TheArtifacts.Core.Account
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Frost Field); Meteor, the second ultimate, waits off the buttons.</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F, then C for Frost Field; 1 to 4 are for her items' skills); Meteor, the second ultimate, waits off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
@@ -240,7 +258,12 @@ namespace TheArtifacts.Core.Account
                 if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)
                     && (i == UltimateButton) == IsUltimate(id)) keys[i] = id;  // also mends a layout saved before these rules
             }
-            void Place(string id, int from)
+            // Her own skills go on Q W E (R) T F, then C and V; the number keys are for her items' skills, which take
+            // them first [DECIDED 2026-12-06 by the student]. Either kind spills onto the other's buttons only when
+            // its own are full.
+            var own = new[] { 0, 1, 2, 4, 5, 10, 11, 6, 7, 8, 9 };
+            var items = new[] { 6, 7, 8, 9, 10, 11, 0, 1, 2, 4, 5 };
+            void Place(string id, int[] order)
             {
                 if (keys.Contains(id)) return;
                 if (IsUltimate(id))
@@ -248,16 +271,15 @@ namespace TheArtifacts.Core.Account
                     if (keys[UltimateButton] == null) keys[UltimateButton] = id;
                     return;
                 }
-                for (var n = 0; n < keys.Length; n++)
+                foreach (var i in order)
                 {
-                    var i = (from + n) % keys.Length;
-                    if (keys[i] != null || i == UltimateButton) continue;
+                    if (keys[i] != null) continue;
                     keys[i] = id;
                     return;
                 }
             }
-            foreach (var id in abilities) Place(id, 0);
-            foreach (var id in artifacts) Place(id, abilities.Count(a => !IsUltimate(a)));
+            foreach (var id in abilities) Place(id, own);
+            foreach (var id in artifacts) Place(id, items);
             return keys;
         }
 

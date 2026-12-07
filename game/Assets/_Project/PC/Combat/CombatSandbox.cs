@@ -310,11 +310,11 @@ namespace TheArtifacts.PC.Combat
         {
             _trainingRequested = true;
             _trainingRanged = ranged;
-            // What she fights the training with, whatever she owns and wears: the practice weapon the ring lends her
-            // (a dagger, or a staff) and the Hunter's Charm, with the skills on their usual buttons and, for the staff,
+            // What she fights the training with, whatever she owns and wears: the weapon the ring lends her (a dagger,
+            // or a staff; hers to keep if she finishes) and the Hunter's Charm, with the skills on their usual buttons and, for the staff,
             // Meteor on R. So each training uses no more skills than she can bring to a real fight.
             _trainingProfile = new PlayerProfile();
-            foreach (var id in new[] { ranged ? "hunters_staff" : "hunters_dagger", PrototypeContent.CharmId })
+            foreach (var id in new[] { PrototypeContent.TrainingWeapon(ranged), PrototypeContent.CharmId })
             {
                 _trainingProfile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
                 _trainingProfile.Equipped.Add(id);
@@ -338,6 +338,7 @@ namespace TheArtifacts.PC.Combat
             Debug.Log($"training_ended user={GameSession.Account?.Username} finished={finished} lesson={_training?.Number}");
             _trainingRequested = false;
             _training = null;
+            ArtifactDef gift = null;
             if (accountLoop && GameSession.SignedIn)
             {
                 var changed = Progress.FinishTutorial(GameSession.Profile);
@@ -345,13 +346,16 @@ namespace TheArtifacts.PC.Combat
                 var profile = GameSession.Profile;
                 if (finished && Progress.Owns(profile, PrototypeContent.CharmId) && !profile.Equipped.Contains(PrototypeContent.CharmId)
                     && Progress.TryEquip(profile, profile.Equipped.Append(PrototypeContent.CharmId)) == null) changed = true;
-                if (changed) _ = GameSession.SaveAsync();
+                // The gift for finishing: the weapon the ring lent is hers now (and in her hand, if that was empty).
+                if (finished) gift = Progress.GrantTrainingWeapon(profile, _trainingRanged);
+                if (changed || gift != null) _ = GameSession.SaveAsync();
             }
             BackToQuests();
             _trainingProfile = null;
-            _hub?.Notify(!finished ? "Training skipped. Press H at any time to see how to play."
-                : _trainingRanged ? "Training complete. The practice staff goes back to the ring; the Charm is on you, and your own gear is under I. The blade's training is on the help page (H)."
-                : "Training complete. The practice dagger goes back to the ring; the Charm is on you, and your own gear is under I. The staff's training is on the help page (H).");
+            var other = _trainingRanged ? "The blade's training (H) has a gift of its own." : "The staff's training (H) has a gift of its own.";
+            _hub?.Notify(!finished ? "Training skipped. Its weapon is the gift for finishing it: the trainings stay on the help page (H)."
+                : gift != null ? $"A gift from the ring: the {gift.Name} is yours to keep. {other}"
+                : $"Training complete. {other}");
         }
 
         /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
@@ -578,7 +582,7 @@ namespace TheArtifacts.PC.Combat
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
             _skillKeys = FightSkillKeys();
-            if (_training != null) Notice(_trainingRanged ? "The ring lends you a practice staff" : "The ring lends you a practice dagger");
+            if (_training != null) Notice(_trainingRanged ? "The ring lends you a staff: finish the training and it is yours" : "The ring lends you a dagger: finish the training and it is yours");
             BuildLoreViews();
             SyncViews();
         }

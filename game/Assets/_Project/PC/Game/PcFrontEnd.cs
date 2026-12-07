@@ -177,9 +177,9 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
                 "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
                 "studies whoever comes to take it.\n\n" +
-                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you a weapon for it. " +
-                "Train with the <b>blade</b>, up close, or with the <b>staff</b>, from afar; each takes about two minutes, " +
-                "and the other stays on the help page (H).", _centreBody);
+                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you a weapon for it: " +
+                "finish the training and the weapon is yours. Train with the <b>blade</b>, up close, or with the <b>staff</b>, " +
+                "from afar; each takes about two minutes, and the other stays on the help page (H).", _centreBody);
             if (GameUi.Button(new Rect(r.center.x - 300f, r.yMax - 70f, 210f, 44f), "Blade training   (1)", primary: true)) BeginTraining(false);
             if (GameUi.Button(new Rect(r.center.x - 78f, r.yMax - 70f, 210f, 44f), "Staff training   (2)", primary: true)) BeginTraining(true);
             if (GameUi.Button(new Rect(r.center.x + 144f, r.yMax - 70f, 156f, 44f), "Skip   (Esc)")) SkipTraining();

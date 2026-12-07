@@ -19,7 +19,7 @@ namespace TheArtifacts.PC.Combat
             public Vector3 Spot;
             public float Radius, NextShard;
             public LineRenderer Edge;
-            public GameObject Sheet;
+            public GameObject Sheet, Ice;
             public Material SheetMaterial;
         }
 
@@ -52,7 +52,20 @@ namespace TheArtifacts.PC.Combat
                     view = new FrostView { Spot = spot, Radius = f.Radius, Edge = Line("Frost Field", 64, 0.22f, true) };
                     view.Edge.enabled = true;
                     Circle(view.Edge, spot, f.Radius, 0.08f);
-                    // The sheet: a soft disc lying on the floor.
+                    // The bought effects, where the project has them: a burst of ice, and frozen ground that stays
+                    // until the field thaws (it stops growing a little before, and fades). The rim stays, thin, to
+                    // show exactly how far the field reaches.
+                    if (Bought("frost_field", out var ground))
+                    {
+                        view.Ice = Spawn(ground, spot, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), Vector3.one * (f.Radius / Mathf.Max(0.1f, ground.Size)), 1f);
+                        Quiet(view.Ice, Mathf.Max(0.1f, f.Until - sim.Time - 0.6f));
+                        if (Bought("frost_field_cast", out var nova))
+                            Quiet(Spawn(nova, spot, Quaternion.identity, Vector3.one * (f.Radius / Mathf.Max(0.1f, nova.Size)), 1f), 0f);
+                        view.Edge.widthMultiplier = 0.1f;
+                        _frostViews[f.Id] = view;
+                        continue;
+                    }
+                    // Made in code otherwise. The sheet: a soft disc lying on the floor.
                     view.Sheet = GameObject.CreatePrimitive(PrimitiveType.Quad);
                     Object.Destroy(view.Sheet.GetComponent<Collider>());
                     view.Sheet.name = "Frost Sheet";
@@ -74,7 +87,8 @@ namespace TheArtifacts.PC.Combat
                 }
                 var fade = Mathf.Clamp01((f.Until - sim.Time) / 0.8f);
                 var shimmer = 0.85f + 0.15f * Mathf.Sin(Time.time * 5f);
-                view.Edge.startColor = view.Edge.endColor = new Color(IceCore.r, IceCore.g, IceCore.b, 0.9f * fade);
+                view.Edge.startColor = view.Edge.endColor = new Color(IceCore.r, IceCore.g, IceCore.b, (view.Ice != null ? 0.55f : 0.9f) * fade);
+                if (view.Sheet == null) continue;
                 view.SheetMaterial.color = new Color(IceEdge.r, IceEdge.g, IceEdge.b, 0.32f * fade * shimmer);
                 if (Time.time < view.NextShard) continue;
                 view.NextShard = Time.time + 0.09f;
@@ -93,6 +107,7 @@ namespace TheArtifacts.PC.Combat
         {
             if (view.Edge != null) Object.Destroy(view.Edge.gameObject);
             if (view.Sheet != null) Object.Destroy(view.Sheet);
+            if (view.Ice != null) Object.Destroy(view.Ice, 1.5f);
             if (view.SheetMaterial != null) Object.Destroy(view.SheetMaterial);
         }
 

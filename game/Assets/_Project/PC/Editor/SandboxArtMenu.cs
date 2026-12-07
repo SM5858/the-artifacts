@@ -266,6 +266,13 @@ namespace TheArtifacts.PC.Editor
             // The player's Fire Bolt: in flight, and where it ends.
             ("fire_bolt", FxA + "Essentials Fire/Prefabs/Ranged/Red/Projectile_Orb", 1f, 0f, 0f, 0f, 0f, false),
             ("fire_bolt_hit", FxA + "Essentials Fire/Prefabs/AoE/Explotion_Nova", 1.3f, 0f, 0f, 0f, 2f, false),
+            // The player's Meteor (2026-12-06, the student: the one made in code looked too weak): a rune of fire on
+            // the marked spot while the meteor is on its way, and a pillar of fire where it lands (2.15 s in).
+            ("meteor", FxA + "Essentials Fire/Prefabs/Complex_VFXs/Rune_Aoe/Rune_Aoe", 4f, 0f, 2.15f, 0f, 5f, false),
+            // The player's Frost Field (2026-12-06, the student: the one made in code did not look natural): a burst
+            // of ice as the ground freezes, and the frozen ground for as long as it lasts.
+            ("frost_field_cast", FxA + "Ice and Water pack/Ice/Ice_Nova", 3.5f, 0f, 0f, 0f, 3.5f, false),
+            ("frost_field", FxA + "Ice and Water pack/Ice/Frozen_ground", 2.2f, 0f, 0f, 0f, 8f, false),
             // The player's Lightning Bolt (Realistic Lightning VFX, Hovl Studio; 2026-12-03): a bolt from the sky,
             // several round its circle and one onto the Guardian when it is inside. (It began as a dome of arcs over
             // the circle; the student had it fall from above.)

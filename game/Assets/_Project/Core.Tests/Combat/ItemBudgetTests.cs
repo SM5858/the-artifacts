@@ -33,7 +33,7 @@ namespace TheArtifacts.Core.Tests.Combat
         public void StarterGear_IsStandardGeneralItems_WithNoTraitButTheCharmsSkill_AndNoGearScore()
         {
             Assert.That(PrototypeContent.StarterItemIds, Is.Not.Empty);
-            foreach (var id in PrototypeContent.StarterItemIds)
+            foreach (var id in PrototypeContent.BeginnerItemIds)
             {
                 var item = PrototypeContent.Artifact(id);
                 Assert.That(item.General, Is.EqualTo(GeneralGrade.Standard), id);
@@ -42,7 +42,7 @@ namespace TheArtifacts.Core.Tests.Combat
                 Assert.That(ItemBudget.Points(item), Is.EqualTo(ItemBudget.Points(GeneralGrade.Standard)), id);
             }
             // One item a slot, except her hand: a blade or a staff, whichever she chooses to fight with.
-            var slots = PrototypeContent.StarterItemIds.Select(id => PrototypeContent.Artifact(id).Slot).ToList();
+            var slots = PrototypeContent.BeginnerItemIds.Select(id => PrototypeContent.Artifact(id).Slot).ToList();
             Assert.That(slots.Where(slot => slot != ArtifactSlot.RightHand), Is.Unique);
             Assert.That(slots.Count(slot => slot == ArtifactSlot.RightHand), Is.EqualTo(2), "the dagger and the staff");
             Assert.That(PrototypeContent.Build(PrototypeContent.WithStarterGear()).GearScore, Is.Zero, "general items do not move the Guardian's tier band");
