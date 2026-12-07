@@ -485,6 +485,7 @@ namespace TheArtifacts.PC.Game
             if (_arrow != null) _arrow.gameObject.SetActive(false);
             FullMap = false;
             CutStructures(arenaRadius);
+            GatherWalls();
 
             _fog = (RenderSettings.fog, RenderSettings.fogColor, RenderSettings.fogMode, RenderSettings.fogStartDistance, RenderSettings.fogEndDistance);
             _inBattle = true;
@@ -561,6 +562,7 @@ namespace TheArtifacts.PC.Game
 
         void EndBattle()
         {
+            ReleaseWalls();
             _root.localScale = Vector3.one;
             _root.position = Origin;
             foreach (var go in _landmarkProps) go.SetActive(true);
@@ -754,7 +756,7 @@ namespace TheArtifacts.PC.Game
             }
 
             var restGo = rest.Make(st.Root.name + " (outside the arena)", parent);
-            if (restGo != null) _made.Add(restGo);
+            if (restGo != null) { _made.Add(restGo); _rest.Add(restGo); }
             foreach (var pair in cells)
             {
                 var (gx, gz) = pair.Key;

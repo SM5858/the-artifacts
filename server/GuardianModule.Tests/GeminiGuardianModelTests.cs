@@ -67,13 +67,13 @@ namespace GuardianModule.Tests
         public async Task ValidFunctionCall_IsUsed_WithTokensFromUsageMetadata()
         {
             var (model, handler) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""reactive""}"));
 
             var d = await new GuardianService(model).DecideAsync(new string[0], 2, adaptive: true);
 
             Assert.That(handler.Calls, Is.EqualTo(1), "one call, no retries");
             Assert.That(d.UsedFallback, Is.False);
-            Assert.That((d.StatTier, d.StrategyId), Is.EqualTo(("T1", "steady")));
+            Assert.That((d.StatTier, d.StrategyId), Is.EqualTo(("T1", "reactive")));
             Assert.That(d.SkillIds, Is.EqualTo(new[] { "maul", "cleave", "charge", "shrapnel" }));
             Assert.That(d.InputTokens, Is.EqualTo(1234));
             Assert.That(d.OutputTokens, Is.EqualTo(25), "thinking tokens are billed as output");
@@ -85,7 +85,7 @@ namespace GuardianModule.Tests
         public async Task Request_SendsKeyOnlyInTheHeader_AndForcesTheFunctionCall()
         {
             var (model, handler) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""maul""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""stat_tier"":""T1"",""skill_ids"":[""maul""],""strategy_id"":""reactive""}"));
 
             await model.ProposeAsync(StarterRequest(), CancellationToken.None);
 
@@ -222,7 +222,7 @@ namespace GuardianModule.Tests
         public async Task Vertex_PostsToTheVertexUrl_WithTheBearerToken()
         {
             var (model, handler) = VertexModel(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""reactive""}"));
 
             var d = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
 
@@ -311,7 +311,7 @@ namespace GuardianModule.Tests
         public async Task CostEstimate_UsesReportedUsage_AndChargesNothingWithoutACall()
         {
             var (model, _) = Model(HttpStatusCode.OK,
-                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""steady""}"));
+                FunctionCallResponse(@"{""skill_ids"":[""maul"",""cleave"",""charge"",""shrapnel""],""strategy_id"":""reactive""}"));
             var answered = await new GuardianService(model).DecideAsync(new string[0], 0, adaptive: true);
             Assert.That(CostEstimate.ForDecision(answered, 2000), Is.EqualTo(CostEstimate.Usd(1234, 25)).Within(1e-12));
 

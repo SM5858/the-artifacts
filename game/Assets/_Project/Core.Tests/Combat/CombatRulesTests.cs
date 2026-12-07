@@ -114,12 +114,12 @@ namespace TheArtifacts.Core.Tests.Combat
                     Is.Not.EqualTo(FallbackReason.None), $"gear score {score}");
         }
 
-        [TestCase(0, "T1", 4, "steady")]
-        [TestCase(2, "T1", 4, "steady")]
-        [TestCase(3, "T2", 4, "steady,reactive")]
-        [TestCase(5, "T2", 4, "steady,reactive")]
-        [TestCase(6, "T3", 5, "steady,aggressive,combo,reactive")]
-        [TestCase(9, "T3", 5, "steady,aggressive,combo,reactive")]
+        [TestCase(0, "T1", 4, "reactive,aggressive")]
+        [TestCase(2, "T1", 4, "reactive,aggressive")]
+        [TestCase(3, "T2", 4, "aggressive,combo,reactive")]
+        [TestCase(5, "T2", 4, "aggressive,combo,reactive")]
+        [TestCase(6, "T3", 5, "aggressive,combo,reactive")]
+        [TestCase(9, "T3", 5, "aggressive,combo,reactive")]
         public void Tuning_IsSetByGearScore_TheAgentChoosesOnlySkillsAndStrategy(int gearScore, string tier, int skills, string strategies)
         {
             var space = PrototypeContent.AllowedSpaceFor(gearScore);
@@ -164,7 +164,7 @@ namespace TheArtifacts.Core.Tests.Combat
                 Assert.That(PrototypeContent.AllowedSpaceFor(9, guardian: g).SkillPool, Is.EquivalentTo(Pool(g.Id)), g.Id);
                 var scripted = PrototypeContent.DefaultSetupFor(g.Id);
                 Assert.That(scripted.SkillIds, Is.EqualTo(PrototypeContent.SpeciesPools[g.Type].Take(3)), g.Id);
-                Assert.That((scripted.StatTier, scripted.StrategyId), Is.EqualTo(("T3", "steady")));
+                Assert.That((scripted.StatTier, scripted.StrategyId), Is.EqualTo(("T3", "reactive")));
                 // A fight can be run with any five of its pool.
                 Assert.DoesNotThrow(() => new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", Pool(g.Id).Reverse().Take(5).ToArray(), "combo"), 1, g), g.Id);
             }

@@ -163,8 +163,7 @@ namespace TheArtifacts.Core.Account
         /// The gift for finishing the training [DECIDED 2026-12-06 by the student; one training with both weapons
         /// since 2026-12-07]: the dagger and the staff it lent (PrototypeContent.TrainingWeapon) become hers, and the
         /// one she chose at its end goes into her hand, if that is empty or holds the other of the two. Choosing the
-        /// staff before she has ever arranged her skills also gives her a caster's set: Meteor on R, and Frost Field
-        /// in Lunge's place. Returns the items given now (none if she had them already).
+        /// staff before she has ever arranged her skills also gives her a caster's set (<see cref="SetCasterSkills"/>). Returns the items given now (none if she had them already).
         /// </summary>
         public static List<ArtifactDef> GrantTrainingWeapons(PlayerProfile profile, bool wieldStaff)
         {
@@ -181,12 +180,23 @@ namespace TheArtifacts.Core.Account
             if (!profile.Equipped.Contains(chosen)
                 && !profile.Equipped.Any(e => !both.Contains(e) && PrototypeContent.Artifact(e).Slot is ArtifactSlot.RightHand or ArtifactSlot.LeftHand))
                 TryEquip(profile, profile.Equipped.Where(e => !both.Contains(e)).Append(chosen));
-            if (wieldStaff && profile.Equipped.Contains(chosen) && profile.SkillKeys.Count == 0)
-            {
-                SetSkillKey(profile, Ability.Meteor.ToString(), UltimateButton);
-                SetSkillKey(profile, Ability.FrostField.ToString(), Array.IndexOf(SkillKeys(profile), Ability.Lunge.ToString()));
-            }
+            if (wieldStaff && profile.Equipped.Contains(chosen) && profile.SkillKeys.Count == 0) SetCasterSkills(profile);
             return given;
+        }
+
+        /// <summary>
+        /// A caster's set on her buttons [DECIDED 2026-12-07 by the student]: Meteor on R, Frost Field in Lunge's
+        /// place and Repel in Double Strike's, so that the set keeps no skill of the blade (Q Repel, W Evade,
+        /// E Frost Field, R Meteor, T Lightning, F Fire Bolt from the first layout).
+        /// </summary>
+        public static void SetCasterSkills(PlayerProfile profile)
+        {
+            SetSkillKey(profile, Ability.Meteor.ToString(), UltimateButton);
+            foreach (var (spell, blade) in new[] { (Ability.FrostField, Ability.Lunge), (Ability.Repel, Ability.DoubleStrike) })
+            {
+                var button = Array.IndexOf(SkillKeys(profile), blade.ToString());
+                if (button >= 0) SetSkillKey(profile, spell.ToString(), button);
+            }
         }
 
         // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
@@ -244,11 +254,11 @@ namespace TheArtifacts.Core.Account
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F); Frost Field, one more than the buttons hold, and Meteor, the second ultimate, wait off the buttons.</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F); Frost Field and Repel, more than the buttons hold, and Meteor, the second ultimate, wait off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
-            Ability.FrostField, Ability.Meteor,
+            Ability.FrostField, Ability.Repel, Ability.Meteor,
         };
 
         /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>

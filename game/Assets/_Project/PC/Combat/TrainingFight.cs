@@ -152,7 +152,7 @@ namespace TheArtifacts.PC.Combat
                 }
                 // The staff's part [DECIDED 2026-12-06 by the student: ranged play has lessons of its own, so that a
                 // new player can tell which way of fighting suits her; 2026-12-07: they follow the blade's in one
-                // training, as a second fight]. Meteor is on R throughout, and Frost Field is where Lunge would be.
+                // training, as a second fight]. Meteor is on R throughout, Frost Field is where Lunge would be and Repel where Double Strike would.
                 : new[]
                 {
                     new Lesson
@@ -175,10 +175,11 @@ namespace TheArtifacts.PC.Combat
                         Title = "Fight from afar",
                         Text = () => "A caster keeps away and aims. The Echo <b>walks after you</b> now. " +
                                      $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at under a third of its speed. " +
-                                     $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance.",
+                                     $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance. When it reaches you all the same, {K(Ability.Repel)} <b>Repel</b> throws it back.",
                         Goals = () => new[]
                         {
                             ("Slow the Echo on the ice", _onFrost / 2f),
+                            ("Throw the Echo back with Repel", Used(Ability.Repel)),
                             ($"Land a Fire Bolt from {AfarDistance:0} m or more", (float)_farHits),
                         },
                         Enter = () => Rules.GuardianWalks = true,

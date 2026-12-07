@@ -181,6 +181,19 @@ namespace TheArtifacts.Core.Combat
         /// the Guardian where a meteor is about to fall. Its skills (a charge included) are not slowed.
         /// </summary>
         public const float FrostFieldCooldown = 14f;
+        /// <summary>
+        /// Repel [DECIDED 2026-12-07 by the student: a skill that pushes the Guardian away, so a caster's set need not
+        /// keep a melee skill; its name, how it works and its numbers are proposed]. A burst of force from her: a
+        /// Guardian within <see cref="RepelRadius"/> of her slides <see cref="RepelDistance"/> straight away from her
+        /// over <see cref="RepelSeconds"/> (no farther than the arena's wall), and does nothing else while it slides.
+        /// It does no damage. A Guardian in the tell of a skill has braced and one bound is held where it is: neither
+        /// is moved, and she is told so before the skill is spent.
+        /// </summary>
+        public const float RepelCooldown = 12f;
+        public const float RepelManaCost = 15f;
+        public const float RepelRadius = 6f;
+        public const float RepelDistance = 9f;
+        public const float RepelSeconds = 0.3f;
         public const float FrostFieldManaCost = 20f;
         public const float FrostFieldRange = 20f;
         public const float FrostFieldRadius = 7.5f;  // 5 m until 2026-12-07: the student found it too small to hold the Guardian in
@@ -693,7 +706,13 @@ namespace TheArtifacts.Core.Combat
             return SkillTheme.Artifact;
         }
 
-        public static readonly IReadOnlyList<string> StrategyIds = new[] { "steady", "aggressive", "combo", "reactive" };
+        /// <summary>
+        /// The strategies a Guardian fights with [DECIDED 2026-12-07 by the student: Steady is gone from them; with it a
+        /// new account's fight was the same fixed rotation whatever the agent chose]. The plain rotation itself stays in
+        /// the rules under its old id "steady" for the training's Echo, whose lessons need it to do the same thing each
+        /// time, and for the rule tests; no Guardian's setup can have it.
+        /// </summary>
+        public static readonly IReadOnlyList<string> StrategyIds = new[] { "aggressive", "combo", "reactive" };
 
         /// <summary>The Columbia Lion's roar (its gimmick, never chosen by a setup): it slows whoever is near.</summary>
         public static readonly GuardianSkillDef LionRoar = new GuardianSkillDef { Id = "lion_roar", Name = "Roar", Shape = AreaShape.Circle,
@@ -1086,11 +1105,11 @@ namespace TheArtifacts.Core.Combat
         public static GuardianSetup DefaultSetup => new GuardianSetup("T3", new[] { "cleave", "slam", "charge" }, "steady");
 
         /// <summary>
-        /// A Guardian's own scripted setup, used when the agent is not asked (the scripted mode): T3, Steady, and
+        /// A Guardian's own scripted setup, used when the agent is not asked (the scripted mode): T3, Reactive, and
         /// the first three skills of its creature type's pool. The same for every challenger.
         /// </summary>
         public static GuardianSetup DefaultSetupFor(string guardianId) =>
-            new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "steady");
+            new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "reactive");
 
         /// <summary>The tier fought when the agent was asked and could not answer.</summary>
         public const string FallbackTier = "T2";
@@ -1098,11 +1117,11 @@ namespace TheArtifacts.Core.Combat
         /// <summary>
         /// The setup used when the adaptive Guardian was asked for and the agent did not give a usable answer (no service,
         /// too late, a setup outside what is allowed) [DECIDED 2026-12-06 by the student]: T2 for every challenger, so a
-        /// fight without the agent is neither as easy as a new account's T1 nor the scripted baseline's T3; Steady, with
+        /// fight without the agent is neither as easy as a new account's T1 nor the scripted baseline's T3; Reactive, with
         /// the four skills of the Guardian's creature type (T2 brings four). The scripted mode keeps <see cref="DefaultSetupFor"/>.
         /// </summary>
         public static GuardianSetup FallbackSetupFor(string guardianId) =>
-            new GuardianSetup(FallbackTier, SpeciesPools[GuardianById(guardianId).Type].Take(SkillCountFor(FallbackTier)).ToArray(), "steady");
+            new GuardianSetup(FallbackTier, SpeciesPools[GuardianById(guardianId).Type].Take(SkillCountFor(FallbackTier)).ToArray(), "reactive");
 
         /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
         public const int MinSkills = 4;
@@ -1126,9 +1145,12 @@ namespace TheArtifacts.Core.Combat
         /// <summary>How many skills the Guardian brings at a tier: 4 up to T2, 5 from T3 (of its pool of up to 10).</summary>
         public static int SkillCountFor(string tier) => tier == "T1" || tier == "T2" ? 4 : 5;
 
-        /// <summary>The strategies allowed at a tier: Steady alone at T1, Steady or Reactive at T2, all four from T3.</summary>
+        /// <summary>
+        /// The strategies allowed at a tier: Reactive or Aggressive at T1, and all three from T2 (Combo, which chains
+        /// crowd control into a second skill, is kept from a new account) [2026-12-07; proposed with Steady's removal].
+        /// </summary>
         public static IReadOnlyList<string> StrategiesFor(string tier) =>
-            tier == "T1" ? new[] { "steady" } : tier == "T2" ? new[] { "steady", "reactive" } : StrategyIds;
+            tier == "T1" ? new[] { "reactive", "aggressive" } : StrategyIds;
 
         /// <summary>
         /// What the agent may choose for this challenger against this Guardian (the Columbia Lion when none is given):

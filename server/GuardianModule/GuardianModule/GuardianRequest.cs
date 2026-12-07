@@ -181,7 +181,6 @@ namespace GuardianModule
 
         static string StrategyBehavior(string id) => id switch
         {
-            "steady" => "one skill every 5 s in a fixed rotation (most predictable)",
             "aggressive" => "one skill every 3.8 s, favoring narrow cones and rushes",
             "combo" => "every 7.5 s, two skills back to back, crowd control first when the set has it",
             "reactive" => "every 4.6 s, picks by distance to the player: lines and areas laid on the player when far, circles, rings and wide cones when close",

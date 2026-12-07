@@ -121,6 +121,7 @@ namespace TheArtifacts.PC.Combat
             Ability.FireBolt => "F Fire Bolt",
             Ability.Meteor => "Meteor",
             Ability.FrostField => "Frost Field",
+            Ability.Repel => "Repel",
             _ => a.ToString(),
         };
 
@@ -340,8 +341,8 @@ namespace TheArtifacts.PC.Combat
             {
                 // The staff's training brings a caster's set: Meteor on R, and Frost Field in Lunge's place
                 // [DECIDED 2026-12-07 by the student], so that it too uses no more buttons than a real fight.
-                Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
-                Progress.SetSkillKey(_trainingProfile, Ability.FrostField.ToString(), System.Array.IndexOf(Progress.SkillKeys(_trainingProfile), Ability.Lunge.ToString()));
+                // and Repel in Double Strike's [2026-12-07].
+                Progress.SetCasterSkills(_trainingProfile);
             }
         }
 
@@ -1009,6 +1010,8 @@ namespace TheArtifacts.PC.Combat
             _camera.transform.position = Vector3.Lerp(_camera.transform.position, target, 1f - Mathf.Exp(-10f * Time.deltaTime));
             var lookAt = Vector3.Lerp(_player.position, _guardian.position, 0.5f) + Vector3.up;
             _camera.transform.rotation = Quaternion.LookRotation(lookAt - _camera.transform.position);
+            // A wall between the camera and either of them turns see-through [DECIDED 2026-12-07 by the student].
+            _hub?.SeeThroughWalls(_camera, _sim.ArenaRadiusNow, _player.position + Vector3.up, _guardian.position + Vector3.up * _guardianChest);
             if (Time.time < _shakeUntil)
             {
                 var left = (_shakeUntil - Time.time) / Mathf.Max(0.01f, _shakeLength);
@@ -1763,6 +1766,9 @@ namespace TheArtifacts.PC.Combat
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.1f);
                     break;
                 // Frost Field: the ground freezing over.
+                case CombatEventType.AbilityUsed when e.Id == "Repel":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 1.2f, 0.1f);
+                    break;
                 case CombatEventType.AbilityUsed when e.Id == "FrostField":
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.7f, 0.1f);
                     GameAudio.Play(GameAudio.Sound.Clang, 0.35f, 0.3f);
@@ -1887,6 +1893,8 @@ namespace TheArtifacts.PC.Combat
                     if (e.Id == "double_strike") DoubleStrikeMark();
                     if (e.Id == "ultimate_slash") UltimateBlow(e.Amount);
                 }
+                if (e.Type == CombatEventType.AbilityUsed && e.Id == "Repel")
+                        _spellEffects?.Repel(TelegraphMeshes.ToWorld(_sim.PlayerPosition, 0f), TelegraphMeshes.ToWorld(_sim.GuardianPosition, 0f));
                 if (e.Type == CombatEventType.AbilityUsed && e.Id == "UltimateSlash")
                 {
                     _ultimateHits = 0;
@@ -1959,7 +1967,7 @@ namespace TheArtifacts.PC.Combat
         static readonly (Ability ability, string name)[] HotbarAbilities =
         {
             (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
-            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Meteor, "Meteor"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Repel, "Repel"), (Ability.Meteor, "Meteor"),
         };
 
         // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
@@ -2057,6 +2065,7 @@ namespace TheArtifacts.PC.Combat
                     Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
                     Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
                     Ability.FrostField => new Color(0.55f, 0.9f, 1f),
+                    Ability.Repel => new Color(0.75f, 0.6f, 1f),
                     _ => new Color(0.55f, 0.72f, 0.9f),
                 };
                 var ready = blocked == null;

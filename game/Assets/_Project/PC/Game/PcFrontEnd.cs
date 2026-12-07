@@ -193,6 +193,7 @@ namespace TheArtifacts.PC.Game
             (nameof(Ability.LightningBolt), "Lightning: a burst around you"),
             (nameof(Ability.FireBolt), "Fire Bolt: hold, aim with the mouse, release"),
             (nameof(Ability.FrostField), "Frost Field: hold, mark the ground, release; it slows the Guardian"),
+            (nameof(Ability.Repel), "Repel: throws a Guardian near you back"),
         };
 
         /// <summary>
@@ -573,6 +574,7 @@ namespace TheArtifacts.PC.Game
             [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
             [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
             [nameof(Ability.FrostField)] = ("Frost Field", "Hold the button, mark a spot with the mouse, release: the ground there freezes for five seconds, and a Guardian on it walks at under a third of its speed. No damage: it keeps the Guardian off her, or under a meteor. Costs MP."),
+            [nameof(Ability.Repel)] = ("Repel", "A burst of force: a Guardian within 6 m of her is thrown 9 m back. No damage. Not while it is winding up a skill, or bound. Costs MP."),
             [nameof(Ability.Meteor)] = ("Meteor", "Hold the button, mark a spot with the mouse, release: two seconds later a meteor falls there. A very heavy blow of fire if the Guardian is still in the circle, nothing if it has walked out; the ground then burns. Costs much MP."),
         };
         // The passive skill [DECIDED 2026-12-06 by the student]: one at a time, chosen here.

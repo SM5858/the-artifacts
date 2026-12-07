@@ -57,12 +57,12 @@ namespace GuardianModule.Tests
         [Test]
         public async Task ScriptedMode_UsesDefaultGuardian_WithoutCallingTheModel()
         {
-            var model = FakeModel.Returning("T1", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T1", "reactive", "maul", "cleave", "charge");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: false);
 
             Assert.That(model.Calls, Is.Zero);
-            Assert.That((d.StatTier, d.StrategyId), Is.EqualTo(("T3", "steady")));
+            Assert.That((d.StatTier, d.StrategyId), Is.EqualTo(("T3", "reactive")));
             Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge" }));
             Assert.That(d.UsedFallback, Is.False);
         }
@@ -70,7 +70,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task ValidProposal_IsUsed_AndTraced()
         {
-            var model = FakeModel.Returning(null, "steady", "maul", "cleave", "charge", "shrapnel");
+            var model = FakeModel.Returning(null, "reactive", "maul", "cleave", "charge", "shrapnel");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 2, adaptive: true);
 
@@ -140,7 +140,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task TierFromTheModel_IsIgnored_TheEngineSetsIt()
         {
-            var model = FakeModel.Returning("T5", "steady", "maul", "cleave", "charge", "shrapnel");
+            var model = FakeModel.Returning("T5", "reactive", "maul", "cleave", "charge", "shrapnel");
 
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
@@ -149,10 +149,10 @@ namespace GuardianModule.Tests
         }
 
         // A starter (gear score 0) gets T1: exactly four skills from the pool, and Steady.
-        [TestCase("SkillCountOutOfRange", "steady", "maul", "cleave", "charge")]
-        [TestCase("SkillCountOutOfRange", "steady", "maul", "cleave", "charge", "shrapnel", "iron_sweep")]
-        [TestCase("SkillOutOfRange", "steady", "maul", "cleave", "charge", "meteor")]
-        [TestCase("DuplicateSkill", "steady", "maul", "cleave", "charge", "maul")]
+        [TestCase("SkillCountOutOfRange", "reactive", "maul", "cleave", "charge")]
+        [TestCase("SkillCountOutOfRange", "reactive", "maul", "cleave", "charge", "shrapnel", "iron_sweep")]
+        [TestCase("SkillOutOfRange", "reactive", "maul", "cleave", "charge", "meteor")]
+        [TestCase("DuplicateSkill", "reactive", "maul", "cleave", "charge", "maul")]
         [TestCase("StrategyOutOfRange", "combo", "maul", "cleave", "charge", "shrapnel")]
         public async Task ForcedOutOfRange_UsesDefaultGuardian(string reason, string strategy, params string[] skills)
         {
@@ -188,7 +188,7 @@ namespace GuardianModule.Tests
         [Test]
         public void UnknownArtifactFromClient_IsRejected()
         {
-            var model = FakeModel.Returning("T1", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T1", "reactive", "maul", "cleave", "charge");
 
             Assert.ThrowsAsync<ArgumentException>(() => new GuardianService(model).DecideAsync(new[] { "god_sword" }, 0, true));
         }
@@ -198,7 +198,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_ContainsOnlyAllowedChallengerFields()
         {
-            var model = FakeModel.Returning("T3", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T3", "reactive", "maul", "cleave", "charge");
             await new GuardianService(model).DecideAsync(Geared, 1, adaptive: true);
 
             using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
@@ -225,7 +225,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_ShowsTheSkillsOnHerButtons_HerPassive_AndHerWeapon()
         {
-            var model = FakeModel.Returning("T2", "steady", "maul", "cleave", "charge", "fury");
+            var model = FakeModel.Returning("T2", "reactive", "maul", "cleave", "charge", "fury");
             // A caster's layout as the game sends it: Meteor on R (Ultimate Slash off the buttons), and an artifact's id among them.
             var keys = new[] { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "FrostField", "staff_of_alma_mater" };
             await new GuardianService(model).DecideAsync(new[] { "staff_of_alma_mater" }, 0, adaptive: true, guardianId: "columbia_lion", skillIds: keys, passiveSkill: "Meditation");
@@ -249,7 +249,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_ShowsEachArtifactsTraitAndTheGuardianFought()
         {
-            var model = FakeModel.Returning("T3", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T3", "reactive", "maul", "cleave", "charge");
             await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true, guardianId: "alma_mater");
 
             using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
@@ -280,7 +280,7 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_DiffersByGuardianForTheSameBuild()
         {
-            var model = FakeModel.Returning("T3", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T3", "reactive", "maul", "cleave", "charge");
             var service = new GuardianService(model);
 
             var lion = await service.DecideAsync(Geared, 0, adaptive: true, guardianId: "columbia_lion");
@@ -292,20 +292,20 @@ namespace GuardianModule.Tests
         [Test]
         public async Task Request_ToolEnumsMatchTheChallengersAllowedRange()
         {
-            var model = FakeModel.Returning("T3", "steady", "maul", "cleave", "charge");
+            var model = FakeModel.Returning("T3", "reactive", "maul", "cleave", "charge");
             await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true);
 
             var props = model.LastRequest.ToolInputSchema["properties"]!.AsObject();
             Assert.That(props.ContainsKey("stat_tier"), Is.False, "the engine sets the tier; the model is not asked for it");
             Assert.That(props["strategy_id"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
-                Is.EqualTo(new[] { "steady", "aggressive", "combo", "reactive" }), "gear score 7: every strategy");
+                Is.EqualTo(new[] { "aggressive", "combo", "reactive" }), "gear score 7: every strategy");
             Assert.That(props["skill_ids"]!["items"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
                 Is.EqualTo(new[] { "cleave", "maul", "charge", "fury", "iron_sweep", "shrapnel", "resonance", "tempered", "beast_form" }),
                 "the Lion's own pool: a Beast's four, Metal's four, and its Pelt's skill");
 
             await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
             Assert.That(model.LastRequest.ToolInputSchema["properties"]!["strategy_id"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>()),
-                Is.EqualTo(new[] { "steady" }), "gear score 0: Steady only");
+                Is.EqualTo(new[] { "aggressive", "reactive" }), "gear score 0: Reactive or Aggressive");
             Assert.That(model.LastRequest.ToolInputSchema["additionalProperties"]!.GetValue<bool>(), Is.False);
             Assert.That(model.LastRequest.ToolInputSchema.ToJsonString(), Does.Not.Contain("$ALLOWED"));
         }
@@ -327,13 +327,13 @@ namespace GuardianModule.Tests
         [Test]
         public void Parse_ReadsAWellFormedToolCall()
         {
-            var input = Input(@"{""stat_tier"":""T2"",""skill_ids"":[""maul"",""cleave""],""strategy_id"":""steady""}");
+            var input = Input(@"{""stat_tier"":""T2"",""skill_ids"":[""maul"",""cleave""],""strategy_id"":""reactive""}");
 
             var setup = ClaudeGuardianModel.Parse(input);
 
             Assert.That(setup.StatTier, Is.EqualTo("T2"));
             Assert.That(setup.SkillIds, Is.EqualTo(new[] { "maul", "cleave" }));
-            Assert.That(setup.StrategyId, Is.EqualTo("steady"));
+            Assert.That(setup.StrategyId, Is.EqualTo("reactive"));
         }
 
         [Test]

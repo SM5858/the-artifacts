@@ -72,6 +72,10 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 
 **Frost Field [DECIDED 2026-12-06 by the student: built; how it works and the numbers are proposed]:** hold its button (it starts off the buttons; she gives up one of Q W E T F for it, and the staff's training has it in Lunge's place) to see the field's circle under the mouse, release to mark the spot (no farther than 20 m; under the Guardian without an aim). The ground freezes at once, 7.5 m in radius, for 5 s, and a Guardian standing on it **walks at 30% of its speed** (half until 2026-12-07; the student found the Echo still closed quickly over the ice, and at 30% it covers the field's 7.5 m radius in the field's five seconds); its skills, a charge included, are not slowed. It does no damage and has no element. 20 MP, 14 s cooldown (`PlayerRules.FrostField*`). It is the caster's way of keeping distance, and of holding the Guardian where a Meteor is about to fall: a test shows a Guardian walking after her leaves a Meteor's circle within its two seconds, and does not when the ground was frozen first. The bot comparison below does not use it. The agent sees it as `frost_field` among her abilities. **Wider [DECIDED 2026-12-07 by the student]:** its radius is 7.5 m, up from 5 m, which the student found too small to hold the Echo long enough to land a Fire Bolt from afar.
 
+**Repel [DECIDED 2026-12-07 by the student: a skill that pushes the Guardian away, so that a caster's set need not keep a melee skill; its name, how it works and its numbers are proposed]:** a burst of force from her, at once: a Guardian within **6 m** of her slides **9 m** straight away from her over 0.3 s (no farther than the arena's wall) and neither walks nor starts a skill while it slides. No damage; 15 MP; 12 s cooldown; on the global cooldown. A Guardian in the tell of a skill has braced and one that is bound is held: neither is moved, and the skill is refused ("braced", "bound", or "range") before it is spent, so it is not a way to break off an attack. It starts off the buttons like Frost Field; the caster's set that comes with choosing the staff after the training (and the staff's part of the training) has it in Double Strike's place: Q Repel, W Evade, E Frost Field, R Meteor, T Lightning, F Fire Bolt. The training's lesson "Fight from afar" asks for it once. With a staff it uses the plain casting move for now.
+
+**Walls in the way [DECIDED 2026-12-07 by the student]:** in a fight on the campus, a building's piece, what is left of a cut building outside the arena, or a prop that stands on the line from the camera to her or to the Guardian is drawn see-through (about a fifth as solid, fading over a fifth of a second) and solid again when it no longer does. Only the drawing changes: the wall still blocks the way and can still be broken (CampusHub.SeeThrough.cs).
+
 **Passive skill [DECIDED 2026-12-06 by the student: one slot, and the three; numbers and exclusions proposed]:** she has one passive skill at a time, chosen in the skill window (all three from the start; none until she chooses), saved with the account.
 
 | Passive | Effect | For |
@@ -201,12 +205,14 @@ A strategy decides only **when** and **which** skill is used. Damage and recover
 
 | ID | Strategy | Behavior |
 |---|---|---|
-| `steady` | Steady | One skill every 5 s, in a fixed rotation (8 s, then 6 s, earlier on 2026-11-28). |
+| ~~`steady`~~ | ~~Steady~~ | **Removed from a Guardian's strategies [DECIDED 2026-12-07 by the student]:** with it a new account's fight was the same fixed rotation whatever the agent chose. It was one skill every 5 s in a fixed rotation. The rotation stays in the rules only for the training's Echo, whose lessons need the same thing each time, and for the rule tests; no Guardian's setup can have it. |
 | `aggressive` | Aggressive | One skill every 3.8 s, favors `cleave` and `charge` (5.5 s, then 4.5 s, earlier on 2026-11-28). |
 | `combo` | Combo | Every 7.5 s (12 s, then 9 s, earlier on 2026-11-28), two skills back to back (0.5 s gap between the first recovery and the second tell). |
 | `reactive` | Reactive | Every 4.6 s (7 s, then 5.5 s, earlier on 2026-11-28), picks by distance: `charge` or `embers` if the player is beyond 8 m, `slam` or `rings` if close. |
 
 ### 4.4 Default (scripted) Guardian
+
+**Since 2026-12-07 [DECIDED by the student: Steady removed; which strategies each tier allows is proposed]:** T1 allows `reactive` or `aggressive`; T2 and T3 allow `aggressive`, `combo` and `reactive` (Combo, which chains crowd control into a second skill, is kept from a new account). A Guardian's own scripted setup (T3, the first three skills of its creature type) and the setup fought when the agent gives no usable answer (T2, the four skills of its creature type) both use `reactive`. The paragraph below describes the rule tests' baseline, which keeps the plain rotation.
 
 **T3, skills `cleave` `slam` `charge`, strategy `steady`.** Used for every attempt in scripted mode and as the fallback in adaptive mode. The comparison runs on the **Columbia Lion** (Beast, Def 0, Res 0; GDD Q16), so this setup is the Lion's scripted baseline.
 
