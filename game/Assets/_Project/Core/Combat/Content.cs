@@ -185,7 +185,7 @@ namespace TheArtifacts.Core.Combat
         public const float FrostFieldRange = 20f;
         public const float FrostFieldRadius = 7.5f;  // 5 m until 2026-12-07: the student found it too small to hold the Guardian in
         public const float FrostFieldSeconds = 5f;
-        public const float FrostFieldSlow = 0.5f;
+        public const float FrostFieldSlow = 0.3f;  // 0.5 until 2026-12-07: the student found the Echo still closed quickly over the ice; at 0.3 it covers the field's radius in the field's five seconds
         public const float MeteorManaCost = 50f;
         public const float MeteorRange = 25f;
         public const float MeteorDelay = 2f;
