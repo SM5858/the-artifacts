@@ -139,7 +139,7 @@ namespace TheArtifacts.PC.Combat
                     finish,
                 }
                 // The staff's training [DECIDED 2026-12-06 by the student: a training of its own for ranged play, so
-                // that a new player can tell which way of fighting suits her]. Meteor is on R throughout.
+                // that a new player can tell which way of fighting suits her]. Meteor is on R throughout, and Frost Field is where Lunge would be.
                 : new[]
                 {
                     move,

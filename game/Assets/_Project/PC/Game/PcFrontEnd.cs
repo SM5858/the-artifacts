@@ -563,7 +563,7 @@ namespace TheArtifacts.PC.Game
 
         // ---------------- Skill window (K) ----------------
 
-        // Skills [DECIDED 2026-11-30 by the student]: the twelve skill buttons with the skill on each. Drag a skill onto
+        // Skills [DECIDED 2026-11-30 by the student]: the ten skill buttons with the skill on each. Drag a skill onto
         // another button to cast it from there in the next fight; the skill that was on that button takes the one it
         // came from. Her abilities and her equipped artifacts' skills share the same buttons.
         static readonly Dictionary<string, (string name, string text)> AbilityText = new Dictionary<string, (string, string)>
@@ -599,7 +599,7 @@ namespace TheArtifacts.PC.Game
             GameUi.Header(panel, "Skills");
             if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
-                "Drag a skill onto the button you want. The next fight uses this layout. R takes one ultimate skill, and only that.", _small);
+                "Drag a skill onto a button: your own on Q W E T F, one ultimate on R, an item's on 1 to 4. A skill dropped on a full button takes its place.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
             var tiles = new Rect[keys.Length];
@@ -611,7 +611,7 @@ namespace TheArtifacts.PC.Game
                 var over = r.Contains(e.mousePosition);
                 var target = _skillDragging != null && over;
                 // R takes only an ultimate: a drop that would leave another skill there shows red and is refused.
-                var refused = target && Progress.IsUltimate(_skillDragging) != (i == Progress.UltimateButton);
+                var refused = target && Progress.ButtonRefusal(_skillDragging, i) != null;
                 GameUi.Slot(r, refused ? new Color(0.7f, 0.2f, 0.2f, 0.55f) : target ? new Color(0.2f, 0.6f, 0.28f, 0.55f)
                     : i == Progress.UltimateButton ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null, empty: keys[i] == null && !target);
                 if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);

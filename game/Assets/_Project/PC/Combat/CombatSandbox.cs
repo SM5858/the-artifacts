@@ -161,7 +161,7 @@ namespace TheArtifacts.PC.Combat
         SkillBarSlot _pendingArtifactSkill;
         bool _pendingAutoToggle;
         /// <summary>
-        /// The skill on each of the twelve skill buttons for this fight (Progress.SkillButtonNames; null for none): an
+        /// The skill on each of the ten skill buttons for this fight (Progress.SkillButtonNames; null for none): an
         /// ability's name or an artifact's id, as the player laid them out in the campus skill window (K).
         /// </summary>
         string[] _skillKeys = new string[Progress.SkillButtonNames.Count];
@@ -319,7 +319,13 @@ namespace TheArtifacts.PC.Combat
                 _trainingProfile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
                 _trainingProfile.Equipped.Add(id);
             }
-            if (ranged) Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
+            if (ranged)
+            {
+                // The staff's training brings a caster's set: Meteor on R, and Frost Field in Lunge's place
+                // [DECIDED 2026-12-07 by the student], so that it too uses no more buttons than a real fight.
+                Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
+                Progress.SetSkillKey(_trainingProfile, Ability.FrostField.ToString(), System.Array.IndexOf(Progress.SkillKeys(_trainingProfile), Ability.Lunge.ToString()));
+            }
             _inMenu = false;
             if (guardianId != TrainingLook)
             {
@@ -651,7 +657,7 @@ namespace TheArtifacts.PC.Combat
                 Notice("Press Esc again to skip the training");
             }
 
-            // Twelve skill buttons, Q W E R T F and 1 2 3 4 C V, each casting the skill the player put on it (her
+            // Ten skill buttons, Q W E R T F and 1 2 3 4, each casting the skill the player put on it (her
             // abilities and her artifacts' skills alike; Combat Spec 3.2); the auto-attack toggle stays on A. Fire Bolt
             // is aimed while its button is held (ReadSpellAim).
             var buttons = SkillButtons(kb);
@@ -694,11 +700,11 @@ namespace TheArtifacts.PC.Combat
             CollectEvents();
         }
 
-        /// <summary>The keys of the twelve skill buttons, in Progress.SkillButtonNames' order.</summary>
+        /// <summary>The keys of the ten skill buttons, in Progress.SkillButtonNames' order.</summary>
         static UnityEngine.InputSystem.Controls.KeyControl[] SkillButtons(Keyboard kb) => new[]
         {
             kb.qKey, kb.wKey, kb.eKey, kb.rKey, kb.tKey, kb.fKey,
-            kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key, kb.cKey, kb.vKey,
+            kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key,
         };
 
         /// <summary>

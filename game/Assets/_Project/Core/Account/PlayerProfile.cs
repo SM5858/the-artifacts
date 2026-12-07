@@ -34,7 +34,7 @@ namespace TheArtifacts.Core.Account
         /// <summary>The passive skill she has chosen (a <see cref="TheArtifacts.Core.Combat.PassiveSkill"/> name), "" for none; read it through <see cref="Progress.Passive"/>.</summary>
         public string PassiveSkill = "";
         /// <summary>
-        /// The skill on each of the twelve skill buttons (<see cref="Progress.SkillButtonNames"/>), "" for none: an
+        /// The skill on each of the ten skill buttons (<see cref="Progress.SkillButtonNames"/>), "" for none: an
         /// ability's name or an equipped artifact's id. Empty until the player first rearranges them; read it through
         /// <see cref="Progress.SkillKeys"/>, which fills in the defaults and drops what is no longer worn.
         /// </summary>

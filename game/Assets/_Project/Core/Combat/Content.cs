@@ -16,7 +16,7 @@ namespace TheArtifacts.Core.Combat
         public static bool IsUltimate(Ability ability) => Ultimates.Contains(ability);
 
         public const float GlobalCooldown = 1.0f;
-        /// <summary>Artifact skill bar slots, on keys 1, 2, 3, 4, C, V.</summary>
+        /// <summary>Artifact skill bar slots; the account's layout gives four of them a button (1, 2, 3, 4).</summary>
         public const int SkillBarSize = 6;
         /// <summary>Base run speed; Speed raises it by Speed% (Combat Spec 2).</summary>
         public const float RunSpeed = 7f;

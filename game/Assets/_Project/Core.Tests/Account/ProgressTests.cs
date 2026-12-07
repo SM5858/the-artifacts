@@ -256,13 +256,41 @@ namespace TheArtifacts.Core.Tests.Account
         {
             var p = new PlayerProfile();
             Assert.That(Progress.SkillKeys(p), Is.EqualTo(new[]
-                { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", null, null, null, null, "FrostField", null }));
+                { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", null, null, null, null }));
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Meteor" }), "one more skill than Q W E T F hold, and the second ultimate");
 
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_blue_robe", Count = 1 });
             Assert.That(Progress.TryEquip(p, new[] { "columbia_blue_robe", "columbia_lions_pelt" }), Is.Null);
             Assert.That(Progress.SkillKeys(p)[6], Is.EqualTo("columbia_lions_pelt"), "the Pelt has a skill, on the 1 key; the Robe has none");
-            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(8));
+            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(7));
+        }
+
+        [Test]
+        public void SkillKeys_HerOwnSkillsGoOnQToF_AndHerItemsOnOneToFour_SoOneIsGivenUpForAnother()
+        {
+            var p = new PlayerProfile();
+            p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
+            Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_pelt" }), Is.Null);
+            Assert.That(Progress.SkillButtonNames, Is.EqualTo(new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4" }));
+
+            // Neither kind goes on the other's buttons.
+            Assert.That(Progress.SetSkillKey(p, "FrostField", 6), Does.Contain("Q W E R T F"));
+            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 0), Does.Contain("1, 2, 3 or 4"));
+            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 9), Is.Null);
+
+            // Frost Field comes onto E: Lunge, which was there, comes off the buttons.
+            Assert.That(Progress.SetSkillKey(p, "FrostField", 2), Is.Null);
+            Assert.That(Progress.SkillKeys(p)[2], Is.EqualTo("FrostField"));
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "Lunge", "Meteor" }));
+
+            // A layout saved under the earlier rules (Frost Field on C, an ability on a number key) is mended.
+            p.SkillKeys = new System.Collections.Generic.List<string> { "DoubleStrike", "Evade", "", "UltimateSlash", "LightningBolt", "FireBolt", "Lunge", "", "", "", "FrostField", "" };
+            var keys = Progress.SkillKeys(p);
+            Assert.That(keys.Length, Is.EqualTo(10));
+            Assert.That(keys[2], Is.EqualTo("Lunge"), "it went back to a button of its own kind");
+            Assert.That(keys[6], Is.EqualTo("columbia_lions_pelt"));
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Meteor" }));
         }
 
         [Test]
@@ -276,7 +304,7 @@ namespace TheArtifacts.Core.Tests.Account
 
             // Of her two ultimates the first is on R and the other waits off the buttons.
             Assert.That(Progress.SkillKeys(p)[Progress.UltimateButton], Is.EqualTo("UltimateSlash"));
-            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "Meteor" }));
+            Assert.That(Progress.SkillsOff(p), Does.Contain("Meteor"));
 
             // Another skill cannot be dropped on R, and an ultimate cannot be put anywhere else.
             Assert.That(Progress.SetSkillKey(p, "FireBolt", Progress.UltimateButton), Is.Not.Null);
@@ -287,8 +315,8 @@ namespace TheArtifacts.Core.Tests.Account
             // Meteor onto R: Ultimate Slash comes off the buttons, and the choice is kept.
             Assert.That(Progress.SetSkillKey(p, "Meteor", Progress.UltimateButton), Is.Null);
             Assert.That(Progress.SkillKeys(p)[Progress.UltimateButton], Is.EqualTo("Meteor"));
-            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "UltimateSlash" }));
-            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(7), "six other abilities and one ultimate");
+            Assert.That(Progress.SkillsOff(p), Does.Contain("UltimateSlash"));
+            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(6), "five other abilities and one ultimate");
 
             // A layout saved before the rules, with another skill on R and the ultimate elsewhere: both are mended.
             p.SkillKeys = new System.Collections.Generic.List<string> { "UltimateSlash", "Evade", "Lunge", "DoubleStrike", "LightningBolt", "FireBolt", "ManaBolt" };
@@ -296,7 +324,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(keys[Progress.UltimateButton], Is.EqualTo("UltimateSlash"));
             Assert.That(keys[0], Is.EqualTo("DoubleStrike"), "it found the free button");
             Assert.That(keys.Count(k => k == "DoubleStrike"), Is.EqualTo(1));
-            Assert.That(keys.Count(k => k != null), Is.EqualTo(7));
+            Assert.That(keys.Count(k => k != null), Is.EqualTo(6));
         }
 
         [Test]
@@ -337,19 +365,19 @@ namespace TheArtifacts.Core.Tests.Account
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
             Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_pelt" }), Is.Null);
 
-            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 0), Is.Null);   // Beast Form onto Q
+            Assert.That(Progress.SetSkillKey(p, "FireBolt", 0), Is.Null);              // Fire Bolt onto Q
             var keys = Progress.SkillKeys(p);
-            Assert.That(keys[0], Is.EqualTo("columbia_lions_pelt"));
-            Assert.That(keys[6], Is.EqualTo("DoubleStrike"), "what was on Q went to where the Pelt was");
+            Assert.That(keys[0], Is.EqualTo("FireBolt"));
+            Assert.That(keys[5], Is.EqualTo("DoubleStrike"), "what was on Q went to where Fire Bolt was");
 
-            Assert.That(Progress.SetSkillKey(p, "Evade", 11), Is.Null);                // Evade onto the empty V
+            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 9), Is.Null);   // Beast Form onto the empty 4
             keys = Progress.SkillKeys(p);
-            Assert.That((keys[1], keys[11]), Is.EqualTo(((string)null, "Evade")));
+            Assert.That((keys[6], keys[9]), Is.EqualTo(((string)null, "columbia_lions_pelt")));
             Assert.That(keys.Where(k => k != null), Is.Unique);
-            Assert.That(keys.Count(k => k != null), Is.EqualTo(8), "no skill is lost");
+            Assert.That(keys.Count(k => k != null), Is.EqualTo(7), "no skill is lost");
 
             Assert.That(Progress.SetSkillKey(p, "Guard", 2), Does.Contain("do not have"));
-            Assert.That(Progress.SetSkillKey(p, "Evade", 12), Does.Contain("No such"));
+            Assert.That(Progress.SetSkillKey(p, "Evade", 10), Does.Contain("No such"));
         }
 
         [Test]
@@ -358,15 +386,15 @@ namespace TheArtifacts.Core.Tests.Account
             var p = new PlayerProfile();
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
             Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_pelt" }), Is.Null);
-            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 0), Is.Null);
+            Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 8), Is.Null);
 
             Assert.That(Progress.Unequip(p, "columbia_lions_pelt"), Is.Null);
             var keys = Progress.SkillKeys(p);
-            Assert.That(keys[0], Is.Null);
-            Assert.That(keys[6], Is.EqualTo("DoubleStrike"));
+            Assert.That(keys[8], Is.Null);
+            Assert.That(keys[0], Is.EqualTo("DoubleStrike"));
 
             Assert.That(Progress.ToggleEquip(p, "columbia_lions_pelt"), Is.Null);
-            Assert.That(Progress.SkillKeys(p)[0], Is.EqualTo("columbia_lions_pelt"), "its saved button is still free");
+            Assert.That(Progress.SkillKeys(p)[8], Is.EqualTo("columbia_lions_pelt"), "its saved button is still free");
         }
 
         [Test]

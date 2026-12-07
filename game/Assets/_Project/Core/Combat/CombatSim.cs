@@ -8,7 +8,7 @@ namespace TheArtifacts.Core.Combat
     public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField }  // ManaBolt: no longer hers to cast (an item's skill since 2026-12-06); it names the bolt in flight
 
     /// <summary>
-    /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
+    /// The six artifact skill bar slots (Combat Spec 3.2); the four with a button are cast from 1, 2, 3, 4. The player chooses which
     /// equipped artifact's skill sits in each slot; artifact skills that do not fit cannot be used.
     /// </summary>
     public enum SkillBarSlot { None, Slot1, Slot2, Slot3, Slot4, Slot5, Slot6 }

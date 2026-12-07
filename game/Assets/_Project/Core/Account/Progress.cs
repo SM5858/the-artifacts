@@ -210,8 +210,15 @@ namespace TheArtifacts.Core.Account
 
         // ---------------- Skill buttons [DECIDED 2026-11-30 by the student: she chooses which button casts which skill] ----------------
 
-        /// <summary>The twelve skill buttons, in the order <see cref="SkillKeys"/> lists them.</summary>
-        public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4", "C", "V" };
+        /// <summary>
+        /// The ten skill buttons, in the order <see cref="SkillKeys"/> lists them [DECIDED 2026-12-07 by the student:
+        /// fixed for now at Q W E R T F for her own skills and 1 2 3 4 for her items' skills; with more skills than
+        /// buttons she gives one up to bring another. More buttons may come when there are many more skills].
+        /// </summary>
+        public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4" };
+
+        /// <summary>The first of the buttons for her items' skills (the 1 key); the buttons before it are for her own.</summary>
+        public const int FirstItemButton = 6;
 
         /// <summary>
         /// The R button [DECIDED 2026-12-06 by the student]: it takes only an ultimate skill (<see cref="IsUltimate"/>),
@@ -223,7 +230,7 @@ namespace TheArtifacts.Core.Account
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then C for Frost Field; 1 to 4 are for her items' skills); Meteor, the second ultimate, waits off the buttons.</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F); Frost Field, one more than the buttons hold, and Meteor, the second ultimate, wait off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
@@ -244,7 +251,7 @@ namespace TheArtifacts.Core.Account
         /// artifact taken off), and with every skill she has and has not placed put on a free button (her abilities from
         /// Q, an artifact's skill from 1). R holds only an ultimate and an ultimate sits only on R: of two ultimates one
         /// is on R (the first, until she chooses) and the other is off the buttons (<see cref="SkillsOff"/>); any other
-        /// skill has a button as long as one is free.
+        /// skill has a button as long as one of its own kind's is free.
         /// </summary>
         public static string[] SkillKeys(PlayerProfile profile)
         {
@@ -256,13 +263,12 @@ namespace TheArtifacts.Core.Account
             {
                 var id = profile.SkillKeys[i];
                 if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)
-                    && (i == UltimateButton) == IsUltimate(id)) keys[i] = id;  // also mends a layout saved before these rules
+                    && ButtonRefusal(id, i) == null) keys[i] = id;  // also mends a layout saved before these rules
             }
-            // Her own skills go on Q W E (R) T F, then C and V; the number keys are for her items' skills, which take
-            // them first [DECIDED 2026-12-06 by the student]. Either kind spills onto the other's buttons only when
-            // its own are full.
-            var own = new[] { 0, 1, 2, 4, 5, 10, 11, 6, 7, 8, 9 };
-            var items = new[] { 6, 7, 8, 9, 10, 11, 0, 1, 2, 4, 5 };
+            // Her own skills go on Q W E (R) T F and her items' skills on 1 2 3 4, and neither on the other's
+            // [DECIDED 2026-12-07 by the student]: a skill that finds its buttons full waits off them.
+            var own = new[] { 0, 1, 2, 4, 5 };
+            var items = new[] { 6, 7, 8, 9 };
             void Place(string id, int[] order)
             {
                 if (keys.Contains(id)) return;
@@ -283,7 +289,21 @@ namespace TheArtifacts.Core.Account
             return keys;
         }
 
-        /// <summary>The skills she has that are on no button: the ultimate she has not chosen (and any skill that found no free button).</summary>
+        /// <summary>
+        /// Why a skill cannot go on a button, or null when it can: an ultimate goes only on R and R takes only an
+        /// ultimate; her own skills go on Q W E R T F and her items' skills on 1 2 3 4.
+        /// </summary>
+        public static string ButtonRefusal(string skillId, int button)
+        {
+            if (IsUltimate(skillId) != (button == UltimateButton))
+                return IsUltimate(skillId) ? "An ultimate skill goes on R." : "Only an ultimate skill can go on R.";
+            var own = Enum.TryParse<Ability>(skillId, out _);
+            if (own != (button < FirstItemButton))
+                return own ? "Your own skills go on Q W E R T F." : "An item's skill goes on 1, 2, 3 or 4.";
+            return null;
+        }
+
+        /// <summary>The skills she has that are on no button: the ultimate she has not chosen, and any skill that found its buttons full (Frost Field, until she gives another up for it).</summary>
         public static List<string> SkillsOff(PlayerProfile profile)
         {
             var keys = SkillKeys(profile);
@@ -291,17 +311,17 @@ namespace TheArtifacts.Core.Account
         }
 
         /// <summary>
-        /// Puts a skill on a button (0–11). An ultimate goes only on R, and takes the place of the one there, which
-        /// comes off the buttons. Any other skill goes on any button but R: it swaps with the skill there, or, coming
-        /// from off the buttons, takes its place. Returns null on success, or why it was refused.
+        /// Puts a skill on a button (0–9), if it may go there (<see cref="ButtonRefusal"/>). It swaps with the skill
+        /// there, or, coming from off the buttons, takes its place, and that one comes off the buttons. Returns null
+        /// on success, or why it was refused.
         /// </summary>
         public static string SetSkillKey(PlayerProfile profile, string skillId, int button)
         {
             var keys = SkillKeys(profile);
             if (button < 0 || button >= keys.Length) return "No such skill button.";
             if (!Skills(profile).Contains(skillId)) return "You do not have that skill.";
-            if (IsUltimate(skillId) != (button == UltimateButton))
-                return IsUltimate(skillId) ? "An ultimate skill goes on R." : "Only an ultimate skill can go on R.";
+            var refusal = ButtonRefusal(skillId, button);
+            if (refusal != null) return refusal;
             var from = Array.IndexOf(keys, skillId);
             if (from >= 0) (keys[from], keys[button]) = (keys[button], keys[from]);
             else keys[button] = skillId;
