@@ -403,7 +403,7 @@ namespace TheArtifacts.Core.Combat
             GuardianPosition = Vec2.Zero;
             PlayerPosition = new Vec2(0f, -GuardianRules.StartDistance);
             GuardianFacing = new Vec2(0f, -1f);
-            _nextSkillTime = _strategy.Interval;
+            _nextSkillTime = SkillInterval;
             _skillBar = build.DefaultSkillBar.ToArray();
             _nextGimmick = Guardian.Gimmick == GuardianGimmick.Roar ? GuardianRules.FirstRoar
                 : Guardian.Gimmick == GuardianGimmick.SpreadingFire ? GuardianRules.FirstFire : float.PositiveInfinity;
@@ -506,6 +506,8 @@ namespace TheArtifacts.Core.Combat
         public float DistanceToGuardian => Math.Max(0f, Vec2.Distance(PlayerPosition, GuardianPosition) - Guardian.BodyRadius);
         public bool InMeleeRange => DistanceToGuardian <= PlayerRules.MeleeRange;
         /// <summary>A skill's tell at this fight's tier: base × tier multiplier, never below the skill's fair minimum.</summary>
+        /// <summary>Seconds from one of its skills to the next: its strategy's, at this Guardian's pace (GuardianProfile.SkillPace).</summary>
+        public float SkillInterval => _strategy.Interval * Guardian.SkillPace;
         public float TellFor(GuardianSkillDef skill) => Math.Max(skill.MinTell,
             skill.Tell * Tier.TellMultiplier * GuardianRules.TellSpeed * (IsEnraged ? GuardianRules.EnragedTellScale : 1f));
 
@@ -1652,7 +1654,7 @@ namespace TheArtifacts.Core.Combat
                     if (Training != null && Training.GuardianHolds)
                     {
                         // Held by the lesson: it stands and waits, and its next skill is not owed for the time it stood.
-                        _nextSkillTime = Math.Max(_nextSkillTime, Time + _strategy.Interval);
+                        _nextSkillTime = Math.Max(_nextSkillTime, Time + SkillInterval);
                         if (Training.GuardianWalks) Chase(dt);
                         break;
                     }
@@ -1704,8 +1706,8 @@ namespace TheArtifacts.Core.Combat
                         foreach (var id in picks) _queued.Enqueue(_heldSkills.Select(h => h.Skill).FirstOrDefault(h => h.Id == id) ?? PrototypeContent.Skill(id));
                         // Start-to-start cadence on a fixed schedule, so tick size does not drift it.
                         // If a skill ran past its slot, restart the cadence from now.
-                        _nextSkillTime += _strategy.Interval;
-                        if (_nextSkillTime < Time) _nextSkillTime = Time + _strategy.Interval;
+                        _nextSkillTime += SkillInterval;
+                        if (_nextSkillTime < Time) _nextSkillTime = Time + SkillInterval;
                         if (_queued.Count > 0) StartSkill(_queued.Dequeue());
                     }
                     else
@@ -1776,7 +1778,7 @@ namespace TheArtifacts.Core.Combat
         void GuardianAutoAttack()
         {
             if (_guardianAutoTimer > 0f || DistanceToGuardian > GuardianRules.MeleeRange) return;
-            DamagePlayer(GuardianRules.AutoBaseDamage * (IsFuryActive ? _furyMultiplier : 1f), "guardian_auto", DamageType.Physical);
+            DamagePlayer(GuardianRules.AutoBaseDamage * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), "guardian_auto", DamageType.Physical);
             _guardianAutoTimer = GuardianRules.AutoSwing;
         }
 
@@ -1876,7 +1878,7 @@ namespace TheArtifacts.Core.Combat
             else if (t.Area.Contains(PlayerPosition))
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
-                DamagePlayer(skill.BaseDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
+                DamagePlayer(skill.BaseDamage * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
                 if (PlayerHp > 0f)
                 {
                     ApplyPlayerStatus(skill);

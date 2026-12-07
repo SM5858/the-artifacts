@@ -130,6 +130,43 @@ namespace TheArtifacts.PC.Combat
             b.T.localRotation = Quaternion.Slerp(b.T.localRotation, FrameTurn(b.T, pitch, yaw, roll) * b.RestRotation, Mathf.Clamp01(weight));
         }
 
+        Transform _staff;
+        Quaternion _staffRest;
+        Vector3 _staffTurn;
+        bool _strolling;
+        float _staffFlip;
+
+        /// <summary>
+        /// The staff in her right hand, and the way from its grip to its head in the staff's own space (CombatSandbox.
+        /// WearArtifacts); null when she holds none. See <see cref="StaffCarry"/>.
+        /// </summary>
+        public void HoldStaff(Transform staff, Vector3 gripToHead)
+        {
+            if (_staff != null) _staff.localRotation = _staffRest;
+            _staff = staff;
+            _staffFlip = 0f;
+            if (staff == null) return;
+            _staffRest = staff.localRotation;
+            // Any axis square to the shaft turns it end over end about the grip.
+            var shaft = gripToHead.sqrMagnitude > 1e-8f ? gripToHead.normalized : Vector3.up;
+            var across = Vector3.Cross(shaft, Vector3.right);
+            _staffTurn = (across.sqrMagnitude > 0.01f ? across : Vector3.Cross(shaft, Vector3.forward)).normalized;
+        }
+
+        /// <summary>
+        /// Running on the campus with a staff [2026-12-07, the student: she ran thrusting its foot ahead of her, its
+        /// head at her back; turning it end over end is enough]. The campus's run clip is an unarmed one, and the hand
+        /// it swings carries the staff foot first. So while she runs there the staff is turned end over end in her
+        /// hand, about its grip, and turned back as she stops. In a fight it is held as the fight's clips hold it.
+        /// </summary>
+        void StaffCarry(float moving)
+        {
+            if (_staff == null) return;
+            var turned = Ranged && _strolling && _clipPlayer != null && !_clipPlayer.Playing ? Mathf.Clamp01(moving * 1.5f) : 0f;
+            _staffFlip = Damp(_staffFlip, turned, 10f, _dt);
+            _staff.localRotation = _staffRest * Quaternion.AngleAxis(180f * _staffFlip, _staffTurn);
+        }
+
         /// <summary>The clip for a move, or null when the set has none for it.</summary>
         AnimationClip ClipFor(Action action)
         {
@@ -358,6 +395,7 @@ namespace TheArtifacts.PC.Combat
         {
             if (dt <= 0f) return;
             _dt = dt;
+            _strolling = false;
             _time += dt;
 
             _velocity = GuardianMotion.SimVelocity(sim, sim.PlayerPosition, ref _lastPosition, ref _lastSimTime, _velocity);
@@ -416,6 +454,7 @@ namespace TheArtifacts.PC.Combat
             var velocity = new Vec2(groundVelocity.x, groundVelocity.y);
             _velocity = velocity;
             _lastPosition = null;  // the next fight measures its own velocity from scratch
+            _strolling = true;
             var speed = velocity.Length;
             _ultimate = _knockedDown = false;
             _knock = _flinch = _fall = 0f;
@@ -627,6 +666,7 @@ namespace TheArtifacts.PC.Combat
                         Overlay("Hand_L", w, -60f * s);
                     }
                 }
+                StaffCarry(m);
                 // Her limbs are the clips': only her grip on a weapon is still set here.
                 _grip = Damp(_grip, Gripping ? 1f : 0f, 12f, _dt);
                 if (_curlAxis is Vector3 held && _bones.TryGetValue("Fingers_R", out var fist))
