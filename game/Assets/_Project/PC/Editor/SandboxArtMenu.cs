@@ -128,6 +128,23 @@ namespace TheArtifacts.PC.Editor
             set.Evade = Clip("Evade_F");
             set.Hit = Clip("Hit01");
             set.Death = Clip("Die");
+            // Spells cast with a staff take their moves from the Mage pack when it is in the project too [2026-12-08,
+            // the student: livelier casting]: a thrust for Fire Bolt, a sweeping lunge for Lightning, a hand to the
+            // ground for Frost Field, and the staff raised high from a crouch for Meteor.
+            if (AssetDatabase.IsValidFolder(MageClips))
+                set.StaffCasts = new (string Skill, string Clip, float Speed)[]
+                    {
+                        ("FireBolt", "Attack_Up_01", 1.7f), ("LightningBolt", "Skill_03", 2f),
+                        ("FrostField", "Skill_04", 2.2f), ("Meteor", "Skill_05", 1.5f),
+                    }
+                    .Select(c =>
+                    {
+                        var clip = AssetDatabase.FindAssets($"{c.Clip} t:AnimationClip", new[] { MageClips }).Select(AssetDatabase.GUIDToAssetPath)
+                            .Select(AssetDatabase.LoadAssetAtPath<AnimationClip>).FirstOrDefault(a => a != null && a.name == c.Clip);
+                        if (clip != null) InPlace(clip, false);
+                        else Debug.LogWarning($"Player spell clip not found: {c.Clip} in {MageClips}");
+                        return new PlayerClipSet.SpellClip { SkillId = c.Skill, Clip = clip, Speed = c.Speed };
+                    }).ToArray();
             EditorUtility.SetDirty(set);
             Debug.Log($"Player clips set from {DualSwordClips} ({(set.Usable ? "in use" : "idle or run missing: not used")}).");
             return set;

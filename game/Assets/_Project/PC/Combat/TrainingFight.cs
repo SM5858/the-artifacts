@@ -29,7 +29,7 @@ namespace TheArtifacts.PC.Combat
 
         const float Praise = 1.4f, MinLesson = 5f;
         /// <summary>The blade's part of the training has this many lessons, and the staff's part the rest of <see cref="Count"/>.</summary>
-        const int BladeLessons = 5, AllLessons = 11;
+        const int BladeLessons = 6, AllLessons = 12;
         /// <summary>The attack she learns to avoid: a slam beside it with the blade, a charge from afar with the staff.</summary>
         readonly string _attack;
         readonly float _attackWithin;
@@ -100,9 +100,13 @@ namespace TheArtifacts.PC.Combat
             var finish = new Lesson
             {
                 Title = "Defeat the Echo",
-                Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down, and " +
-                             "the dagger and the staff are your <b>gift</b>: you will choose which to carry. " +
-                             "Afterwards, <b>I</b> is where you put on your gear, and <b>K</b> where you choose your skills.",
+                Text = () => ranged
+                    ? "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down, and " +
+                      "the dagger and the staff are your <b>gift</b>: you will choose which to carry. " +
+                      "Afterwards, <b>I</b> is where you put on your gear, and <b>K</b> where you choose your skills."
+                    // The blade's part ends in a fight of its own [DECIDED 2026-12-08 by the student].
+                    : "The Echo fights freely now, as a Guardian does. Bring it down <b>with the blade</b>: avoid its attacks, " +
+                      $"strike while it is open, and keep {K(Ability.UltimateSlash)} for when it glows green. The ring will call it up again for the staff.",
                 Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
                 Enter = () =>
                 {
@@ -110,6 +114,7 @@ namespace TheArtifacts.PC.Combat
                     Rules.GuardianHolds = false;
                     Rules.GuardianWalks = false;
                     Rules.GuardianHpFloor = 0f;
+                    Rules.LongerRecovery = 0f;
                     // As in a real fight: her mana and cooldowns.
                     Rules.ExtraMpRegen = 0f;
                     Rules.CooldownScale = 1f;
@@ -143,6 +148,7 @@ namespace TheArtifacts.PC.Combat
                         Enter = () => Rules.LongerRecovery = 2.5f,
                         Tick = Attacks,
                     },
+                    finish,
                 }
                 // The staff's part [DECIDED 2026-12-06 by the student: ranged play has lessons of its own, so that a
                 // new player can tell which way of fighting suits her; 2026-12-07: they follow the blade's in one
@@ -193,7 +199,7 @@ namespace TheArtifacts.PC.Combat
         /// <summary>The training's second part, with the staff, not its first, with the blade.</summary>
         public bool Ranged { get; }
 
-        /// <summary>The blade's part is done: the fight starts again as the staff's part.</summary>
+        /// <summary>The blade's part is done (the Echo fell to it, a moment ago): the fight starts again as the staff's part.</summary>
         public bool PartDone { get; private set; }
 
         float _finishFrom;
@@ -214,7 +220,10 @@ namespace TheArtifacts.PC.Combat
         public string Text => _lessons[_index].Text();
         public (string what, float done)[] Goals => _lessons[_index].Goals();
         /// <summary>The lesson's goals are met and the next is about to begin.</summary>
-        public bool Praised => _metAt >= 0f && (_index < _lessons.Length - 1 || !Ranged);
+        public bool Praised => _metAt >= 0f && _index < _lessons.Length - 1;
+        /// <summary>The blade's part has just been won, and the staff's is about to begin.</summary>
+        public bool BetweenParts => !Ranged && _sim != null && _sim.Outcome == CombatOutcome.Win;
+        float _wonAt = -1f;
 
         /// <summary>The Echo attacks whenever it is free and she is near, and each attack she is not hit by counts.</summary>
         void Attacks()
@@ -255,20 +264,21 @@ namespace TheArtifacts.PC.Combat
                         break;
                 }
             }
+            if (BetweenParts)
+            {
+                // The Echo has fallen to the blade: a moment to see it, then the staff's part.
+                if (_wonAt < 0f) _wonAt = Time.time;
+                else if (Time.time - _wonAt >= 2.5f) PartDone = true;
+            }
             if (_sim.Outcome != CombatOutcome.Ongoing) return;
             var lesson = _lessons[_index];
             if (_metAt < 0f)
             {
                 lesson.Tick?.Invoke();
-                // The staff's part ends with the Echo's fall; the blade's with its last lesson's goal.
-                if ((_index < _lessons.Length - 1 || !Ranged) && lesson.Goals().All(g => g.done >= 1f)) _metAt = Time.time;
+                if (_index < _lessons.Length - 1 && lesson.Goals().All(g => g.done >= 1f)) _metAt = Time.time;
             }
             // A lesson stays long enough to be read, even when what it asks was done at once.
-            else if (Time.time - _metAt >= Praise && Time.time - _lessonAt >= MinLesson)
-            {
-                if (_index < _lessons.Length - 1) Next();
-                else PartDone = true;
-            }
+            else if (Time.time - _metAt >= Praise && Time.time - _lessonAt >= MinLesson) Next();
         }
 
         void Next()

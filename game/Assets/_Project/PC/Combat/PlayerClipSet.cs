@@ -35,6 +35,21 @@ namespace TheArtifacts.PC.Combat
         public AnimationClip Hit;
         public AnimationClip Death;
 
+        /// <summary>A spell's own move when she casts it with a staff in hand.</summary>
+        [System.Serializable]
+        public struct SpellClip
+        {
+            [Tooltip("The ability's name (FireBolt, Meteor), as the fight reports its use.")]
+            public string SkillId;
+            public AnimationClip Clip;
+            [Tooltip("How fast it is played: a spell takes effect at once, so its move is quick.")]
+            public float Speed;
+        }
+
+        [Header("Spells cast with a staff")]
+        [Tooltip("A spell with no clip here keeps the plain cast (the staff levelled at the foe).")]
+        public SpellClip[] StaffCasts = new SpellClip[0];
+
         public bool Usable => Idle != null && Run != null;
     }
 }

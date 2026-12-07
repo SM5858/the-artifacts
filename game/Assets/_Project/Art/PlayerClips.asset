@@ -33,3 +33,16 @@ MonoBehaviour:
   Cast: {fileID: 0}
   Hit: {fileID: 7400000, guid: ca3e3d69073b59f4394661f510ffbe7c, type: 3}
   Death: {fileID: 7400000, guid: bed5f1a32df9df0428c8f839a53b0dc4, type: 3}
+  StaffCasts:
+  - SkillId: FireBolt
+    Clip: {fileID: 7400000, guid: e7fa2649ef6368046b13d5575312cdf4, type: 2}
+    Speed: 1.7
+  - SkillId: LightningBolt
+    Clip: {fileID: 7400000, guid: f0c0aff9a0ddb3540bcf4071dc632add, type: 2}
+    Speed: 2
+  - SkillId: FrostField
+    Clip: {fileID: 7400000, guid: cdd57b13a17d06742acb49d2db467cfd, type: 2}
+    Speed: 2.2
+  - SkillId: Meteor
+    Clip: {fileID: 7400000, guid: d893c49b8ca7eda4c97ca293278c7909, type: 2}
+    Speed: 1.5

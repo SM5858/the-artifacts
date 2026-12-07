@@ -610,6 +610,19 @@ namespace TheArtifacts.PC.Combat
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
             if (kb.f1Key.wasPressedThisFrame) _debugHud = !_debugHud;
+            if (_training != null && _training.BetweenParts)
+            {
+                // The Echo fell to the blade: after a moment the fight starts again with the staff, for the second part.
+                _training.Update();
+                SyncViews();
+                CollectEvents();
+                if (_training.PartDone)
+                {
+                    LendTrainingGear(true);
+                    Restart();
+                }
+                return;
+            }
             if (_training != null && _sim.Outcome != CombatOutcome.Ongoing)
             {
                 // The training's end leaves no record and gives no reward.
@@ -704,13 +717,6 @@ namespace TheArtifacts.PC.Combat
             }
 
             _training?.Update();
-            if (_training != null && _training.PartDone)
-            {
-                // The blade's part is done: the fight starts again with the staff, for the second part.
-                LendTrainingGear(true);
-                Restart();
-                return;
-            }
             SyncViews();
             CollectEvents();
         }
@@ -2107,7 +2113,15 @@ namespace TheArtifacts.PC.Combat
                 GUI.color = old;
             }
 
-            if (_sim.Outcome != CombatOutcome.Ongoing) Result(w, h);
+            if (_training != null && _training.BetweenParts)
+            {
+                // Between the training's two parts: no result, only word of what comes next.
+                var box = new Rect(w * 0.5f - 380f, h * 0.2f, 760f, 96f);
+                GameUi.Panel(box, 0.9f, GameUi.Gold);
+                GUI.Label(new Rect(box.x, box.y + 12f, box.width, 36f), "The Echo falls to your blade", GameUi.With(GameUi.Title, size: 26, anchor: TextAnchor.MiddleCenter));
+                GUI.Label(new Rect(box.x + 24f, box.y + 52f, box.width - 48f, 30f), "The ring calls it up again. Now the staff.", GameUi.With(GameUi.Label, size: 16, anchor: TextAnchor.MiddleCenter));
+            }
+            else if (_sim.Outcome != CombatOutcome.Ongoing) Result(w, h);
 
             if (_helpOpen)
             {

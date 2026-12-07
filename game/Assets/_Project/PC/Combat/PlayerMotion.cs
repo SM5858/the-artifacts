@@ -259,10 +259,25 @@ namespace TheArtifacts.PC.Combat
                         case "Evade": Play(Action.Dash); break;
                         case "auto_swing": Play(Action.Slash); break;  // a staff's auto-attack beginning
                         case "Guard": case "auto_attack_on": case "auto_attack_off": break;
-                        default: Play(Action.Cast, 0.6f); break; // the bolts and artifact skills
+                        default:
+                            // With a staff a spell has a move of its own, played whole [2026-12-08, the student: livelier casting];
+                            // without one (or without the clips), the plain cast: the bolts and artifact skills.
+                            if (Ranged && _clipPlayer != null && StaffCast(e.Id) is PlayerClipSet.SpellClip spell)
+                                _clipPlayer.Play(spell.Clip, 0.08f, spell.Speed > 0.05f ? spell.Speed : 1f);
+                            else Play(Action.Cast, 0.6f);
+                            break;
                     }
                     break;
             }
+        }
+
+        /// <summary>The clip set's move for a spell cast with a staff, or null.</summary>
+        PlayerClipSet.SpellClip? StaffCast(string skillId)
+        {
+            if (_clipSet == null || _clipSet.StaffCasts == null) return null;
+            foreach (var cast in _clipSet.StaffCasts)
+                if (cast.SkillId == skillId && cast.Clip != null) return cast;
+            return null;
         }
 
         void Play(Action action, float seconds = 0f)
