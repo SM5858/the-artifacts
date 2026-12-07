@@ -65,6 +65,12 @@ namespace TheArtifacts.Core.Tests.Combat
             else if (sim.DistanceToGuardian < Near && !Danger(pos + away * (PlayerRules.RunSpeed * CombatTestUtil.Dt))) move = away;
             else if (sim.DistanceToGuardian > Far) move = -away;
 
+            static SkillBarSlot CharmSlot(CombatSim s)
+            {
+                for (var n = 1; n <= PlayerRules.SkillBarSize; n++)
+                    if (s.ArtifactAt((SkillBarSlot)n)?.Id == PrototypeContent.CharmId && s.ArtifactSkillBlockReason((SkillBarSlot)n) == null) return (SkillBarSlot)n;
+                return SkillBarSlot.None;
+            }
             // An aimed spell goes where the Guardian stands, or, aimed badly, well to one side of it.
             Vec2 Aim()
             {
@@ -75,8 +81,9 @@ namespace TheArtifacts.Core.Tests.Combat
             var busy = sim.Phase == GuardianPhase.Tell || sim.Phase == GuardianPhase.Recovery;
             if (meteor && busy && sim.BlockReason(Ability.Meteor) == null) act = Ability.Meteor;
             else if (sim.BlockReason(Ability.FireBolt) == null) act = Ability.FireBolt;
-            else if (sim.BlockReason(Ability.ManaBolt) == null && sim.PlayerMp >= PlayerRules.ManaBoltManaCost + PlayerRules.FireBoltManaCost) act = Ability.ManaBolt;
-            return new PlayerInput(move, act, aim: act == Ability.FireBolt || act == Ability.Meteor ? Aim() : (Vec2?)null);
+            // The Hunter's Charm's Mana Bolt, whenever it is ready (it costs nothing).
+            var charm = act == Ability.None ? CharmSlot(sim) : SkillBarSlot.None;
+            return new PlayerInput(move, act, charm, aim: act == Ability.FireBolt || act == Ability.Meteor ? Aim() : (Vec2?)null);
         }
     }
 
@@ -95,10 +102,10 @@ namespace TheArtifacts.Core.Tests.Combat
             var lion = PrototypeContent.GuardianById("columbia_lion");
             var builds = new (string name, bool caster, string[] items)[]
             {
-                ("fighter_starter", false, new[] { "hunters_dagger", "hunters_vest", "hunters_boots" }),
-                ("caster_starter", true, new[] { "hunters_staff", "hunters_vest", "hunters_boots" }),
-                ("fighter_fang_robe", false, new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_boots" }),
-                ("caster_scholar_staff", true, new[] { "staff_of_alma_mater", "hunters_vest", "hunters_boots" }),
+                ("fighter_starter", false, new[] { "hunters_dagger", "hunters_vest", "hunters_boots", "hunters_charm" }),
+                ("caster_starter", true, new[] { "hunters_staff", "hunters_vest", "hunters_boots", "hunters_charm" }),
+                ("fighter_fang_robe", false, new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_boots", "hunters_charm" }),
+                ("caster_scholar_staff", true, new[] { "staff_of_alma_mater", "hunters_vest", "hunters_boots", "hunters_charm" }),
             };
             TestContext.WriteLine("MAGIC|build|tier|aim|outcome|seconds|dps|hp_left|meteor_hits|meteor_casts|fire_hits|fire_casts|mp_end");
             foreach (var (name, caster, items) in builds)

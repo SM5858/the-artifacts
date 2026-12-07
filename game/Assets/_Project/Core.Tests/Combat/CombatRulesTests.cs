@@ -1073,32 +1073,33 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void ManaBolt_FliesAfterTheGuardian_AndAlwaysLands()
+        public void ManaBolt_IsTheHuntersCharmsSkill_FliesAfterTheGuardian_AndAlwaysLands()
         {
-            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            var bare = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            Assert.That(bare.BlockReason(Ability.FireBolt), Is.Null);
+            Assert.That(bare.ArtifactSkillBlockReason(SkillBarSlot.Slot1), Is.EqualTo("none"), "without the Charm there is no Mana Bolt");
+
+            var sim = Sim(PrototypeContent.Build(PrototypeContent.CharmId), "T3", "steady", "cleave", "slam", "charge");
             var mp = sim.PlayerMp;
             // Cast from where she starts, out of melee; no aim is given.
-            Use(sim, Ability.ManaBolt);
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
             Assert.That(sim.Projectiles.Single().Kind, Is.EqualTo(Ability.ManaBolt));
-            Assert.That(sim.PlayerMp, Is.EqualTo(mp - PlayerRules.ManaBoltManaCost).Within(0.1f));
+            Assert.That(sim.PlayerMp, Is.GreaterThanOrEqualTo(mp), "an item's skill costs no mana");
 
             RunUntil(sim, s => s.Projectiles.Count == 0, 3f);
             // 60 + 1 × 40 Intelligence, magic, against T3's Res 10.
             Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "mana_bolt"), Is.EqualTo(100f * (1f - PlayerRules.Rating(10f))).Within(1e-2));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SpellMissed), Is.False);
-            Assert.That(sim.CooldownRemaining(Ability.ManaBolt), Is.GreaterThan(0f).And.LessThanOrEqualTo(PlayerRules.ManaBoltCooldown));
-
-            Use(sim, Ability.ManaBolt);
-            Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Does.StartWith("ManaBolt:"));
+            Assert.That(sim.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.GreaterThan(0f).And.LessThanOrEqualTo(PlayerRules.ManaBoltCooldown));
         }
 
         [Test]
         public void ManaBolt_HasNoElement_ALoreTargetIgnoresIt()
         {
             // Aimed at a bookshelf, it still goes for the Book Keeper and burns nothing.
-            var sim = BookKeeper();
+            var sim = new CombatSim(PrototypeContent.Build(PrototypeContent.CharmId), new GuardianSetup("T3", new[] { "cleave" }, "steady"), 1, PrototypeContent.GuardianById("book_keeper"));
             var shelf = sim.Guardian.LoreTargets[0].Id;
-            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.ManaBolt, SkillBarSlot.None, shelf));
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1, shelf));
             RunUntil(sim, s => s.Projectiles.Count == 0, 3f);
 
             Assert.That(sim.IsLoreSpent(shelf), Is.False);
@@ -1314,7 +1315,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             var sim = Sim(PrototypeContent.Build("staff_of_alma_mater"), "T3", "steady", "slam", "cleave", "charge");
             Engage(sim);
-            foreach (var ability in new[] { Ability.DoubleStrike, Ability.Lunge, Ability.Evade, Ability.LightningBolt, Ability.FireBolt, Ability.ManaBolt })
+            foreach (var ability in new[] { Ability.DoubleStrike, Ability.Lunge, Ability.Evade, Ability.LightningBolt, Ability.FireBolt })
                 Assert.That(sim.BlockReason(ability), Is.Null, ability.ToString());
 
             sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.None, null, toggleAutoAttack: true));

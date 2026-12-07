@@ -20,7 +20,7 @@ namespace TheArtifacts.PC.Game
 
         readonly Action<string> _startFight;
         /// <summary>Starts the training fight (the welcome card's and the help page's button); null where there is none.</summary>
-        readonly Action _startTraining;
+        readonly Action<bool> _startTraining;
         /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
         readonly bool _hub;
         Page _page;
@@ -31,7 +31,7 @@ namespace TheArtifacts.PC.Game
         GUIStyle _label, _title, _wrap, _small, _faint, _tile, _bonus, _faintLabel, _wrapPlain, _cardTitle, _bigTitle, _centreBody;
 
         /// <param name="startFight">Called with a Guardian id when the player picks a quest.</param>
-        public PcFrontEnd(Action<string> startFight, bool hub = false, Action startTraining = null)
+        public PcFrontEnd(Action<string> startFight, bool hub = false, Action<bool> startTraining = null)
         {
             _startFight = startFight;
             _startTraining = startTraining;
@@ -50,11 +50,11 @@ namespace TheArtifacts.PC.Game
         public bool Welcoming => _startTraining != null && GameSession.SignedIn && !_busy && (_page == Page.None || _page == Page.Quests)
             && _card == null && Progress.NeedsTutorial(GameSession.Profile);
 
-        /// <summary>The welcome card's first button (Enter): the training fight.</summary>
-        public void BeginTraining()
+        /// <summary>The welcome card's first two buttons: the training fight with the blade (1 or Enter), or with the staff (2).</summary>
+        public void BeginTraining(bool ranged)
         {
             _page = Home;
-            _startTraining?.Invoke();
+            _startTraining?.Invoke(ranged);
         }
 
         /// <summary>The welcome card's second button (Esc): no training; it stays on the help page (H).</summary>
@@ -170,16 +170,19 @@ namespace TheArtifacts.PC.Game
         void WelcomeCard(float w, float h)
         {
             GameUi.Veil(w, h, 0.55f);
-            var r = new Rect(w * 0.5f - 310f, h * 0.5f - 170f, 620f, 340f);
+            var r = new Rect(w * 0.5f - 340f, h * 0.5f - 190f, 680f, 380f);
             GameUi.Panel(r, 0.97f, GameUi.Gold);
             GUI.Label(new Rect(r.x, r.y + 22f, r.width, 44f), "Welcome, Traveler", GameUi.With(_bigTitle, size: 34));
             GameUi.Fill(new Rect(r.x + 60f, r.y + 72f, r.width - 120f, 1f), GameUi.GoldDim);
             GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
                 "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
                 "studies whoever comes to take it.\n\n" +
-                "Before you face one, the ring can call up an echo of the Lion to practise on. It takes about three minutes.", _centreBody);
-            if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 260f, 44f), "Begin training   (Enter)", primary: true)) BeginTraining();
-            if (GameUi.Button(new Rect(r.center.x + 50f, r.yMax - 70f, 180f, 44f), "Skip   (Esc)")) SkipTraining();
+                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you a weapon for it. " +
+                "Train with the <b>blade</b>, up close, or with the <b>staff</b>, from afar; each takes about two minutes, " +
+                "and the other stays on the help page (H).", _centreBody);
+            if (GameUi.Button(new Rect(r.center.x - 300f, r.yMax - 70f, 210f, 44f), "Blade training   (1)", primary: true)) BeginTraining(false);
+            if (GameUi.Button(new Rect(r.center.x - 78f, r.yMax - 70f, 210f, 44f), "Staff training   (2)", primary: true)) BeginTraining(true);
+            if (GameUi.Button(new Rect(r.center.x + 144f, r.yMax - 70f, 156f, 44f), "Skip   (Esc)")) SkipTraining();
         }
 
         static readonly (string id, string name)[] HelpSkills =
@@ -190,7 +193,6 @@ namespace TheArtifacts.PC.Game
             (nameof(Ability.UltimateSlash), "Ultimate Slash: only while it glows green"),
             (nameof(Ability.LightningBolt), "Lightning: a burst around you"),
             (nameof(Ability.FireBolt), "Fire Bolt: hold, aim with the mouse, release"),
-            (nameof(Ability.ManaBolt), "Mana Bolt: a weak bolt that always lands"),
             (nameof(Ability.FrostField), "Frost Field: hold, mark the ground, release; it slows the Guardian"),
         };
 
@@ -204,10 +206,10 @@ namespace TheArtifacts.PC.Game
             GameUi.Panel(r, 0.97f);
             GameUi.Header(r, "How to Play");
             var close = GameUi.Button(new Rect(r.xMax - 156f, r.y + 14f, 136f, 32f), inFight ? "Resume   (H)" : "Close   (H)");
-            if (!inFight && _startTraining != null && GameUi.Button(new Rect(r.xMax - 336f, r.y + 14f, 170f, 32f), "Replay training"))
+            if (!inFight && _startTraining != null)
             {
-                _page = Home;
-                _startTraining();
+                if (GameUi.Button(new Rect(r.xMax - 486f, r.y + 14f, 156f, 32f), "Blade training")) BeginTraining(false);
+                if (GameUi.Button(new Rect(r.xMax - 322f, r.y + 14f, 156f, 32f), "Staff training")) BeginTraining(true);
             }
             var heading = _cardTitle;
             float x = r.x + 28f, y = r.y + 70f;
@@ -572,7 +574,6 @@ namespace TheArtifacts.PC.Game
             [nameof(Ability.UltimateSlash)] = ("Ultimate Slash", "A storm of blows. Only while the Guardian is open after its attack (it glows green)."),
             [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
             [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
-            [nameof(Ability.ManaBolt)] = ("Mana Bolt", "A bolt of plain mana that follows the Guardian and always lands. Weak, cheap, quick to cast again. No element."),
             [nameof(Ability.FrostField)] = ("Frost Field", "Hold the button, mark a spot with the mouse, release: the ground there freezes for five seconds, and a Guardian on it walks at half speed. No damage: it keeps the Guardian off her, or under a meteor. Costs MP."),
             [nameof(Ability.Meteor)] = ("Meteor", "Hold the button, mark a spot with the mouse, release: two seconds later a meteor falls there. A very heavy blow of fire if the Guardian is still in the circle, nothing if it has walked out; the ground then burns. Costs much MP."),
         };

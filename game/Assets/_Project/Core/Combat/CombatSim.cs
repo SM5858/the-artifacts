@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField }  // ManaBolt: no longer hers to cast (an item's skill since 2026-12-06); it names the bolt in flight
 
     /// <summary>
     /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
@@ -327,7 +327,7 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.ManaBolt, 0f }, { Ability.Meteor, 0f }, { Ability.FrostField, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.Meteor, 0f }, { Ability.FrostField, 0f },
         };
         float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
         Vec2 _knockDir;
@@ -740,12 +740,11 @@ namespace TheArtifacts.Core.Combat
         }
 
         static bool IsSpell(Ability ability) =>
-            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.ManaBolt || ability == Ability.Meteor || ability == Ability.FrostField;
+            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.Meteor || ability == Ability.FrostField;
 
         static (float ManaCost, float Range) SpellCost(Ability ability) => ability switch
         {
             Ability.FireBolt => (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange),
-            Ability.ManaBolt => (PlayerRules.ManaBoltManaCost, PlayerRules.ManaBoltRange),
             Ability.Meteor => (PlayerRules.MeteorManaCost, PlayerRules.MeteorRange),
             Ability.FrostField => (PlayerRules.FrostFieldManaCost, PlayerRules.FrostFieldRange),
             _ => (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange),
@@ -758,7 +757,7 @@ namespace TheArtifacts.Core.Combat
         public string BlockReason(Ability ability, string target = null)
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
-            if (ability == Ability.ManaBolt || ability == Ability.FrostField) target = null;  // no element: never at a lore target
+            if (ability == Ability.FrostField) target = null;  // no element: never at a lore target
             if (CooldownRemaining(ability) > 0f) return "cooldown";
             if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
@@ -782,14 +781,13 @@ namespace TheArtifacts.Core.Combat
                 }
                 // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
                 else if (ability == Ability.LightningBolt && DistanceToGuardian > PlayerRules.LightningBoltRadius) return "range";
-                else if (ability == Ability.ManaBolt && DistanceToGuardian > PlayerRules.ManaBoltRange) return "range";
             }
             return null;
         }
 
         void TryUse(Ability ability, string target = null)
         {
-            if (!IsSpell(ability) || ability == Ability.ManaBolt || ability == Ability.FrostField || (target != null && FindWeakPoint(target) != null)) target = null;
+            if (!IsSpell(ability) || ability == Ability.FrostField || (target != null && FindWeakPoint(target) != null)) target = null;
             var reason = BlockReason(ability, target);
             if (reason != null)
             {
@@ -985,18 +983,6 @@ namespace TheArtifacts.Core.Combat
                     PlayerMp -= PlayerRules.FireBoltManaCost;
                     LaunchFireBolt(target != null ? FindLoreTarget(target) : null);
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.FireBoltCooldown);
-                    break;
-
-                case Ability.ManaBolt:
-                    // A bolt of plain mana that flies after the Guardian: no aim, no element (lore targets ignore it).
-                    PlayerMp -= PlayerRules.ManaBoltManaCost;
-                    var toward = GuardianPosition - PlayerPosition;
-                    _projectiles.Add(new SpellProjectile
-                    {
-                        Id = ++_nextProjectileId, Kind = Ability.ManaBolt, Position = PlayerPosition, Aim = _aimedWeakPoint,
-                        Direction = toward.LengthSquared > 1e-6f ? toward.Normalized() : -GuardianFacing,
-                    });
-                    _cooldowns[ability] = Cooldown(ability, PlayerRules.ManaBoltCooldown);
                     break;
 
                 case Ability.Meteor:
@@ -1549,6 +1535,17 @@ namespace TheArtifacts.Core.Combat
                 case TraitEffectKind.UseSkill:
                     UseWielded(artifact, effect.Skill);
                     break;
+                case TraitEffectKind.ManaBolt:
+                {
+                    // A bolt of plain mana that flies after the Guardian: no aim, no element (lore targets ignore it).
+                    var toward = GuardianPosition - PlayerPosition;
+                    _projectiles.Add(new SpellProjectile
+                    {
+                        Id = ++_nextProjectileId, Kind = Ability.ManaBolt, Position = PlayerPosition, Aim = _aimedWeakPoint,
+                        Direction = toward.LengthSquared > 1e-6f ? toward.Normalized() : -GuardianFacing,
+                    });
+                    break;
+                }
                 case TraitEffectKind.StatBuff:
                     // Casting it again while it runs restarts it; it does not stack with itself.
                     _statBuffs.RemoveAll(b => b.Stat == effect.Stat);

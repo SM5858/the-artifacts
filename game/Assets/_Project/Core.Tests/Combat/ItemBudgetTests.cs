@@ -30,14 +30,15 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void StarterGear_IsStandardGeneralItems_WithNoTraitAndNoGearScore()
+        public void StarterGear_IsStandardGeneralItems_WithNoTraitButTheCharmsSkill_AndNoGearScore()
         {
             Assert.That(PrototypeContent.StarterItemIds, Is.Not.Empty);
             foreach (var id in PrototypeContent.StarterItemIds)
             {
                 var item = PrototypeContent.Artifact(id);
                 Assert.That(item.General, Is.EqualTo(GeneralGrade.Standard), id);
-                Assert.That(item.Trait, Is.Empty, id);
+                if (id == PrototypeContent.CharmId) Assert.That(item.Trait.Single().Mode, Is.EqualTo(TraitMode.EquipmentSkill), "the Charm holds Mana Bolt");
+                else Assert.That(item.Trait, Is.Empty, id);
                 Assert.That(ItemBudget.Points(item), Is.EqualTo(ItemBudget.Points(GeneralGrade.Standard)), id);
             }
             // One item a slot, except her hand: a blade or a staff, whichever she chooses to fight with.
@@ -52,9 +53,9 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void WithStarterGear_FillsOnlyTheSlotsTheArtifactsLeaveEmpty()
         {
-            Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots" }));
+            Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots", "hunters_charm" }));
             Assert.That(PrototypeContent.WithStarterGear("columbia_lions_fang", "columbia_blue_robe"),
-                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_boots" }), "the dagger in her left hand");
+                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_boots", "hunters_charm" }), "the dagger in her left hand");
 
             var bare = PrototypeContent.StarterBuild;
             var worn = PrototypeContent.Build(PrototypeContent.WithStarterGear());

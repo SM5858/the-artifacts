@@ -148,9 +148,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The fireball's radius for hitting the Guardian's body.</summary>
         public const float FireBoltRadius = 0.9f;
         /// <summary>
-        /// Mana Bolt [DECIDED 2026-11-30 by the student]: a basic ranged spell. A bolt of plain mana that flies after the
-        /// Guardian like a small fireball, but needs no aim (it follows its target and always lands) and has no element,
-        /// so lore targets ignore it. Weak, cheap and quick to cast again: what a caster throws between her other spells.
+        /// Mana Bolt [DECIDED 2026-11-30 by the student; since 2026-12-06, on the student's call, not an ability of hers
+        /// but the skill of the Hunter's Charm, the item every new account is given]: a bolt of plain mana that flies
+        /// after the Guardian like a small fireball, but needs no aim (it follows its target and always lands) and has
+        /// no element, so lore targets ignore it. Weak and quick to cast again; as an item's skill it costs no MP.
         /// Damage = base + coefficient × Intelligence. The numbers are proposed.
         /// </summary>
         public const float ManaBoltCooldown = 3f;
@@ -158,8 +159,6 @@ namespace TheArtifacts.Core.Combat
         public const float HolyVsUndead = 2f;
         public const float ManaBoltBaseDamage = 60f;
         public const float ManaBoltCoefficient = 1f;
-        public const float ManaBoltManaCost = 10f;
-        public const float ManaBoltRange = 25f;
         public const float ManaBoltSpeed = 30f;
         public const float ManaBoltRadius = 0.5f;
         /// <summary>
@@ -999,7 +998,24 @@ namespace TheArtifacts.Core.Combat
             // regenerate mana]: 1 point of Intelligence and 2 MP a second (4 points); with less its bearer ran dry within a fight. Held like the artifact staffs.
             new ArtifactDef { Id = "hunters_staff", Name = "Hunter's Staff", Description = "A plain ash staff. Regenerates 2 MP a second. No trait.",
                 Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Intelligence = 1f, MpRegen = 2f, Ranged = true, Weapon = WeaponKind.Staff },
+            // The first item with a skill of its own [DECIDED 2026-12-06 by the student: Mana Bolt is not an ability
+            // of hers but the skill of an item every new account is given, which the training presents as the first of
+            // many items with powers to collect; its name, slot and stats are proposed]. A general item, so it does not
+            // move the Guardian's tier.
+            new ArtifactDef { Id = CharmId, Name = "Hunter's Charm",
+                Description = "A charm of blue glass on a cord. Skill: Mana Bolt, a bolt of plain mana that follows the Guardian and always lands; weak, and soon ready again (3 s cooldown)",
+                Slot = ArtifactSlot.Trinket, General = GeneralGrade.Standard, Mp = 50f,
+                Trait = new[]
+                {
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = PlayerRules.ManaBoltCooldown, SkillId = "mana_bolt", SkillName = "Mana Bolt", Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.ManaBolt },
+                    } },
+                } },
         };
+
+        /// <summary>The Hunter's Charm: the item with Mana Bolt that every account is given.</summary>
+        public const string CharmId = "hunters_charm";
 
         /// <summary>Ids the starter gear had for a few hours on 2026-11-30, before the student's designs; saves are renamed on load.</summary>
         public static readonly IReadOnlyDictionary<string, string> RenamedItemIds = new Dictionary<string, string>

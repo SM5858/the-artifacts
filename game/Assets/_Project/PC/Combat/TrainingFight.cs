@@ -33,11 +33,9 @@ namespace TheArtifacts.PC.Combat
         /// <summary>From how far a Fire Bolt has to land in the lesson fought from afar.</summary>
         const float AfarDistance = 8f;
 
-        readonly Func<Ability, string> _key;
-        /// <summary>Puts an ultimate on R for this fight (None: the one she chose herself).</summary>
-        readonly Action<Ability> _ultimate;
+        readonly Func<string, string> _key;
         float _onFrost;
-        int _farHits, _meteorHits;
+        int _farHits, _fireHits, _meteorHits;
         readonly Lesson[] _lessons;
         CombatSim _sim;
         int _index, _cursor;
@@ -53,110 +51,147 @@ namespace TheArtifacts.PC.Combat
         float _nextAttack;
         readonly HashSet<string> _used = new HashSet<string>();
 
-        /// <param name="key">The button a skill is on in this fight ("Q"), for the lessons' texts.</param>
-        /// <param name="ultimate">Puts an ultimate on R for this fight; given None, the one she chose herself.</param>
-        public TrainingFight(Func<Ability, string> key, Action<Ability> ultimate = null)
+        /// <param name="key">The button a skill is on in this fight ("Q"; an ability's name or an item's id), for the lessons' texts.</param>
+        /// <param name="ranged">The staff's training (spells, from afar) instead of the blade's.</param>
+        public TrainingFight(Func<string, string> key, bool ranged)
         {
             _key = key;
-            _ultimate = ultimate;
-            string K(Ability a) => $"<b>{_key(a)}</b>";
+            Ranged = ranged;
+            string K(Ability a) => $"<b>{_key(a.ToString())}</b>";
             float Used(Ability a) => _used.Contains(a.ToString()) ? 1f : 0f;
-            _lessons = new[]
+
+            var move = new Lesson
             {
-                new Lesson
+                Title = "Move",
+                Text = () => (ranged
+                        ? "The ring <b>lends you a practice staff</b> for this training: it is in your hand, and it brings your mana back faster. "
+                        : "The ring <b>lends you a practice dagger</b> for this training: it is in your hand. ") +
+                    "Walk with the <b>arrow keys</b>, or hold the mouse button on the ground where you want to go.",
+                Goals = () => new[] { ("Walk around", _walked / 8f) },
+            };
+            var avoid = new Lesson
+            {
+                Title = "Avoid its attack",
+                Text = () => "Now the Echo strikes back. <b>Red on the floor</b> shows where its attack will land. " +
+                             $"Stay near it, and when the red appears walk out of it, or press {K(Ability.Evade)} to dash through.",
+                Goals = () => new[] { ("Avoid two attacks", _avoided / 2f) },
+                Enter = () => Rules.GuardianWalks = false,
+                Tick = Attacks,
+            };
+            // The first item with a skill of its own [DECIDED 2026-12-06 by the student]: the training gives it and
+            // tells her there are many more to collect.
+            var charm = new Lesson
+            {
+                Title = "Artifacts",
+                Text = () => "The ring gives you your first item of power, the <b>Hunter's Charm</b>. It is yours to keep, and it holds a skill of its own: " +
+                             $"press <b>{_key(PrototypeContent.CharmId)}</b> for <b>Mana Bolt</b>, a bolt that follows the Echo and always lands. " +
+                             "The Guardians' <b>artifacts</b> hold far stronger skills and powers. Beat the Guardians and collect them.",
+                Goals = () => new[] { ("Cast Mana Bolt", _used.Contains(PrototypeContent.CharmId) ? 1f : 0f) },
+                Enter = () => Rules.GuardianWalks = false,
+            };
+            var finish = new Lesson
+            {
+                Title = "Defeat the Echo",
+                Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down. " +
+                             "Afterwards, <b>I</b> is where you put on your own gear, and <b>K</b> where you choose your ultimate and a passive skill.",
+                Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
+                Enter = () =>
                 {
-                    Title = "Move",
-                    Text = () => "Walk with the <b>arrow keys</b>, or hold the mouse button on the ground where you want to go.",
-                    Goals = () => new[] { ("Walk around", _walked / 8f) },
-                },
-                new Lesson
-                {
-                    Title = "Attack",
-                    Text = () => "Press <b>A</b> to turn auto-attack on, then walk up to the Echo. You strike by yourself while it is within reach.",
-                    Goals = () => new[] { ("Land three hits", _autoHits / 3f) },
-                },
-                new Lesson
-                {
-                    Title = "Sword skills",
-                    Text = () => $"{K(Ability.DoubleStrike)} Double Strike cuts twice. {K(Ability.Lunge)} Lunge leaps onto the Echo from a distance. " +
-                                 "A skill's slot goes dark after use: that is its cooldown.",
-                    Goals = () => new[] { ("Use Double Strike", Used(Ability.DoubleStrike)), ("Use Lunge", Used(Ability.Lunge)) },
-                },
-                new Lesson
-                {
-                    Title = "Avoid its attack",
-                    Text = () => "Now the Echo strikes back. <b>Red on the floor</b> shows where its attack will land. " +
-                                 $"Stay near it, and when the red appears walk out of it, or press {K(Ability.Evade)} to dash through.",
-                    Goals = () => new[] { ("Avoid two attacks", _avoided / 2f) },
-                    Tick = Attacks,
-                },
-                new Lesson
-                {
-                    Title = "The opening",
-                    Text = () => "Right after its attack the Echo <b>glows green</b>: it is open. Avoid the attack, then press " +
-                                 $"{K(Ability.UltimateSlash)} while it is green: Ultimate Slash, your strongest blow.",
-                    Goals = () => new[] { ("Use Ultimate Slash while it glows green", Used(Ability.UltimateSlash)) },
-                    Enter = () => Rules.LongerRecovery = 2.5f,
-                    Tick = Attacks,
-                },
-                new Lesson
-                {
-                    Title = "Spells",
-                    Text = () => $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
-                                 $"Hold {K(Ability.FireBolt)}, aim with the mouse, and release: Fire Bolt.",
-                    Goals = () => new[] { ("Cast Lightning near the Echo", Used(Ability.LightningBolt)), ("Cast Fire Bolt", Used(Ability.FireBolt)) },
-                    Enter = () =>
-                    {
-                        Rules.LongerRecovery = 0f;
-                        // From here the lessons are on magic: mana comes back fast and a missed spell is soon ready again.
-                        Rules.ExtraMpRegen = 8f;
-                        Rules.CooldownScale = 0.3f;
-                    },
-                },
-                // Fighting from afar [DECIDED 2026-12-06 by the student: the training lets her try ranged play too,
-                // so she can tell which way of fighting suits her].
-                new Lesson
-                {
-                    Title = "Fight from afar",
-                    Text = () => "A caster keeps away and aims. The Echo <b>walks after you</b> now. " +
-                                 $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at half speed. " +
-                                 $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance.",
-                    Goals = () => new[]
-                    {
-                        ("Slow the Echo on the ice", _onFrost / 2f),
-                        ($"Land a Fire Bolt from {AfarDistance:0} m or more", (float)_farHits),
-                    },
-                    Enter = () => Rules.GuardianWalks = true,
-                },
-                new Lesson
-                {
-                    Title = "Meteor",
-                    Text = () => $"For this lesson {K(Ability.Meteor)} holds <b>Meteor</b>, the caster's ultimate. Hold it, mark a spot, release: " +
-                                 "it falls <b>two seconds later</b>, and misses if the Echo has walked out of the circle. " +
-                                 $"Freeze the ground with {K(Ability.FrostField)} first to keep the Echo there.",
-                    Goals = () => new[] { ("Hit the Echo with Meteor", (float)_meteorHits) },
-                    Enter = () => _ultimate?.Invoke(Ability.Meteor),
-                },
-                new Lesson
-                {
-                    Title = "Defeat the Echo",
-                    Text = () => "The Echo fights freely now, as a Guardian does. Bring it down your way: blade, spells, or both. " +
-                                 "Afterwards, <b>K</b> is where you choose your ultimate and a passive skill, and <b>I</b> where you put on a blade or a staff.",
-                    Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
-                    Enter = () =>
-                    {
-                        _finishFrom = _sim.GuardianHp;
-                        Rules.GuardianHolds = false;
-                        Rules.GuardianWalks = false;
-                        Rules.GuardianHpFloor = 0f;
-                        // As in a real fight: her own ultimate, mana and cooldowns.
-                        Rules.ExtraMpRegen = 0f;
-                        Rules.CooldownScale = 1f;
-                        _ultimate?.Invoke(Ability.None);
-                    },
+                    _finishFrom = _sim.GuardianHp;
+                    Rules.GuardianHolds = false;
+                    Rules.GuardianWalks = false;
+                    Rules.GuardianHpFloor = 0f;
+                    // As in a real fight: her mana and cooldowns.
+                    Rules.ExtraMpRegen = 0f;
+                    Rules.CooldownScale = 1f;
                 },
             };
+
+            _lessons = !ranged
+                ? new[]
+                {
+                    move,
+                    new Lesson
+                    {
+                        Title = "Attack",
+                        Text = () => "Press <b>A</b> to turn auto-attack on, then walk up to the Echo. You strike by yourself while it is within reach.",
+                        Goals = () => new[] { ("Land three hits", _autoHits / 3f) },
+                    },
+                    new Lesson
+                    {
+                        Title = "Sword skills",
+                        Text = () => $"{K(Ability.DoubleStrike)} Double Strike cuts twice. {K(Ability.Lunge)} Lunge leaps onto the Echo from a distance. " +
+                                     "A skill's slot goes dark after use: that is its cooldown.",
+                        Goals = () => new[] { ("Use Double Strike", Used(Ability.DoubleStrike)), ("Use Lunge", Used(Ability.Lunge)) },
+                    },
+                    avoid,
+                    new Lesson
+                    {
+                        Title = "The opening",
+                        Text = () => "Right after its attack the Echo <b>glows green</b>: it is open. Avoid the attack, then press " +
+                                     $"{K(Ability.UltimateSlash)} while it is green: Ultimate Slash, the blade's ultimate and your strongest blow.",
+                        Goals = () => new[] { ("Use Ultimate Slash while it glows green", Used(Ability.UltimateSlash)) },
+                        Enter = () => Rules.LongerRecovery = 2.5f,
+                        Tick = Attacks,
+                    },
+                    Then(charm, () => Rules.LongerRecovery = 0f),
+                    finish,
+                }
+                // The staff's training [DECIDED 2026-12-06 by the student: a training of its own for ranged play, so
+                // that a new player can tell which way of fighting suits her]. Meteor is on R throughout.
+                : new[]
+                {
+                    move,
+                    new Lesson
+                    {
+                        Title = "Spells",
+                        Text = () => $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
+                                     $"Hold {K(Ability.FireBolt)}, aim with the mouse, and release: Fire Bolt, which flies straight and can miss.",
+                        Goals = () => new[] { ("Cast Lightning near the Echo", Used(Ability.LightningBolt)), ("Hit the Echo with Fire Bolt", (float)_fireHits) },
+                        Enter = () =>
+                        {
+                            // In the lessons on spells mana comes back fast and a missed spell is soon ready again.
+                            Rules.ExtraMpRegen = 8f;
+                            Rules.CooldownScale = 0.3f;
+                        },
+                    },
+                    avoid,
+                    new Lesson
+                    {
+                        Title = "Fight from afar",
+                        Text = () => "A caster keeps away and aims. The Echo <b>walks after you</b> now. " +
+                                     $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at half speed. " +
+                                     $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance.",
+                        Goals = () => new[]
+                        {
+                            ("Slow the Echo on the ice", _onFrost / 2f),
+                            ($"Land a Fire Bolt from {AfarDistance:0} m or more", (float)_farHits),
+                        },
+                        Enter = () => Rules.GuardianWalks = true,
+                    },
+                    new Lesson
+                    {
+                        Title = "Meteor",
+                        Text = () => $"{K(Ability.Meteor)} is <b>Meteor</b>, the staff's ultimate. Hold it, mark a spot, release: " +
+                                     "it falls <b>two seconds later</b>, and misses if the Echo has walked out of the circle. " +
+                                     $"Freeze the ground with {K(Ability.FrostField)} first to keep the Echo there.",
+                        Goals = () => new[] { ("Hit the Echo with Meteor", (float)_meteorHits) },
+                    },
+                    charm,
+                    finish,
+                };
         }
+
+        /// <summary>The same lesson, with one more thing done as it begins.</summary>
+        static Lesson Then(Lesson lesson, Action also)
+        {
+            var enter = lesson.Enter;
+            lesson.Enter = () => { enter?.Invoke(); also(); };
+            return lesson;
+        }
+
+        /// <summary>The staff's training, not the blade's.</summary>
+        public bool Ranged { get; }
 
         float _finishFrom;
 
@@ -204,7 +239,10 @@ namespace TheArtifacts.PC.Combat
                 {
                     case CombatEventType.GuardianDamaged when e.Id == "auto": _autoHits++; break;
                     case CombatEventType.AbilityUsed: _used.Add(e.Id); break;
-                    case CombatEventType.GuardianDamaged when e.Id == "fire_bolt" && _sim.DistanceToGuardian >= AfarDistance: _farHits++; break;
+                    case CombatEventType.GuardianDamaged when e.Id == "fire_bolt":
+                        _fireHits++;
+                        if (_sim.DistanceToGuardian >= AfarDistance) _farHits++;
+                        break;
                     case CombatEventType.GuardianDamaged when e.Id == "meteor": _meteorHits++; break;
                     case CombatEventType.PlayerDamaged: _hitThisAttack = true; break;
                     case CombatEventType.RecoveryStarted when _attackOut:
@@ -231,7 +269,7 @@ namespace TheArtifacts.PC.Combat
             _lessonAt = Time.time;
             _index++;
             _walked = 0f;
-            _autoHits = _avoided = _farHits = _meteorHits = 0;
+            _autoHits = _avoided = _farHits = _fireHits = _meteorHits = 0;
             _onFrost = 0f;
             _used.Clear();
             _attackOut = false;

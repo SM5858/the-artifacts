@@ -63,6 +63,8 @@ namespace TheArtifacts.Core.Combat
         /// Precision are multiplied as stats; Speed multiplies her run speed itself; HP and MP are not buffed.
         /// </summary>
         StatBuff,
+        /// <summary>Throws a Mana Bolt (PlayerRules.ManaBolt*): a bolt of plain mana that follows the Guardian and always lands.</summary>
+        ManaBolt,
         /// <summary>With <see cref="TraitTrigger.LethalDamage"/>: the player is left at 1 HP instead of dying.</summary>
         SurviveAtOneHp,
     }

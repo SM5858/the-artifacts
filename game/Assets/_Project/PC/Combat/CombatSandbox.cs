@@ -119,7 +119,6 @@ namespace TheArtifacts.PC.Combat
             Ability.UltimateSlash => "R Ultimate Slash",
             Ability.LightningBolt => "T Lightning",
             Ability.FireBolt => "F Fire Bolt",
-            Ability.ManaBolt => "Mana Bolt",
             Ability.Meteor => "Meteor",
             Ability.FrostField => "Frost Field",
             _ => a.ToString(),
@@ -240,7 +239,7 @@ namespace TheArtifacts.PC.Combat
 
         PlayerProfile Profile => accountLoop ? GameSession.Profile : _testProfile;
 
-        PlayerBuild CurrentBuild => accountLoop ? Progress.Build(GameSession.Profile).With(Progress.Passive(GameSession.Profile))
+        PlayerBuild CurrentBuild => _trainingRequested && _trainingProfile != null ? Progress.Build(_trainingProfile) : accountLoop ? Progress.Build(GameSession.Profile).With(Progress.Passive(GameSession.Profile))
             : build == TestBuild.Geared ? PrototypeContent.GearedBuild : PrototypeContent.StarterBuild;
 
         void Start()
@@ -249,7 +248,7 @@ namespace TheArtifacts.PC.Combat
             Progress.GrantStarterGear(_testProfile);
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
             _testProfile.UnlockedGuardians.Add(PrototypeContent.Boss.Id);  // the test profile may fight the boss at once
-            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop, accountLoop ? StartTraining : (System.Action)null);
+            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop, accountLoop ? StartTraining : (System.Action<bool>)null);
             BuildWorld();
             if (campusHub && accountLoop)
             {
@@ -288,6 +287,10 @@ namespace TheArtifacts.PC.Combat
 
         /// <summary>The next fight to start is the training fight (and, once it has started, the one running).</summary>
         bool _trainingRequested;
+        /// <summary>Which training: the one fought with the staff (ranged), or with the blade.</summary>
+        bool _trainingRanged;
+        /// <summary>The lent gear and the skill buttons of the training fight; her own profile is not touched.</summary>
+        PlayerProfile _trainingProfile;
         /// <summary>The training fight's lessons while it runs; null in every other fight.</summary>
         TrainingFight _training;
         /// <summary>Esc was pressed in the training: until this time a second press skips it.</summary>
@@ -303,9 +306,20 @@ namespace TheArtifacts.PC.Combat
         /// The training fight (the welcome card, or the help page's button): the Lion's Echo, at the Lion's landmark.
         /// It asks no server, gives no reward and leaves no record.
         /// </summary>
-        void StartTraining()
+        void StartTraining(bool ranged)
         {
             _trainingRequested = true;
+            _trainingRanged = ranged;
+            // What she fights the training with, whatever she owns and wears: the practice weapon the ring lends her
+            // (a dagger, or a staff) and the Hunter's Charm, with the skills on their usual buttons and, for the staff,
+            // Meteor on R. So each training uses no more skills than she can bring to a real fight.
+            _trainingProfile = new PlayerProfile();
+            foreach (var id in new[] { ranged ? "hunters_staff" : "hunters_dagger", PrototypeContent.CharmId })
+            {
+                _trainingProfile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+                _trainingProfile.Equipped.Add(id);
+            }
+            if (ranged) Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
             _inMenu = false;
             if (guardianId != TrainingLook)
             {
@@ -324,10 +338,20 @@ namespace TheArtifacts.PC.Combat
             Debug.Log($"training_ended user={GameSession.Account?.Username} finished={finished} lesson={_training?.Number}");
             _trainingRequested = false;
             _training = null;
-            if (accountLoop && GameSession.SignedIn && Progress.FinishTutorial(GameSession.Profile)) _ = GameSession.SaveAsync();
+            if (accountLoop && GameSession.SignedIn)
+            {
+                var changed = Progress.FinishTutorial(GameSession.Profile);
+                // The Hunter's Charm she was given in the training goes on, if she finished it and a slot is free.
+                var profile = GameSession.Profile;
+                if (finished && Progress.Owns(profile, PrototypeContent.CharmId) && !profile.Equipped.Contains(PrototypeContent.CharmId)
+                    && Progress.TryEquip(profile, profile.Equipped.Append(PrototypeContent.CharmId)) == null) changed = true;
+                if (changed) _ = GameSession.SaveAsync();
+            }
             BackToQuests();
-            _hub?.Notify(finished ? "Training complete. The ring is ready, and so are you."
-                : "Training skipped. Press H at any time to see how to play.");
+            _trainingProfile = null;
+            _hub?.Notify(!finished ? "Training skipped. Press H at any time to see how to play."
+                : _trainingRanged ? "Training complete. The practice staff goes back to the ring; the Charm is on you, and your own gear is under I. The blade's training is on the help page (H)."
+                : "Training complete. The practice dagger goes back to the ring; the Charm is on you, and your own gear is under I. The staff's training is on the help page (H).");
         }
 
         /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
@@ -438,7 +462,8 @@ namespace TheArtifacts.PC.Combat
             if (_frontEnd.Welcoming)
             {
                 // A new account's welcome: Enter takes the training, Esc goes without.
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) _frontEnd.BeginTraining();
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.digit1Key.wasPressedThisFrame) _frontEnd.BeginTraining(false);
+                else if (kb.digit2Key.wasPressedThisFrame) _frontEnd.BeginTraining(true);
                 else if (kb.escapeKey.wasPressedThisFrame) _frontEnd.SkipTraining();
                 return;
             }
@@ -525,7 +550,7 @@ namespace TheArtifacts.PC.Combat
             _rewardNotice = null;
             _moveTarget = null;
             _spellTarget = null;
-            _training = _trainingRequested ? new TrainingFight(KeyOf, TrainingUltimate) : null;
+            _training = _trainingRequested ? new TrainingFight(KeyOf, _trainingRanged) : null;
             _sim = new CombatSim(CurrentBuild, fight.Setup, seed, _training != null ? PrototypeContent.TrainingGuardian : PrototypeContent.GuardianById(guardianId))
             {
                 Training = _training?.Rules,
@@ -553,8 +578,7 @@ namespace TheArtifacts.PC.Combat
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
             _skillKeys = FightSkillKeys();
-            // The training teaches Ultimate Slash first, whichever ultimate she has chosen.
-            if (_training != null) TrainingUltimate(Ability.UltimateSlash);
+            if (_training != null) Notice(_trainingRanged ? "The ring lends you a practice staff" : "The ring lends you a practice dagger");
             BuildLoreViews();
             SyncViews();
         }
@@ -679,6 +703,7 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         string[] FightSkillKeys()
         {
+            if (_training != null && _trainingProfile != null) return Progress.SkillKeys(_trainingProfile);
             if (accountLoop && GameSession.Profile != null) return Progress.SkillKeys(GameSession.Profile);
             var keys = Progress.SkillKeys(_testProfile);
             foreach (var id in _sim.ArtifactSkillBar)
@@ -687,17 +712,6 @@ namespace TheArtifacts.PC.Combat
                 if (id != null && free >= 0) keys[free] = id;
             }
             return keys;
-        }
-
-        /// <summary>
-        /// The training puts an ultimate on R for a lesson (in this fight only; her own layout is not changed), or,
-        /// given none, gives her back the one she chose.
-        /// </summary>
-        void TrainingUltimate(Ability ultimate)
-        {
-            _skillKeys = FightSkillKeys();
-            if (ultimate != Ability.None) _skillKeys[Progress.UltimateButton] = ultimate.ToString();
-            if (_aiming != Ability.None && KeyOf(_aiming) == "-") _aiming = Ability.None;
         }
 
         /// <summary>The button a skill is on ("Q", "3"), or "-" when it is on none.</summary>
@@ -1675,7 +1689,7 @@ namespace TheArtifacts.PC.Combat
                     GameAudio.Play(GameAudio.Sound.Clang, 0.6f, 0.2f);
                     break;
                 // Mana Bolt: a light whoosh as it leaves her hand.
-                case CombatEventType.AbilityUsed when e.Id == "ManaBolt":
+                case CombatEventType.AbilityUsed when e.Id == PrototypeContent.CharmId:
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.55f, 0.1f);
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "FireBolt":
@@ -1882,7 +1896,7 @@ namespace TheArtifacts.PC.Combat
         static readonly (Ability ability, string name)[] HotbarAbilities =
         {
             (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
-            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Meteor, "Meteor"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Meteor, "Meteor"),
         };
 
         // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
@@ -1979,7 +1993,6 @@ namespace TheArtifacts.PC.Combat
                     Ability.Meteor => new Color(1f, 0.38f, 0.1f),
                     Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
                     Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
-                    Ability.ManaBolt => new Color(0.6f, 0.55f, 1f),
                     Ability.FrostField => new Color(0.55f, 0.9f, 1f),
                     _ => new Color(0.55f, 0.72f, 0.9f),
                 };

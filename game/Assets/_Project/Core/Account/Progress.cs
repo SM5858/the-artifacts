@@ -147,7 +147,7 @@ namespace TheArtifacts.Core.Account
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var renamed = RenameItems(profile);
             // How many of the starter items this account has been handed: the first three for a save from before the
-            // count was kept (the Hunter's Staff came fourth, on 2026-12-06).
+            // count was kept (the Hunter's Staff came fourth and the Hunter's Charm fifth, on 2026-12-06).
             var given = profile.StarterGearGranted ? Math.Max(profile.StarterGearSet, 3) : 0;
             if (given >= PrototypeContent.StarterItemIds.Count) return renamed;
             foreach (var id in PrototypeContent.StarterItemIds.Skip(given))
@@ -205,11 +205,11 @@ namespace TheArtifacts.Core.Account
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt and 2 for Frost Field); Meteor, the second ultimate, waits off the buttons.</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Frost Field); Meteor, the second ultimate, waits off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
-            Ability.ManaBolt, Ability.FrostField, Ability.Meteor,
+            Ability.FrostField, Ability.Meteor,
         };
 
         /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>
