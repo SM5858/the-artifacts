@@ -1669,6 +1669,17 @@ namespace TheArtifacts.Core.Combat
                             if (other != null) picks[n] = other;
                             else picks.RemoveAt(n);
                         }
+                        // She stands in a ring's hole, where it cannot touch her: another of its skills that can takes the
+                        // ring's place (ready, not already picked, with an area of its own), whatever the strategy
+                        // [DECIDED 2026-12-07 by the student: standing against a Guardian was safe from its rings].
+                        for (var n = 0; n < picks.Count; n++)
+                        {
+                            if (!GuardianStrategy.Spares(PrototypeContent.Skill(picks[n]), DistanceToGuardian)) continue;
+                            var others = Setup.SkillIds.Where(id => !picks.Contains(id) && !(_heldReadyAt.TryGetValue(id, out var r) && Time < r)
+                                && PrototypeContent.Skill(id) is { } s && s.Shape != AreaShape.None && !GuardianStrategy.Spares(s, DistanceToGuardian)
+                                && !(IsGuardianBound && Moves(s))).ToArray();
+                            if (others.Length > 0) picks[n] = others[_rng.Next(others.Length)];
+                        }
                         foreach (var id in picks)
                         {
                             var held = _heldSkills.FirstOrDefault(h => h.Skill.Id == id);

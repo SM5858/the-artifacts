@@ -180,7 +180,7 @@ A setup picks **3 or 4** skills from the pool. (Superseded twice: 4 or 5 since 2
 | Creature type | Its four skills |
 |---|---|
 | Beast | Cleave, **Maul** (circle 4 m, tell 1.1 s, 210, knocks back), Charge, Fury |
-| Undead | **Bone Spikes** (lane 14 m × 2.6 m, 1.2 s, 210), **Deathly Wail** (ring 3–10 m, 1.4 s, 80, slows 40% for 2.5 s), Frost Wave, Binding Glyph |
+| Undead | **Bone Spikes** (lane 14 m × 2.6 m, 1.2 s, 210), **Deathly Wail** (circle 6 m, 1.4 s, 170; until 2026-12-07 a ring 3–10 m, 80, slowing 40% for 2.5 s: the student made it a circle so the Undead cover the ground round them, and the slow was dropped, a proposal, so that it can be brought at T1), Frost Wave, Binding Glyph |
 | Construct | Slam, **Stomp** (circle 7 m, 1.8 s, 180, knocks back 4 m), **Crushing Blow** (60° cone, 8 m, 1.5 s, 300), **Rubble Throw** (2 circles on the player, 150 each) |
 | Elemental | **Arc Burst** (circle 6 m, 1.3 s, 220 magic), **Prism Beam** (lane 20 m × 2.2 m, 1.1 s, 230 magic), **Flux Ring** (ring 5–13 m, 1.7 s, 190 magic), **Surge** (+40% damage for 6 s) |
 
@@ -209,6 +209,8 @@ A strategy decides only **when** and **which** skill is used. Damage and recover
 | `aggressive` | Aggressive | One skill every 3.8 s, favors `cleave` and `charge` (5.5 s, then 4.5 s, earlier on 2026-11-28). |
 | `combo` | Combo | Every 7.5 s (12 s, then 9 s, earlier on 2026-11-28), two skills back to back (0.5 s gap between the first recovery and the second tell). |
 | `reactive` | Reactive | Every 4.6 s (7 s, then 5.5 s, earlier on 2026-11-28), picks by distance: `charge` or `embers` if the player is beyond 8 m, `slam` or `rings` if close. |
+
+**A ring gives way [DECIDED 2026-12-07 by the student: standing against the Verdigris Scholar was safe from its rings, with any build]:** when a strategy picks a ring (Shock Rings, Deathly Wail, Flux Ring, Resonance) while she stands in its hole (her distance from the Guardian's body is under the ring's inner radius), another of the setup's skills that can touch her there takes its place, chosen at random among those ready, not already picked and with an area of their own. A setup with nothing else still uses the ring. Reactive no longer counts a ring among its close-range skills while she is in the hole. Before this, Reactive answered a player standing against it with rings only whenever the setup had no circle or wide cone.
 
 ### 4.4 Default (scripted) Guardian
 

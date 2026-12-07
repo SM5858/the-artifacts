@@ -628,7 +628,10 @@ namespace TheArtifacts.Core.Combat
             new GuardianSkillDef { Id = "maul", Name = "Maul", Shape = AreaShape.Circle, Range = 4f, Tell = 1.1f, MinTell = 0.7f, BaseDamage = 210f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 3f },
             // Undead (with Binding Glyph, Frost Wave)
             new GuardianSkillDef { Id = "bone_spikes", Name = "Bone Spikes", Shape = AreaShape.Line, Stays = true, Range = 14f, Width = 2.6f, Tell = 1.2f, MinTell = 0.7f, BaseDamage = 210f, Recovery = 1.0f, DamageType = DamageType.Physical, Knockback = 2f },
-            new GuardianSkillDef { Id = "wail", Name = "Deathly Wail", Shape = AreaShape.Ring, InnerRadius = 3f, Range = 10f, Tell = 1.4f, MinTell = 0.9f, BaseDamage = 80f, Recovery = 0.8f, DamageType = DamageType.Magic, PlayerStatus = PlayerStatus.Slow, StatusDuration = 2.5f, SlowFraction = 0.4f },
+            // Deathly Wail [DECIDED 2026-12-07 by the student: a circle, where it was a ring of 3 to 10 m that slowed, so
+            // that the Undead have a skill that covers the ground round them; its numbers are proposed]. A plain blow
+            // without the slow, so that it may be brought at T1 too, where crowd control is kept out.
+            new GuardianSkillDef { Id = "wail", Name = "Deathly Wail", Shape = AreaShape.Circle, Range = 6f, Tell = 1.4f, MinTell = 0.9f, BaseDamage = 170f, Recovery = 0.8f, DamageType = DamageType.Magic },
             // Construct (with Slam)
             new GuardianSkillDef { Id = "stomp", Name = "Stomp", Shape = AreaShape.Circle, Range = 7f, Tell = 1.8f, MinTell = 1.0f, BaseDamage = 180f, Recovery = 1.4f, DamageType = DamageType.Physical, Knockback = 4f },
             new GuardianSkillDef { Id = "crushing_blow", Name = "Crushing Blow", Shape = AreaShape.Cone, AngleDegrees = 60f, Range = 8f, Tell = 1.5f, MinTell = 0.8f, BaseDamage = 300f, Recovery = 1.6f, DamageType = DamageType.Physical, Knockback = 3f },

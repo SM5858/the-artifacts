@@ -931,12 +931,38 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void ShockRings_AreSafeUpClose()
         {
-            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "rings", "slam", "cleave");
+            // With nothing else to use, the ring is still used, and misses her in its hole.
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "rings");
             Engage(sim);
 
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SkillMissed && e.Id == "rings"), Is.True);
+        }
+
+        [TestCase("steady")]
+        [TestCase("reactive")]
+        [TestCase("aggressive")]
+        [TestCase("combo")]
+        public void ARing_GivesWayToAnotherSkill_WhileSheStandsInItsHole(string strategy)
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T1", strategy, "rings", "bone_spikes", "embers", "arcane_lance");
+            sim.Training = new TrainingRules { PlayerHpFloor = 1f };  // she stands and takes it
+            Engage(sim);
+            int seen = 0, others = 0;
+            for (var k = 0; k < 60f / Dt; k++)
+            {
+                sim.Step(Dt, new PlayerInput((sim.GuardianPosition - sim.PlayerPosition).Normalized()));
+                for (; seen < sim.Events.Count; seen++)
+                {
+                    var e = sim.Events[seen];
+                    if (e.Type != CombatEventType.TellStarted) continue;
+                    if (e.Id == "rings") Assert.That(sim.DistanceToGuardian, Is.GreaterThanOrEqualTo(PrototypeContent.Skill("rings").InnerRadius - 0.2f), "only when it can reach her");
+                    else others++;
+                }
+            }
+            Assert.That(others, Is.GreaterThan(5), "it keeps attacking with what can hit her");
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id != "guardian_auto"), "standing against it is not safe");
         }
 
         // Def 18 (18/118 ≈ 15.3% less); Guard: 60% less. Cleave is physical.

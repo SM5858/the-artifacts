@@ -49,6 +49,9 @@ namespace TheArtifacts.Core.Combat
         static bool Direct(GuardianSkillDef s) =>
             s != null && ((s.Shape == AreaShape.Cone && s.AngleDegrees <= 90f) || (s.Shape == AreaShape.Line && !s.Stays));
         static bool Reaches(GuardianSkillDef s) => s.Shape == AreaShape.Line || s.Shape == AreaShape.CirclesOnPlayer;
+        /// <summary>A ring with her inside its hole (her distance from the Guardian's body is under its inner radius): it cannot touch her where she stands.</summary>
+        public static bool Spares(GuardianSkillDef s, float distance) => s != null && s.Shape == AreaShape.Ring && distance < s.InnerRadius;
+
         static bool Surrounds(GuardianSkillDef s) =>
             s.Shape == AreaShape.Circle || s.Shape == AreaShape.Ring || (s.Shape == AreaShape.Cone && s.AngleDegrees > 90f);
 
@@ -114,7 +117,8 @@ namespace TheArtifacts.Core.Combat
                 // Far from her, the skills that reach her wherever she is (a line, circles laid on her); close, the ones
                 // around itself (a circle, a ring, a wide cone).
                 var far = ctx.DistanceToPlayer > FarDistance;
-                var available = ctx.SkillIds.Where(id => PrototypeContent.Skill(id) is { } s && (far ? Reaches(s) : Surrounds(s))).ToArray();
+                // A ring is no answer to her standing in its hole: close in, the skills around itself are those that reach her there.
+                var available = ctx.SkillIds.Where(id => PrototypeContent.Skill(id) is { } s && (far ? Reaches(s) : Surrounds(s) && !Spares(s, ctx.DistanceToPlayer))).ToArray();
                 if (available.Length > 0)
                     return new[] { available[ctx.Rng.Next(available.Length)] };
 
