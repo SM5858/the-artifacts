@@ -129,6 +129,14 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Its health is its tier's (Combat Spec 4.1) times this.</summary>
         public float HpMultiplier = 1f;
         /// <summary>
+        /// What sets one Guardian's fight apart from another's at the same tier [DECIDED 2026-12-07 by the student, after
+        /// fighting all three: the Book Keeper is the one of many areas to read, the Lion should hit harder and the
+        /// Scholar cast faster; the numbers are proposed]. <see cref="SkillDamage"/> multiplies the damage of its skills
+        /// and of its own blow; <see cref="SkillPace"/> multiplies its strategy's time from one skill to the next
+        /// (under 1: skills come sooner). Tells are not touched: how long she has to read an attack stays the tier's.
+        /// </summary>
+        public float SkillDamage = 1f, SkillPace = 1f;
+        /// <summary>
         /// The artifacts it wears [DECIDED 2026-12-01 by the student]: a Guardian is made stronger by artifacts exactly
         /// as the player is, and beating it gives one of them. Their flat stats, passives and skills are its own
         /// (PrototypeContent.GearOf): more health, Def, Res and speed, less damage taken, and their skills, used as the

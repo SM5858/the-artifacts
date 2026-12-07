@@ -940,6 +940,34 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.SkillMissed && e.Id == "rings"), Is.True);
         }
 
+        [Test]
+        public void EachGuardianFightsItsOwnWay_TheLionHitsHarder_AndTheScholarCastsSooner()
+        {
+            Assert.That(PrototypeContent.GuardianById("columbia_lion").SkillDamage, Is.EqualTo(1.25f));
+            Assert.That(PrototypeContent.GuardianById("alma_mater").SkillPace, Is.EqualTo(0.75f));
+            var keeper = PrototypeContent.GuardianById("book_keeper");
+            Assert.That((keeper.SkillDamage, keeper.SkillPace), Is.EqualTo((1f, 1f)), "the one of many areas, as it was");
+
+            float FirstCleave(float skillDamage)
+            {
+                var lion = Bare("columbia_lion");
+                lion.SkillDamage = skillDamage;
+                var sim = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "cleave" }, "steady"), seed: 1, lion);
+                Engage(sim);
+                RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "cleave"), 20f);
+                return sim.Events.First(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "cleave").Amount;
+            }
+            Assert.That(FirstCleave(1.25f) / FirstCleave(1f), Is.EqualTo(1.25f).Within(0.01f));
+
+            var scholar = Bare("alma_mater");
+            scholar.SkillPace = 0.75f;
+            var fast = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "bone_spikes" }, "steady"), seed: 1, scholar);
+            Assert.That(fast.SkillInterval, Is.EqualTo(5f * 0.75f).Within(1e-4f));
+            RunUntil(fast, s => s.Phase == GuardianPhase.Tell, 10f);
+            Assert.That(fast.Time, Is.EqualTo(3.75f).Within(0.1f), "its first skill comes a quarter sooner");
+            Assert.That(fast.TellFor(PrototypeContent.Skill("bone_spikes")), Is.EqualTo(Sim(PrototypeContent.StarterBuild, "T3", "steady", "bone_spikes").TellFor(PrototypeContent.Skill("bone_spikes"))), "the tell is the tier's, untouched");
+        }
+
         [TestCase("steady")]
         [TestCase("reactive")]
         [TestCase("aggressive")]

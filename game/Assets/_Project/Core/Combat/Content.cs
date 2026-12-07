@@ -915,6 +915,7 @@ namespace TheArtifacts.Core.Combat
         public static readonly IReadOnlyList<GuardianProfile> Guardians = new[]
         {
             new GuardianProfile { Id = "alma_mater", Name = "Verdigris Scholar", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
+                SkillPace = 0.75f,  // the caster: a quarter less time between its skills
                 Gimmick = GuardianGimmick.OwlWard,
                 Landmark = "Scholar statue", LootPool = AlmaItems, Held = AlmaItems,
                 StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of the scholar's robe. Students say " +
@@ -926,6 +927,7 @@ namespace TheArtifacts.Core.Combat
                     new WeakPoint { Id = "owl", Name = "Owl", FirstAppearance = 12f, Interval = 15f, Duration = 3f, DamageMultiplier = 2f },
                 } },
             new GuardianProfile { Id = "columbia_lion", Name = "Bronze Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
+                SkillDamage = 1.25f,  // the heavy hitter: a quarter more damage from its skills and its own blow
                 Gimmick = GuardianGimmick.Roar,
                 Landmark = "Lion statue", LootPool = LionItems, Held = LionItems,
                 StoryCard = "The lion has stood watch over the campus for more than a century. It keeps no secrets and plays no tricks: " +

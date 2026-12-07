@@ -1269,6 +1269,7 @@ namespace TheArtifacts.PC.Combat
             _playerMotion.Gripping = gripping;
             // A staff is carried and cast with differently from a blade (PlayerMotion).
             _playerMotion.Ranged = build.IsRanged;
+            _playerMotion.HoldStaff(null, Vector3.zero);
             AttachBladeTip();
             if (build.IsRanged) GlowOnStaff();
         }
@@ -1327,6 +1328,8 @@ namespace TheArtifacts.PC.Combat
             // She is at rest and the staff is upright: its head is the top of its bounds.
             var head = new Vector3(bounds.center.x, bounds.max.y - 0.11f * bounds.size.y, bounds.center.z);
             PlayerEffects.WeaponGlow(weapon.transform, head, new Color(0.45f, 0.75f, 1f));
+            // The same head tells PlayerMotion which end of the staff is which (it is turned over as she runs on the campus).
+            _playerMotion.HoldStaff(weapon.transform, weapon.transform.InverseTransformPoint(head));
         }
 
         /// <summary>
