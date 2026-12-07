@@ -11,6 +11,7 @@ What the skills and strategies are like (each skill in `allowed.skills` says its
 - The Guardian's skills come from three places: its `creature_type`, its `nature`, and the artifacts it wears (`source`: "artifact"). An artifact's skill is the Guardian's signature, the same skill the player wins with the artifact.
 - A skill with a long tell and one simple area (a cone, a circle, a line) is the easiest to read. A ring, several hits one after another, and a skill with no area that makes the Guardian's attacks stronger for a time demand more movement and attention.
 - Crowd-control skills (those with `crowd_control`: a slow or a root) deal little damage but set up the next skill: a slowed or rooted player struggles to leave the next area unless they use Evade. Under the Combo strategy, which leads each pair with crowd control, they make the hardest fights.
+- A ring cannot touch a player who stands against the Guardian, inside its hole, and a line is easy to step out of there. Whatever the challenger's build, a caster's as much as a melee one's, bring at least one skill that covers the ground around the Guardian itself (a circle, or a wide cone) whenever `allowed.skills` has one, so that standing against the Guardian is never the safe place. Do not bring two rings.
 - Reactive picks by distance and is the most readable strategy. Aggressive is faster and favours direct blows. Combo chains two skills and is the hardest.
 
 How hard to make it, from `guardian.stat_tier`:
