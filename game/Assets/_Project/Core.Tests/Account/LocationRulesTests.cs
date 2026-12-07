@@ -115,5 +115,29 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(profile.Visits, Is.Empty);
             Assert.That(Progress.IsUnlocked(profile, Lion), Is.False);
         }
+
+        [Test]
+        public void Alerts_AreOfPlaceForWhatAVisitWouldOpen_AndOfTimeForWhatRests()
+        {
+            var profile = new PlayerProfile();
+            var now = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+            // Nothing opened yet: every landmark is worth a notice on coming near.
+            var alerts = LocationRules.Alerts(profile, now);
+            Assert.That(alerts.Count, Is.EqualTo(LocationRules.Places.Count));
+            Assert.That(alerts.All(a => a.AtUtc == null && a.WithinMetres >= LocationRules.LeastAlertRadius && a.WithinMetres >= a.Place.RadiusMetres));
+
+            // Open: no notice. Beaten: a notice when its week is out.
+            Progress.CheckIn(profile, Lion, "gps", now);
+            Assert.That(LocationRules.Alerts(profile, now).Any(a => a.Place.GuardianId == Lion), Is.False);
+            Progress.RecordWin(profile, Lion, new Random(1), now);
+            var resting = LocationRules.Alerts(profile, now.AddDays(1)).Single(a => a.Place.GuardianId == Lion);
+            Assert.That(resting.AtUtc, Is.EqualTo(now + Progress.RevisitAfter));
+            Assert.That(resting.WithinMetres, Is.Zero);
+
+            // The week is out: a notice of place again.
+            var back = LocationRules.Alerts(profile, now.AddDays(8)).Single(a => a.Place.GuardianId == Lion);
+            Assert.That(back.AtUtc, Is.Null);
+            Assert.That(back.WithinMetres, Is.GreaterThan(0));
+        }
     }
 }

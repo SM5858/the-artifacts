@@ -1,0 +1,21 @@
+{
+    "name": "TheArtifacts.Mobile.Editor",
+    "rootNamespace": "TheArtifacts.Mobile.Editor",
+    "references": [
+        "TheArtifacts.Core",
+        "TheArtifacts.Shared",
+        "TheArtifacts.Mobile",
+        "Unity.Notifications"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

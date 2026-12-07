@@ -4,7 +4,9 @@
     "references": [
         "TheArtifacts.Core",
         "TheArtifacts.Shared",
-        "Unity.InputSystem"
+        "TheArtifacts.PC",
+        "Unity.InputSystem",
+        "Unity.Notifications.iOS"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

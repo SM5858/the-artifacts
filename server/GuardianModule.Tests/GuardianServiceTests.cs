@@ -133,7 +133,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo("Timeout"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
             Assert.That(d.LatencyMs, Is.InRange(3000, 4500));
         }
 
@@ -160,8 +160,8 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo(reason));
-            Assert.That(d.StatTier, Is.EqualTo("T3"), "the default Guardian");
-            Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge" }));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge", "fury" }));
         }
 
         [Test]
@@ -182,7 +182,7 @@ namespace GuardianModule.Tests
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
             Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
-            Assert.That(d.StatTier, Is.EqualTo("T3"));
+            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
         }
 
         [Test]
@@ -214,12 +214,36 @@ namespace GuardianModule.Tests
             Assert.That(doc.RootElement.GetProperty("allowed").EnumerateObject().Select(p => p.Name),
                 Is.EquivalentTo(new[] { "skills", "strategies", "skill_count" }));
             Assert.That(doc.RootElement.GetProperty("allowed").GetProperty("skill_count").GetInt32(), Is.EqualTo(5));
-            Assert.That(challenger, Is.EquivalentTo(new[] { "stats", "abilities", "equipped_artifacts", "eased" }));
-            Assert.That(artifact, Is.EquivalentTo(new[] { "id", "name", "slot", "rarity", "trait" }));
+            Assert.That(challenger, Is.EquivalentTo(new[] { "stats", "abilities", "passive", "equipped_artifacts", "eased" }));
+            Assert.That(artifact, Is.EquivalentTo(new[] { "id", "name", "slot", "rarity", "weapon", "trait" }));
 
             var text = model.LastRequest.UserMessage.ToLowerInvariant();
             foreach (var blocked in new[] { "gps", "latitude", "longitude", "location", "inventory", "reward", "email", "player_id" })
                 Assert.That(text, Does.Not.Contain(blocked), blocked);
+        }
+
+        [Test]
+        public async Task Request_ShowsTheSkillsOnHerButtons_HerPassive_AndHerWeapon()
+        {
+            var model = FakeModel.Returning("T2", "steady", "maul", "cleave", "charge", "fury");
+            // A caster's layout as the game sends it: Meteor on R (Ultimate Slash off the buttons), and an artifact's id among them.
+            var keys = new[] { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "FrostField", "staff_of_alma_mater" };
+            await new GuardianService(model).DecideAsync(new[] { "staff_of_alma_mater" }, 0, adaptive: true, guardianId: "columbia_lion", skillIds: keys, passiveSkill: "Meditation");
+
+            using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
+            var challenger = doc.RootElement.GetProperty("challenger");
+            var abilities = challenger.GetProperty("abilities").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString(), a => a.GetProperty("kind").GetString());
+            Assert.That(abilities.Keys, Is.EquivalentTo(new[] { "double_strike", "evade", "lunge", "meteor", "lightning_bolt", "fire_bolt", "frost_field" }));
+            Assert.That(abilities["meteor"], Is.EqualTo("magic ultimate"));
+            Assert.That(challenger.GetProperty("passive").GetProperty("id").GetString(), Is.EqualTo("meditation"));
+            Assert.That(challenger.GetProperty("equipped_artifacts")[0].GetProperty("weapon").GetString(), Is.EqualTo("staff"));
+
+            // With no layout given: the default one, Ultimate Slash and no Meteor, and no passive.
+            await new GuardianService(model).DecideAsync(Geared, 0, adaptive: true);
+            using var plain = JsonDocument.Parse(model.LastRequest.UserMessage);
+            var ids = plain.RootElement.GetProperty("challenger").GetProperty("abilities").EnumerateArray().Select(a => a.GetProperty("id").GetString()).ToArray();
+            Assert.That(ids, Has.Member("ultimate_slash").And.No.Member("meteor"));
+            Assert.That(plain.RootElement.GetProperty("challenger").GetProperty("passive").ValueKind, Is.EqualTo(JsonValueKind.Null));
         }
 
         [Test]
@@ -234,7 +258,7 @@ namespace GuardianModule.Tests
 
             foreach (var id in Geared)
                 Assert.That(traits[id], Is.EqualTo(PrototypeContent.Artifact(id).Description).And.Not.Empty, id);
-            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("name").GetString(), Is.EqualTo("Alma Mater"));
+            Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("name").GetString(), Is.EqualTo("Verdigris Scholar"));
             Assert.That(doc.RootElement.GetProperty("guardian").GetProperty("creature_type").GetString(), Is.EqualTo("undead"));
         }
 

@@ -35,8 +35,10 @@ namespace GuardianModule
 
         /// <param name="attemptsOnThisGuardian">Failed attempts on this Guardian since the last win.</param>
         /// <param name="guardianId">The Guardian being fought; its loot pool sets the easing threshold.</param>
+        /// <param name="skillIds">The skills on her buttons (ability names; anything else is ignored), or null for the default layout.</param>
+        /// <param name="passiveSkill">Her passive skill's name, or null.</param>
         public async Task<GuardianDecision> DecideAsync(string[] equippedArtifactIds, int attemptsOnThisGuardian, bool adaptive,
-            string guardianId = null)
+            string guardianId = null, string[] skillIds = null, string passiveSkill = null)
         {
             guardianId ??= PrototypeContent.Guardian.Id;
             var build = PrototypeContent.Build(equippedArtifactIds ?? Array.Empty<string>());
@@ -45,6 +47,7 @@ namespace GuardianModule
             // and its own scripted setup.
             var space = PrototypeContent.AllowedSpaceFor(build.GearScore, eased, PrototypeContent.GuardianById(guardianId));
             var defaultSetup = PrototypeContent.DefaultSetupFor(guardianId);
+            var fallbackSetup = PrototypeContent.FallbackSetupFor(guardianId);
 
             var decision = new GuardianDecision
             {
@@ -65,7 +68,7 @@ namespace GuardianModule
             // The scripted baseline never eases or speaks; only the adaptive Guardian does.
             decision.Eased = eased;
             decision.Announcement = PrototypeContent.Announcement(build.GearScore, eased);
-            var request = GuardianRequest.Build(GuardianRequest.Snapshot(build, eased), space, PrototypeContent.GuardianById(guardianId));
+            var request = GuardianRequest.Build(GuardianRequest.Snapshot(build, eased, skillIds, passiveSkill), space, PrototypeContent.GuardianById(guardianId));
             decision.SnapshotHash = request.SnapshotHash;
             decision.Model = _model.ModelId;
 
@@ -96,7 +99,7 @@ namespace GuardianModule
                 answer.Proposal = new GuardianSetup(PrototypeContent.TierFor(build.GearScore, eased), answer.Proposal.SkillIds, answer.Proposal.StrategyId);
             decision.ProposedSetup = answer?.Proposal?.ToString();
 
-            var result = GuardianSetupValidator.Decide(answer?.Proposal, timer.Elapsed, space, defaultSetup);
+            var result = GuardianSetupValidator.Decide(answer?.Proposal, timer.Elapsed, space, fallbackSetup);
             Fill(decision, result);
             if (result.UsedFallback) decision.Announcement = null;  // the default Guardian did not adapt
             return decision;
@@ -108,15 +111,16 @@ namespace GuardianModule
         /// Shared by the Cloud Code function and the local stand-in server (tools/LiveEval serve).
         /// </summary>
         public static async Task<GuardianDecision> DecideOrUnavailableAsync(IGuardianModel model, string[] equippedArtifactIds,
-            int attemptsOnThisGuardian, bool adaptive, string guardianId = null)
+            int attemptsOnThisGuardian, bool adaptive, string guardianId = null, string[] skillIds = null, string passiveSkill = null)
         {
             if (model != null || !adaptive)
-                return await new GuardianService(model).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId)
+                return await new GuardianService(model).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive, guardianId, skillIds, passiveSkill)
                     .ConfigureAwait(false);
 
             var d = await new GuardianService(null).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive: false, guardianId)
                 .ConfigureAwait(false);
             d.Adaptive = true;
+            Fill(d, new SetupDecision(PrototypeContent.FallbackSetupFor(d.GuardianId), TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable));
             d.UsedFallback = true;
             d.FallbackReason = nameof(TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable);
             return d;

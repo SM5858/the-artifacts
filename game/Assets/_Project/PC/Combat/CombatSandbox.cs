@@ -30,7 +30,7 @@ namespace TheArtifacts.PC.Combat
         [Tooltip("On: the game loop (sign in, quest list, equipment; the account's build and unlocks). " +
                  "Off: test fights with the build and Guardian below.")]
         [SerializeField] bool accountLoop = true;
-        [Tooltip("On (with the game loop): home is a small walkable Columbia campus built from the campus map, with each " +
+        [Tooltip("On (with the game loop): home is a small walkable campus, with each " +
                  "Guardian at its landmark. Off: home is the quest list.")]
         [SerializeField] bool campusHub = true;
         [Tooltip("Off [DECIDED 2026-11-28, until the mobile check-in exists]: every dungeon is open without a visit. " +
@@ -119,7 +119,8 @@ namespace TheArtifacts.PC.Combat
             Ability.UltimateSlash => "R Ultimate Slash",
             Ability.LightningBolt => "T Lightning",
             Ability.FireBolt => "F Fire Bolt",
-            Ability.ManaBolt => "Mana Bolt",
+            Ability.Meteor => "Meteor",
+            Ability.FrostField => "Frost Field",
             _ => a.ToString(),
         };
 
@@ -160,7 +161,7 @@ namespace TheArtifacts.PC.Combat
         SkillBarSlot _pendingArtifactSkill;
         bool _pendingAutoToggle;
         /// <summary>
-        /// The skill on each of the twelve skill buttons for this fight (Progress.SkillButtonNames; null for none): an
+        /// The skill on each of the ten skill buttons for this fight (Progress.SkillButtonNames; null for none): an
         /// ability's name or an artifact's id, as the player laid them out in the campus skill window (K).
         /// </summary>
         string[] _skillKeys = new string[Progress.SkillButtonNames.Count];
@@ -238,7 +239,7 @@ namespace TheArtifacts.PC.Combat
 
         PlayerProfile Profile => accountLoop ? GameSession.Profile : _testProfile;
 
-        PlayerBuild CurrentBuild => accountLoop ? Progress.Build(GameSession.Profile)
+        PlayerBuild CurrentBuild => _trainingRequested && _trainingProfile != null ? Progress.Build(_trainingProfile) : accountLoop ? Progress.Build(GameSession.Profile).With(Progress.Passive(GameSession.Profile))
             : build == TestBuild.Geared ? PrototypeContent.GearedBuild : PrototypeContent.StarterBuild;
 
         void Start()
@@ -286,6 +287,10 @@ namespace TheArtifacts.PC.Combat
 
         /// <summary>The next fight to start is the training fight (and, once it has started, the one running).</summary>
         bool _trainingRequested;
+        /// <summary>Which part of the training: its second, fought with the staff (ranged), or its first, with the blade.</summary>
+        bool _trainingRanged;
+        /// <summary>The lent gear and the skill buttons of the training fight; her own profile is not touched.</summary>
+        PlayerProfile _trainingProfile;
         /// <summary>The training fight's lessons while it runs; null in every other fight.</summary>
         TrainingFight _training;
         /// <summary>Esc was pressed in the training: until this time a second press skips it.</summary>
@@ -304,6 +309,7 @@ namespace TheArtifacts.PC.Combat
         void StartTraining()
         {
             _trainingRequested = true;
+            LendTrainingGear(false);
             _inMenu = false;
             if (guardianId != TrainingLook)
             {
@@ -316,16 +322,54 @@ namespace TheArtifacts.PC.Combat
             Restart();
         }
 
+        /// <summary>
+        /// What she fights a part of the training with, whatever she owns and wears: the weapon the ring lends her (the
+        /// dagger, then the staff; both hers to keep if she finishes) and the Hunter's Charm, with the skills on their
+        /// usual buttons and, for the staff, a caster's set. So each part uses no more skills than a real fight allows.
+        /// </summary>
+        void LendTrainingGear(bool ranged)
+        {
+            _trainingRanged = ranged;
+            _trainingProfile = new PlayerProfile();
+            foreach (var id in new[] { PrototypeContent.TrainingWeapon(ranged), PrototypeContent.CharmId })
+            {
+                _trainingProfile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+                _trainingProfile.Equipped.Add(id);
+            }
+            if (ranged)
+            {
+                // The staff's training brings a caster's set: Meteor on R, and Frost Field in Lunge's place
+                // [DECIDED 2026-12-07 by the student], so that it too uses no more buttons than a real fight.
+                Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
+                Progress.SetSkillKey(_trainingProfile, Ability.FrostField.ToString(), System.Array.IndexOf(Progress.SkillKeys(_trainingProfile), Ability.Lunge.ToString()));
+            }
+        }
+
         /// <summary>The training is over (won, or skipped): it is not offered again, and she is back on the campus.</summary>
-        void EndTraining(bool finished)
+        /// <param name="wieldStaff">Finished: she chose to carry the staff, not the dagger.</param>
+        void EndTraining(bool finished, bool wieldStaff = false)
         {
             Debug.Log($"training_ended user={GameSession.Account?.Username} finished={finished} lesson={_training?.Number}");
             _trainingRequested = false;
             _training = null;
-            if (accountLoop && GameSession.SignedIn && Progress.FinishTutorial(GameSession.Profile)) _ = GameSession.SaveAsync();
+            var gifts = new List<ArtifactDef>();
+            if (accountLoop && GameSession.SignedIn)
+            {
+                var changed = Progress.FinishTutorial(GameSession.Profile);
+                // The Hunter's Charm she was given in the training goes on, if she finished it and a slot is free.
+                var profile = GameSession.Profile;
+                if (finished && Progress.Owns(profile, PrototypeContent.CharmId) && !profile.Equipped.Contains(PrototypeContent.CharmId)
+                    && Progress.TryEquip(profile, profile.Equipped.Append(PrototypeContent.CharmId)) == null) changed = true;
+                // The gift for finishing: both weapons the ring lent are hers now, and the one she chose is in her hand.
+                if (finished) gifts = Progress.GrantTrainingWeapons(profile, wieldStaff);
+                if (changed || finished) _ = GameSession.SaveAsync();
+            }
             BackToQuests();
-            _hub?.Notify(finished ? "Training complete. The ring is ready, and so are you."
-                : "Training skipped. Press H at any time to see how to play.");
+            _trainingProfile = null;
+            var carried = wieldStaff ? "staff" : "dagger";
+            _hub?.Notify(!finished ? "Training skipped. Its weapons are the gift for finishing it: it stays on the help page (H)."
+                : gifts.Count > 0 ? $"A gift from the ring: the {string.Join(" and the ", gifts.Select(g => g.Name))} {(gifts.Count > 1 ? "are" : "is")} yours to keep. You carry the {carried}; change it any time (I)."
+                : $"Training complete. You carry the {carried}; change it any time (I).");
         }
 
         /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
@@ -361,6 +405,14 @@ namespace TheArtifacts.PC.Combat
         void OpenEveryDungeon()
         {
             if (!GameSession.SignedIn) return;
+            // Profiles saved before 2026-12-06 can hold tens of thousands of these (one a frame, see below): keep one each.
+            var visits = GameSession.Profile.Visits;
+            if (visits.Count > 64)
+            {
+                var kept = new System.Collections.Generic.HashSet<string>();
+                for (var i = visits.Count - 1; i >= 0; i--)
+                    if (visits[i].Source == "auto_unlock" && !kept.Add(visits[i].GuardianId)) visits.RemoveAt(i);
+            }
             var opened = false;
             foreach (var g in PrototypeContent.Guardians)
             {
@@ -368,8 +420,11 @@ namespace TheArtifacts.PC.Combat
                 var waits = !visitRequired && (state == DungeonState.Locked || state == DungeonState.Revisit);
                 var rests = !weeklyRest && state == DungeonState.Resting;
                 if (g.Boss || (!waits && !rests)) continue;  // the boss opens by wins, not visits
-                Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
-                Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source=auto_unlock");
+                // A visit does not reopen a dungeon that rests (Progress.CheckIn: too soon), so with the rest off it is
+                // reopened here; asking for a visit instead added one every frame and never opened it.
+                if (rests) GameSession.Profile.UnlockedGuardians.Add(g.Id);
+                else Progress.CheckIn(GameSession.Profile, g.Id, "auto_unlock", System.DateTime.UtcNow);
+                Debug.Log($"check_in user={GameSession.Account.Username} guardian={g.Id} source={(rests ? "auto_reopen" : "auto_unlock")}");
                 opened = true;
             }
             if (opened) _ = GameSession.SaveAsync();
@@ -400,6 +455,33 @@ namespace TheArtifacts.PC.Combat
                 Destroy(facing.gameObject);
             }
             return statue;
+        }
+
+        /// <summary>How often, on the campus with an online account, the profile is loaded again for what the phone has done.</summary>
+        const float RefreshEvery = 20f;
+        float _nextRefresh;
+
+        /// <summary>
+        /// Loads the profile again and tells of each dungeon a check-in on the phone has opened since. A failure is
+        /// only logged: the profile in hand is kept and the next turn tries again.
+        /// </summary>
+        async void RefreshProfile()
+        {
+            try
+            {
+                var before = GameSession.Profile;
+                var visits = before.Visits.Count;
+                if (!await GameSession.ReloadAsync() || _hub == null) return;
+                var after = GameSession.Profile;
+                foreach (var visit in after.Visits.Skip(visits))
+                {
+                    if (visit.Source != "gps" || before.UnlockedGuardians.Contains(visit.GuardianId) || !after.UnlockedGuardians.Contains(visit.GuardianId)) continue;
+                    var g = PrototypeContent.GuardianById(visit.GuardianId);
+                    Debug.Log($"check_in_received user={GameSession.Account.Username} guardian={visit.GuardianId} source={visit.Source} at={visit.AtUtc}");
+                    if (g != null && _inMenu) _hub.Notify($"You checked in at the {g.Landmark}: {g.Name}'s dungeon is open.");
+                }
+            }
+            catch (System.Exception e) { Debug.LogWarning($"profile_refresh_failed: {e.Message}"); }
         }
 
         /// <summary>The campus: walk, visit a landmark (E), challenge its open dungeon (Enter), equipment (I), quest list (Tab).</summary>
@@ -444,6 +526,11 @@ namespace TheArtifacts.PC.Combat
             if (kb.mKey.wasPressedThisFrame) _hub.FullMap = !_hub.FullMap;
             else if (kb.escapeKey.wasPressedThisFrame) _hub.FullMap = false;
             _hub.Update(kb, Time.deltaTime);
+            if (accountLoop && GameSession.Account.IsOnline && Time.unscaledTime >= _nextRefresh)
+            {
+                _nextRefresh = Time.unscaledTime + RefreshEvery;
+                RefreshProfile();
+            }
             if (kb.iKey.wasPressedThisFrame)
             {
                 _frontEnd.ShowEquipment();
@@ -491,7 +578,9 @@ namespace TheArtifacts.PC.Combat
                 fight = new FightSetup(new GuardianSetup(customTier, customSkills, customStrategy), SetupSource.Scripted, null, null, false, 0);
             else
                 fight = await GameSession.Guardian.ConfigureAsync(new GuardianCall(guardianId, CurrentBuild.Artifacts.Select(a => a.Id),
-                    Progress.FailedAttempts(Profile, guardianId), adaptive: guardianMode == GuardianMode.Adaptive));
+                    Progress.FailedAttempts(Profile, guardianId), adaptive: guardianMode == GuardianMode.Adaptive,
+                    skillIds: accountLoop ? Progress.SkillKeys(Profile) : null,
+                    passiveSkill: accountLoop && Progress.Passive(Profile) != PassiveSkill.None ? Progress.Passive(Profile).ToString() : null));
             if (token != _attemptToken || this == null) return;  // restarted again, or the scene closed, while waiting
 
             _fight = fight;
@@ -510,7 +599,7 @@ namespace TheArtifacts.PC.Combat
             _rewardNotice = null;
             _moveTarget = null;
             _spellTarget = null;
-            _training = _trainingRequested ? new TrainingFight(KeyOf) : null;
+            _training = _trainingRequested ? new TrainingFight(KeyOf, _trainingRanged) : null;
             _sim = new CombatSim(CurrentBuild, fight.Setup, seed, _training != null ? PrototypeContent.TrainingGuardian : PrototypeContent.GuardianById(guardianId))
             {
                 Training = _training?.Rules,
@@ -538,6 +627,7 @@ namespace TheArtifacts.PC.Combat
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
             _skillKeys = FightSkillKeys();
+            if (_training != null) Notice(_trainingRanged ? "The ring lends you a staff now: your skills have changed with it" : "The ring lends you a dagger: finish the training and it is yours, with a staff");
             BuildLoreViews();
             SyncViews();
         }
@@ -552,11 +642,25 @@ namespace TheArtifacts.PC.Combat
             if (kb == null || _inMenu || _sim == null || _fight == null) return;
 
             if (kb.f1Key.wasPressedThisFrame) _debugHud = !_debugHud;
+            if (_training != null && _training.BetweenParts)
+            {
+                // The Echo fell to the blade: after a moment the fight starts again with the staff, for the second part.
+                _training.Update();
+                SyncViews();
+                CollectEvents();
+                if (_training.PartDone)
+                {
+                    LendTrainingGear(true);
+                    Restart();
+                }
+                return;
+            }
             if (_training != null && _sim.Outcome != CombatOutcome.Ongoing)
             {
                 // The training's end leaves no record and gives no reward.
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
-                    EndTraining(finished: true);
+                // She chooses which of the two weapons to carry (both are hers).
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) EndTraining(finished: true, wieldStaff: false);
+                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) EndTraining(finished: true, wieldStaff: true);
                 return;
             }
             if (_sim.Outcome != CombatOutcome.Ongoing)
@@ -606,14 +710,14 @@ namespace TheArtifacts.PC.Combat
                 Notice("Press Esc again to skip the training");
             }
 
-            // Twelve skill buttons, Q W E R T F and 1 2 3 4 C V, each casting the skill the player put on it (her
+            // Ten skill buttons, Q W E R T F and 1 2 3 4, each casting the skill the player put on it (her
             // abilities and her artifacts' skills alike; Combat Spec 3.2); the auto-attack toggle stays on A. Fire Bolt
             // is aimed while its button is held (ReadSpellAim).
             var buttons = SkillButtons(kb);
             for (var i = 0; i < buttons.Length; i++)
             {
                 var id = _skillKeys[i];
-                if (id == null || id == nameof(Ability.FireBolt) || !buttons[i].wasPressedThisFrame) continue;
+                if (id == null || IsAimed(id) || !buttons[i].wasPressedThisFrame) continue;
                 if (System.Enum.TryParse<Ability>(id, out var ability))
                 {
                     if (_pendingAbility == Ability.None) _pendingAbility = ability;
@@ -631,7 +735,7 @@ namespace TheArtifacts.PC.Combat
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                var spell = _pendingAbility == Ability.FireBolt;
+                var spell = IsAimed(_pendingAbility.ToString());
                 _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
                     spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle,
                     // A held item's shot (Holy Arrow) is aimed where the mouse is when its key is pressed.
@@ -649,11 +753,11 @@ namespace TheArtifacts.PC.Combat
             CollectEvents();
         }
 
-        /// <summary>The keys of the twelve skill buttons, in Progress.SkillButtonNames' order.</summary>
+        /// <summary>The keys of the ten skill buttons, in Progress.SkillButtonNames' order.</summary>
         static UnityEngine.InputSystem.Controls.KeyControl[] SkillButtons(Keyboard kb) => new[]
         {
             kb.qKey, kb.wKey, kb.eKey, kb.rKey, kb.tKey, kb.fKey,
-            kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key, kb.cKey, kb.vKey,
+            kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key,
         };
 
         /// <summary>
@@ -662,12 +766,14 @@ namespace TheArtifacts.PC.Combat
         /// </summary>
         string[] FightSkillKeys()
         {
+            if (_training != null && _trainingProfile != null) return Progress.SkillKeys(_trainingProfile);
             if (accountLoop && GameSession.Profile != null) return Progress.SkillKeys(GameSession.Profile);
-            var keys = new string[Progress.SkillButtonNames.Count];
-            for (var i = 0; i < Progress.Abilities.Count; i++) keys[i] = Progress.Abilities[i].ToString();
-            var next = Progress.Abilities.Count;
+            var keys = Progress.SkillKeys(_testProfile);
             foreach (var id in _sim.ArtifactSkillBar)
-                if (id != null && next < keys.Length) keys[next++] = id;
+            {
+                var free = System.Array.FindIndex(keys, 6, k => k == null);
+                if (id != null && free >= 0) keys[free] = id;
+            }
             return keys;
         }
 
@@ -736,27 +842,36 @@ namespace TheArtifacts.PC.Combat
             }
         }
 
+        /// <summary>The spells aimed with the mouse: Fire Bolt (a line), Meteor and Frost Field (a spot).</summary>
+        static readonly Ability[] Aimed = { Ability.FireBolt, Ability.Meteor, Ability.FrostField };
+        static bool IsAimed(string skillId) => Aimed.Any(a => a.ToString() == skillId);
+
         /// <summary>
-        /// Fire Bolt is aimed with the mouse: hold its button (F by default) to see the fireball's line, release to cast at the point under the
-        /// cursor. A cursor on a bookshelf aims at that shelf; on the Guardian while its weak point is out, at the weak point.
-        /// (Lightning Bolt bursts around her and needs no aim.)
+        /// Fire Bolt and Meteor are aimed with the mouse: hold the spell's button to see the fireball's line or the
+        /// meteor's circle, release to cast at the point under the cursor. A cursor on a bookshelf aims at that shelf;
+        /// on the Guardian while its weak point is out, at the weak point. (Lightning Bolt bursts around her and needs no aim.)
         /// </summary>
         void ReadSpellAim(Keyboard kb)
         {
-            var at = System.Array.IndexOf(_skillKeys, nameof(Ability.FireBolt));
-            var key = at >= 0 ? SkillButtons(kb)[at] : null;
+            UnityEngine.InputSystem.Controls.KeyControl KeyFor(Ability a)
+            {
+                var at = System.Array.IndexOf(_skillKeys, a.ToString());
+                return at >= 0 ? SkillButtons(kb)[at] : null;
+            }
             if (_aiming == Ability.None)
             {
-                if (key != null && key.wasPressedThisFrame) _aiming = Ability.FireBolt;
+                foreach (var a in Aimed)
+                    if (KeyFor(a) is { } pressed && pressed.wasPressedThisFrame) { _aiming = a; break; }
                 return;
             }
+            var key = KeyFor(_aiming);
             if ((key != null && key.isPressed) || _pendingAbility != Ability.None) return;
 
             _pendingAbility = _aiming;
             _aiming = Ability.None;
             _pendingAim = MouseFloor();
             _pendingSpellTarget = null;
-            if (_pendingAim is not Vec2 point) return;
+            if (_pendingAim is not Vec2 point || _pendingAbility != Ability.FireBolt) return;  // a meteor falls, and the ground freezes, where it is aimed
             var shelf = _sim.Guardian.LoreTargets
                 .Where(t => !_sim.IsLoreSpent(t.Id) && Vec2.Distance(t.Position, point) <= 2f)
                 .OrderBy(t => Vec2.Distance(t.Position, point))
@@ -1637,11 +1752,24 @@ namespace TheArtifacts.PC.Combat
                     GameAudio.Play(GameAudio.Sound.Clang, 0.6f, 0.2f);
                     break;
                 // Mana Bolt: a light whoosh as it leaves her hand.
-                case CombatEventType.AbilityUsed when e.Id == "ManaBolt":
+                case CombatEventType.AbilityUsed when e.Id == PrototypeContent.CharmId:
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.55f, 0.1f);
                     break;
                 case CombatEventType.AbilityUsed when e.Id == "FireBolt":
                     GameAudio.Play(GameAudio.Sound.Fire, 0.8f, 0.3f);
+                    break;
+                // Meteor: a rush of air as she calls it, and a blast that shakes the view when it lands.
+                case CombatEventType.AbilityUsed when e.Id == "Meteor":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.1f);
+                    break;
+                // Frost Field: the ground freezing over.
+                case CombatEventType.AbilityUsed when e.Id == "FrostField":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.7f, 0.1f);
+                    GameAudio.Play(GameAudio.Sound.Clang, 0.35f, 0.3f);
+                    break;
+                case CombatEventType.MeteorLanded:
+                    GameAudio.Play(GameAudio.Sound.Fire, 1f, 0.1f);
+                    GameAudio.Play(GameAudio.Sound.Crumble, 0.9f, 0.1f);
                     break;
                 // A Guardian skill landing (hit or dodged): the sound of its theme.
                 case CombatEventType.SkillHit:
@@ -1725,6 +1853,7 @@ namespace TheArtifacts.PC.Combat
                     Shake(e.Id == "guardian_auto" ? 0.08f : 0.2f, 0.2f);
                 }
                 if (e.Type == CombatEventType.PlayerKnockedBack) Shake(0.45f, 0.35f);
+                if (e.Type == CombatEventType.MeteorLanded) Shake(0.5f, 0.45f);
                 PlaySound(e);
                 if (e.Type == CombatEventType.GuardianDamaged && e.Amount >= 0.5f)
                 {
@@ -1746,7 +1875,7 @@ namespace TheArtifacts.PC.Combat
                 }
                 if (e.Type == CombatEventType.Enraged) Notice($"{_sim.Guardian.Name} is enraged: faster, and chaining skills!");
                 if (e.Type == CombatEventType.RiftClosing) Notice("The rift is closing in! Its edge burns.");
-                if (e.Type == CombatEventType.Ward) Notice(e.Id == "ward" ? "A ward shields Alma Mater: strike the owl!" : "The ward breaks!");
+                if (e.Type == CombatEventType.Ward) Notice(e.Id == "ward" ? "A ward shields the Scholar: strike the owl!" : "The ward breaks!");
                 if (e.Type == CombatEventType.AbilityRejected) ExplainRejection(e.Id);
                 // The model lunges when a skill lands (hit or dodged) and swings lighter for an auto-attack.
                 if (e.Type == CombatEventType.SkillHit || e.Type == CombatEventType.SkillMissed) _motion?.Strike();
@@ -1787,7 +1916,9 @@ namespace TheArtifacts.PC.Combat
                     CombatEventType.SkillMissed => $"You avoid {Name(e.Id)}",
                     CombatEventType.Evaded => $"  evaded {Name(e.Id)}!",
                     CombatEventType.PlayerStatusApplied => e.Id == "Root" ? $"ROOTED for {e.Amount:0.#}s  (W Evade breaks it)" : $"SLOWED for {e.Amount:0.#}s  (W Evade breaks it)",
-                    CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : "Lightning hit nothing",
+                    CombatEventType.SpellMissed => e.Id == "fire_bolt" ? "Fire Bolt missed" : e.Id == "meteor" ? "Meteor missed" : "Lightning hit nothing",
+                    CombatEventType.AbilityUsed when e.Id == "Meteor" => "METEOR!",
+                    CombatEventType.GuardianDamaged when e.Id == "meteor_burn" => null,
                     CombatEventType.BuffStarted => "Guardian is furious",
                     CombatEventType.AbilityRejected => $"Can't: {e.Id.Replace(":", " - ")}",
                     CombatEventType.AbilityUsed when e.Id == "UltimateSlash" => "ULTIMATE SLASH!",
@@ -1828,7 +1959,7 @@ namespace TheArtifacts.PC.Combat
         static readonly (Ability ability, string name)[] HotbarAbilities =
         {
             (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
-            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Meteor, "Meteor"),
         };
 
         // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
@@ -1891,8 +2022,11 @@ namespace TheArtifacts.PC.Combat
             DrawDamageNumbers();
 
             // Her health and mana, and her skills on their buttons.
+            // Only the skills on a button are shown, in the order of their buttons (of two ultimates, the one on R).
             const float tileW = 80f, tileH = 72f, gap = 8f;
-            var barWidth = HotbarAbilities.Length * tileW + (HotbarAbilities.Length - 1) * gap;
+            var shown = HotbarAbilities.Where(a => System.Array.IndexOf(_skillKeys, a.ability.ToString()) >= 0)
+                .OrderBy(a => System.Array.IndexOf(_skillKeys, a.ability.ToString())).ToArray();
+            var barWidth = Mathf.Max(7, shown.Length) * tileW + (Mathf.Max(7, shown.Length) - 1) * gap;
             var left = w * 0.5f - barWidth * 0.5f;
             var hp = new Rect(left, h - 144f, barWidth, 22f);
             GameUi.Bar(hp, _sim.PlayerHp / _sim.PlayerMaxHp, GameUi.Health, $"HP   {Mathf.Ceil(_sim.PlayerHp):0} / {_sim.PlayerMaxHp:0}");
@@ -1904,9 +2038,13 @@ namespace TheArtifacts.PC.Combat
             GameUi.Shadow(new Rect(auto.x + 32f, auto.y, 160f, 24f), _sim.AutoAttacking ? "Auto-attack on" : "Auto-attack off", GameUi.Label,
                 _sim.AutoAttacking ? GameUi.Good : GameUi.Dim);
 
-            for (var i = 0; i < HotbarAbilities.Length; i++)
+            var passive = _sim.Build.PassiveSkill;
+            if (passive != PassiveSkill.None)
+                GameUi.Shadow(new Rect(left - 204f, hp.y - 1f, 190f, 24f), passive == PassiveSkill.ManaVamp ? "Mana Vamp" : passive.ToString(),
+                    GameUi.With(GameUi.Label, anchor: TextAnchor.MiddleRight), GameUi.Gold);
+            for (var i = 0; i < shown.Length; i++)
             {
-                var (ability, name) = HotbarAbilities[i];
+                var (ability, name) = shown[i];
                 var slot = new Rect(left + i * (tileW + gap), h - 94f, tileW, tileH);
                 var cd = _sim.CooldownRemaining(ability);
                 var spell = ability == Ability.LightningBolt || ability == Ability.FireBolt;
@@ -1915,9 +2053,10 @@ namespace TheArtifacts.PC.Combat
                 var accent = ability switch
                 {
                     Ability.UltimateSlash => new Color(0.95f, 0.72f, 0.2f),
+                    Ability.Meteor => new Color(1f, 0.38f, 0.1f),
                     Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
                     Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
-                    Ability.ManaBolt => new Color(0.6f, 0.55f, 1f),
+                    Ability.FrostField => new Color(0.55f, 0.9f, 1f),
                     _ => new Color(0.55f, 0.72f, 0.9f),
                 };
                 var ready = blocked == null;
@@ -1948,7 +2087,7 @@ namespace TheArtifacts.PC.Combat
                 GameUi.Fill(new Rect(left, h - 16f, barWidth * _sim.GcdRemaining / PlayerRules.GlobalCooldown, 3f), new Color(1f, 1f, 1f, 0.8f), 1.5f);
 
             // Ultimate Slash's moment: a pulsing gold call to press its button while the Guardian is open.
-            if (_sim.Outcome == CombatOutcome.Ongoing && _sim.BlockReason(Ability.UltimateSlash) == null)
+            if (_sim.Outcome == CombatOutcome.Ongoing && KeyOf(Ability.UltimateSlash) != "-" && _sim.BlockReason(Ability.UltimateSlash) == null)
             {
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, 0.7f + 0.3f * Mathf.Sin(Time.time * 10f));
@@ -2006,7 +2145,15 @@ namespace TheArtifacts.PC.Combat
                 GUI.color = old;
             }
 
-            if (_sim.Outcome != CombatOutcome.Ongoing) Result(w, h);
+            if (_training != null && _training.BetweenParts)
+            {
+                // Between the training's two parts: no result, only word of what comes next.
+                var box = new Rect(w * 0.5f - 380f, h * 0.2f, 760f, 96f);
+                GameUi.Panel(box, 0.9f, GameUi.Gold);
+                GUI.Label(new Rect(box.x, box.y + 12f, box.width, 36f), "The Echo falls to your blade", GameUi.With(GameUi.Title, size: 26, anchor: TextAnchor.MiddleCenter));
+                GUI.Label(new Rect(box.x + 24f, box.y + 52f, box.width - 48f, 30f), "The ring calls it up again. Now the staff.", GameUi.With(GameUi.Label, size: 16, anchor: TextAnchor.MiddleCenter));
+            }
+            else if (_sim.Outcome != CombatOutcome.Ongoing) Result(w, h);
 
             if (_helpOpen)
             {
@@ -2030,7 +2177,7 @@ namespace TheArtifacts.PC.Combat
             string body;
             if (_training != null)
                 body = "You know how a fight goes. The Guardians hit harder, and each has a trick of its own.\n" +
-                       "Your Hunter's gear is in your bag: on the campus, press I and put it on before your first fight.";
+                       "The dagger and the staff are both yours. <b>Which will you carry?</b> You can change it any time (I on the campus).";
             else if (won)
                 body = (_reward != null ? $"{(_ending ? "The Origin Sage yields.  " : "")}<b>Reward:</b>  {_reward}\n" : "") +
                        (closed ? $"The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again." : "");
@@ -2041,7 +2188,11 @@ namespace TheArtifacts.PC.Combat
 
             var hints = new List<(string key, string what)>();
             var home = _hub != null ? "Back to campus" : "Quest list";
-            if (_training != null) hints.Add(("Enter", home));
+            if (_training != null)
+            {
+                hints.Add(("1", "The dagger, up close"));
+                hints.Add(("2", "The staff, from afar"));
+            }
             else
             {
                 if (!closed) hints.Add(("R", "Fight again"));

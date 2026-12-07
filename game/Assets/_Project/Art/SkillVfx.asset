@@ -221,6 +221,30 @@ MonoBehaviour:
     Yaw: 0
     Life: 2
     Centered: 0
+  - Key: meteor
+    Prefab: {fileID: 9051401033398571325, guid: 3da3fb39114fdab4fb3de4df5cdcec2f, type: 3}
+    Size: 4
+    Wide: 0
+    Lead: 2.15
+    Yaw: 0
+    Life: 5
+    Centered: 0
+  - Key: frost_field_cast
+    Prefab: {fileID: 7863714610089218405, guid: 083442628455e5741b39cde1fa034414, type: 3}
+    Size: 3.5
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 3.5
+    Centered: 0
+  - Key: frost_field
+    Prefab: {fileID: 3077926854468772179, guid: 5053f477662ada446bcbe7c8363bbceb, type: 3}
+    Size: 2.2
+    Wide: 0
+    Lead: 0
+    Yaw: 0
+    Life: 8
+    Centered: 0
   - Key: lightning_strike
     Prefab: {fileID: 6782213951026193273, guid: a781b6862052b864b860b7b35b4a2e47, type: 3}
     Size: 1

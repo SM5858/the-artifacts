@@ -54,6 +54,8 @@ namespace TheArtifacts.Services
                 { "attemptsOnThisGuardian", call.AttemptsOnThisGuardian },
                 { "adaptive", call.Adaptive },
                 { "guardianId", call.GuardianId },
+                { "skillIds", call.SkillIds },
+                { "passiveSkill", call.PassiveSkill },
             };
             return await CloudCodeService.Instance.CallModuleEndpointAsync<GuardianDecision>(Module, Function, args);
         }

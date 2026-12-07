@@ -8,12 +8,26 @@ namespace TheArtifacts.Core.Account
     {
         public string GuardianId;
         public double Latitude, Longitude;
+        /// <summary>The same place on the campus map (<see cref="CampusGeo"/>).</summary>
+        public double MapX, MapY;
         /// <summary>A visitor within this many metres is at the landmark.</summary>
         public double RadiusMetres;
         /// <summary>A position fix less certain than this (metres) is not taken.</summary>
         public double MaxAccuracyMetres;
         /// <summary>Indoors, where a position fix is poor: the radius and the accuracy allowed are wider.</summary>
         public bool Indoors;
+        /// <summary>The place it belongs to, by which check-ins are gathered on the mobile globe.</summary>
+        public string Region;
+    }
+
+    /// <summary>Something the phone tells the player without being opened (<see cref="LocationRules.Alerts"/>).</summary>
+    public sealed class LandmarkAlert
+    {
+        public LandmarkPlace Place;
+        /// <summary>Told on coming within this many metres of the landmark; 0 for an alert told at a time instead.</summary>
+        public double WithinMetres;
+        /// <summary>Told at this moment (UTC): the landmark's dungeon can be reopened from then. Null for an alert of place.</summary>
+        public DateTime? AtUtc;
     }
 
     public enum LocationResult
@@ -40,21 +54,31 @@ namespace TheArtifacts.Core.Account
         public const double Radius = 50, MaxAccuracy = 50, IndoorRadius = 120, IndoorMaxAccuracy = 100;
 
         /// <summary>
-        /// The prototype's landmarks. Positions are read off a map and are approximate: each is to be checked by
-        /// standing at the landmark with the phone (the check-in screen shows the distance it measures).
+        /// The prototype's landmarks, each a point of the campus map (map units; the statues' own points are
+        /// CampusHub.Landmarks); its position in the world follows by <see cref="CampusGeo"/>. They are approximate: each is to be
+        /// checked by standing at the landmark with the phone (the check-in screen shows the distance it measures).
         /// </summary>
         public static readonly IReadOnlyList<LandmarkPlace> Places = new[]
         {
             // The Alma Mater statue, on the steps of Low Library.
-            Outdoors("alma_mater", 40.80781, -73.96207),
+            At("alma_mater", 513, 566),
             // The Scholars' Lion, by Havemeyer Hall and the Dodge Fitness Center.
-            Outdoors("columbia_lion", 40.80960, -73.96195),
-            // The Columbia bookstore, in Lerner Hall on Broadway at 115th Street.
-            new LandmarkPlace { GuardianId = "book_keeper", Latitude = 40.80685, Longitude = -73.96412, RadiusMetres = IndoorRadius, MaxAccuracyMetres = IndoorMaxAccuracy, Indoors = true },
+            At("columbia_lion", 456, 440),
+            // The Columbia bookstore, in Lerner Hall on Broadway at 115th Street: the middle of the hall, since the store
+            // is inside it (its statue stands outside, by South Field, some 50 m off and well within the indoor radius;
+            // measured from the statue the circle would run into the Alma Mater's).
+            At("book_keeper", 416.5, 764.5, indoors: true),
         };
 
-        static LandmarkPlace Outdoors(string guardianId, double latitude, double longitude) =>
-            new LandmarkPlace { GuardianId = guardianId, Latitude = latitude, Longitude = longitude, RadiusMetres = Radius, MaxAccuracyMetres = MaxAccuracy };
+        static LandmarkPlace At(string guardianId, double mapX, double mapY, bool indoors = false)
+        {
+            var (latitude, longitude) = CampusGeo.ToWorld(mapX, mapY);
+            return new LandmarkPlace
+            {
+                GuardianId = guardianId, Region = "University Campus, New York", MapX = mapX, MapY = mapY, Latitude = latitude, Longitude = longitude, Indoors = indoors,
+                RadiusMetres = indoors ? IndoorRadius : Radius, MaxAccuracyMetres = indoors ? IndoorMaxAccuracy : MaxAccuracy,
+            };
+        }
 
         public static LandmarkPlace PlaceOf(string guardianId)
         {
@@ -100,6 +124,32 @@ namespace TheArtifacts.Core.Account
                 || double.IsNaN(latitude) || double.IsNaN(longitude)) return LocationResult.PoorAccuracy;
             return DistanceMetres(latitude, longitude, place.Latitude, place.Longitude) <= place.RadiusMetres
                 ? LocationResult.InRange : LocationResult.TooFar;
+        }
+
+        /// <summary>The least distance an alert of place is set at: a phone does not watch a smaller circle reliably.</summary>
+        public const double LeastAlertRadius = 100;
+
+        /// <summary>
+        /// What the phone should tell this player unasked [DECIDED 2026-12-03 by the student: a notice when a landmark
+        /// that can be opened is near]: for a landmark whose dungeon a visit would open (never opened, or back after
+        /// its week's rest), a notice on coming near it; for one resting after a win, a notice when its week is out.
+        /// One whose dungeon is open already gets none.
+        /// </summary>
+        public static IReadOnlyList<LandmarkAlert> Alerts(PlayerProfile profile, DateTime utcNow)
+        {
+            var alerts = new List<LandmarkAlert>();
+            foreach (var place in Places)
+                switch (Progress.State(profile, place.GuardianId, utcNow))
+                {
+                    case DungeonState.Locked:
+                    case DungeonState.Revisit:
+                        alerts.Add(new LandmarkAlert { Place = place, WithinMetres = Math.Max(place.RadiusMetres, LeastAlertRadius) });
+                        break;
+                    case DungeonState.Resting when Progress.ReopensAt(profile, place.GuardianId) is DateTime reopens && reopens > utcNow:
+                        alerts.Add(new LandmarkAlert { Place = place, AtUtc = reopens });
+                        break;
+                }
+            return alerts;
         }
 
         /// <summary>

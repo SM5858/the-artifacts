@@ -73,3 +73,6 @@
 __pycache__/
 *.pyc
 .env
+
+# ---- Unity builds (the iOS check-in's Xcode project) ----
+game/Builds/

@@ -37,6 +37,29 @@ namespace TheArtifacts.PC.Game
                       $"artifacts=[{string.Join(",", Profile.Artifacts.Select(a => $"{a.Id}x{a.Count}"))}]");
         }
 
+        /// <summary>The save now on its way (never faulted), and how many saves this session has begun.</summary>
+        static Task _saving = Task.CompletedTask;
+        static int _saves;
+
+        /// <summary>
+        /// Loads the profile again from the account: what the other device has written since (a check-in on the phone,
+        /// a win on the PC). Throws <see cref="AccountException"/> when it cannot be reached; the profile is then kept.
+        /// It never undoes what this device has done: a save on its way is waited for first, and when this device
+        /// saves again (or signs out) while the load is on its way, what was loaded is dropped.
+        /// </summary>
+        /// <returns>Whether the profile was replaced by what was loaded.</returns>
+        public static async Task<bool> ReloadAsync()
+        {
+            if (!SignedIn) return false;
+            var account = Account;
+            await _saving;
+            var saves = _saves;
+            var loaded = await account.LoadProfileAsync();
+            if (Account != account || saves != _saves) return false;
+            Profile = loaded;
+            return true;
+        }
+
         public static void SignOut()
         {
             Account?.SignOut();
@@ -45,9 +68,15 @@ namespace TheArtifacts.PC.Game
         }
 
         /// <summary>Saves the profile; a failure is kept in <see cref="SaveError"/> and retried on the next save.</summary>
-        public static async Task SaveAsync()
+        public static Task SaveAsync()
         {
-            if (!SignedIn) return;
+            if (!SignedIn) return Task.CompletedTask;
+            _saves++;
+            return _saving = Save();
+        }
+
+        static async Task Save()
+        {
             try
             {
                 await Account.SaveProfileAsync(Profile);

@@ -49,6 +49,9 @@ MonoBehaviour:
   - ArtifactId: hunters_boots
     Model: {fileID: 919132149155446097, guid: 19028ec3e254d4702a272b385310ead9, type: 3}
     Material: {fileID: 2100000, guid: 0d5dee7161e6b479b92e2919b519d34a, type: 2}
+  - ArtifactId: hunters_staff
+    Model: {fileID: 919132149155446097, guid: f2765c427be604abdb33cd8de64cad7c, type: 3}
+    Material: {fileID: 2100000, guid: 0507b1414546540c48f6733b3b714071, type: 2}
   - ArtifactId: staff_of_alma_mater
     Model: {fileID: 919132149155446097, guid: 0e76cc1fa2c8943ada39f7b57d855f2f, type: 3}
     Material: {fileID: 2100000, guid: b6c9f541999ba4f9db1d10adacd2ee84, type: 2}

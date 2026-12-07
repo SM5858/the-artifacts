@@ -25,7 +25,13 @@ namespace LiveEval
         {
             public string Name;
             public string[] Artifacts;
+            /// <summary>The skills on her buttons (null: the default layout, with Ultimate Slash) and her passive skill (null: none).</summary>
+            public string[] Skills;
+            public string Passive;
         }
+
+        static readonly string[] MeleeSkills = { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", "FrostField" };
+        static readonly string[] CasterSkills = { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "FrostField" };
 
         static readonly BuildCase[] Builds =
         {
@@ -33,6 +39,14 @@ namespace LiveEval
             new BuildCase { Name = "geared", Artifacts = new[] { "wreath_of_alma_mater", "columbia_lions_fang", "columbia_blue_robe" } },
             new BuildCase { Name = "bookstore", Artifacts = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" } },
             new BuildCase { Name = "mythic", Artifacts = new[] { "columbia_lions_pelt", "staff_of_alma_mater" } },
+            // Pairs at one tier each, alike in strength and unlike in how they fight (2026-12-06, the student: does the agent
+            // answer a ranged build differently from a melee one?). T2: gear score 5 and 4. T3: 8 and 9.
+            new BuildCase { Name = "melee_t2", Artifacts = new[] { "columbia_lions_fang", "columbia_blue_robe" }, Skills = MeleeSkills, Passive = "Momentum" },
+            new BuildCase { Name = "ranged_t2", Artifacts = new[] { "staff_of_alma_mater" }, Skills = CasterSkills, Passive = "Meditation" },
+            new BuildCase { Name = "melee_t3", Artifacts = new[] { "sage_sword", "columbia_lions_pelt" }, Skills = MeleeSkills, Passive = "Momentum" },
+            new BuildCase { Name = "ranged_t3", Artifacts = new[] { "staff_of_alma_mater", "wreath_of_alma_mater", "columbia_blue_robe" }, Skills = CasterSkills, Passive = "Meditation" },
+            // One who mixes blade and spell, at T2 (gear score 5): the Fang and the Robe as melee_t2, with Mana Vamp.
+            new BuildCase { Name = "mixed_t2", Artifacts = new[] { "columbia_lions_fang", "columbia_blue_robe" }, Skills = MeleeSkills, Passive = "ManaVamp" },
         };
 
         static readonly int[] Attempts = { 0, 2, 5 };
@@ -126,7 +140,7 @@ namespace LiveEval
 
                     var (build, attempts, guardian) = cells[i % cells.Length];
                     var timer = Stopwatch.StartNew();
-                    var decision = await new GuardianService(model).DecideAsync(build.Artifacts, attempts, adaptive: true, guardian);
+                    var decision = await new GuardianService(model).DecideAsync(build.Artifacts, attempts, adaptive: true, guardian, build.Skills, build.Passive);
                     timer.Stop();
 
                     // A call without usage (timeout, error) is charged the worst case, so the budget holds (BUG-QA-01).

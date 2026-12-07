@@ -21,17 +21,30 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void StarterGear_IsStandardGeneralItems_WithNoTraitAndNoGearScore()
+        public void Meteor_WithTheBestGeneralItems_StaysUnderTheSameBurstCap()
+        {
+            // Eight top Masterpieces with every point in Intelligence, as the Strength case above; Meteor does not crit.
+            var intelligence = PrototypeContent.StarterBuild.Intelligence + ItemBudget.EquipmentSlots * ItemBudget.MasterpieceMaxPoints;
+            var hit = PlayerRules.MeteorBaseDamage + PlayerRules.MeteorCoefficient * intelligence;
+            Assert.That(hit, Is.LessThanOrEqualTo(ItemBudget.MaxBurstShareOfLowestTier * PrototypeContent.Tier("T1").MaxHp), $"meteor {hit:0}");
+        }
+
+        [Test]
+        public void StarterGear_IsStandardGeneralItems_WithNoTraitButTheCharmsSkill_AndNoGearScore()
         {
             Assert.That(PrototypeContent.StarterItemIds, Is.Not.Empty);
-            foreach (var id in PrototypeContent.StarterItemIds)
+            foreach (var id in PrototypeContent.BeginnerItemIds)
             {
                 var item = PrototypeContent.Artifact(id);
                 Assert.That(item.General, Is.EqualTo(GeneralGrade.Standard), id);
-                Assert.That(item.Trait, Is.Empty, id);
+                if (id == PrototypeContent.CharmId) Assert.That(item.Trait.Single().Mode, Is.EqualTo(TraitMode.EquipmentSkill), "the Charm holds Mana Bolt");
+                else Assert.That(item.Trait, Is.Empty, id);
                 Assert.That(ItemBudget.Points(item), Is.EqualTo(ItemBudget.Points(GeneralGrade.Standard)), id);
             }
-            Assert.That(PrototypeContent.StarterItemIds.Select(id => PrototypeContent.Artifact(id).Slot), Is.Unique);
+            // One item a slot, except her hand: a blade or a staff, whichever she chooses to fight with.
+            var slots = PrototypeContent.BeginnerItemIds.Select(id => PrototypeContent.Artifact(id).Slot).ToList();
+            Assert.That(slots.Where(slot => slot != ArtifactSlot.RightHand), Is.Unique);
+            Assert.That(slots.Count(slot => slot == ArtifactSlot.RightHand), Is.EqualTo(2), "the dagger and the staff");
             Assert.That(PrototypeContent.Build(PrototypeContent.WithStarterGear()).GearScore, Is.Zero, "general items do not move the Guardian's tier band");
             Assert.That(PrototypeContent.Artifacts.Any(a => a.IsGeneral), Is.False);
             Assert.That(PrototypeContent.Guardians.SelectMany(g => g.LootPool).Intersect(PrototypeContent.StarterItemIds), Is.Empty);
@@ -40,9 +53,9 @@ namespace TheArtifacts.Core.Tests.Combat
         [Test]
         public void WithStarterGear_FillsOnlyTheSlotsTheArtifactsLeaveEmpty()
         {
-            Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots" }));
+            Assert.That(PrototypeContent.WithStarterGear(), Is.EqualTo(new[] { "hunters_dagger", "hunters_vest", "hunters_boots", "hunters_charm" }));
             Assert.That(PrototypeContent.WithStarterGear("columbia_lions_fang", "columbia_blue_robe"),
-                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_boots" }), "the dagger in her left hand");
+                Is.EqualTo(new[] { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_boots", "hunters_charm" }), "the dagger in her left hand");
 
             var bare = PrototypeContent.StarterBuild;
             var worn = PrototypeContent.Build(PrototypeContent.WithStarterGear());

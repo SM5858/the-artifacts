@@ -146,11 +146,47 @@ namespace TheArtifacts.Core.Account
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             var renamed = RenameItems(profile);
-            if (profile.StarterGearGranted) return renamed;
+            // Each change to the starter gear raises this; an account that was handed an earlier set is handed what it
+            // lacks of today's (the Charm, 2026-12-06) and keeps what it has (the dagger, and a staff, from when the
+            // weapons were starter gear).
+            if (profile.StarterGearGranted && profile.StarterGearSet >= StarterGearVersion) return renamed;
             foreach (var id in PrototypeContent.StarterItemIds)
                 if (!Owns(profile, id)) profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
             profile.StarterGearGranted = true;
+            profile.StarterGearSet = StarterGearVersion;
             return true;
+        }
+
+        const int StarterGearVersion = 6;
+
+        /// <summary>
+        /// The gift for finishing the training [DECIDED 2026-12-06 by the student; one training with both weapons
+        /// since 2026-12-07]: the dagger and the staff it lent (PrototypeContent.TrainingWeapon) become hers, and the
+        /// one she chose at its end goes into her hand, if that is empty or holds the other of the two. Choosing the
+        /// staff before she has ever arranged her skills also gives her a caster's set: Meteor on R, and Frost Field
+        /// in Lunge's place. Returns the items given now (none if she had them already).
+        /// </summary>
+        public static List<ArtifactDef> GrantTrainingWeapons(PlayerProfile profile, bool wieldStaff)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            var both = new[] { PrototypeContent.TrainingWeapon(false), PrototypeContent.TrainingWeapon(true) };
+            var given = new List<ArtifactDef>();
+            foreach (var id in both)
+            {
+                if (Owns(profile, id)) continue;
+                profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+                given.Add(PrototypeContent.Artifact(id));
+            }
+            var chosen = PrototypeContent.TrainingWeapon(wieldStaff);
+            if (!profile.Equipped.Contains(chosen)
+                && !profile.Equipped.Any(e => !both.Contains(e) && PrototypeContent.Artifact(e).Slot is ArtifactSlot.RightHand or ArtifactSlot.LeftHand))
+                TryEquip(profile, profile.Equipped.Where(e => !both.Contains(e)).Append(chosen));
+            if (wieldStaff && profile.Equipped.Contains(chosen) && profile.SkillKeys.Count == 0)
+            {
+                SetSkillKey(profile, Ability.Meteor.ToString(), UltimateButton);
+                SetSkillKey(profile, Ability.FrostField.ToString(), Array.IndexOf(SkillKeys(profile), Ability.Lunge.ToString()));
+            }
+            return given;
         }
 
         // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
@@ -188,14 +224,31 @@ namespace TheArtifacts.Core.Account
 
         // ---------------- Skill buttons [DECIDED 2026-11-30 by the student: she chooses which button casts which skill] ----------------
 
-        /// <summary>The twelve skill buttons, in the order <see cref="SkillKeys"/> lists them.</summary>
-        public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4", "C", "V" };
+        /// <summary>
+        /// The ten skill buttons, in the order <see cref="SkillKeys"/> lists them [DECIDED 2026-12-07 by the student:
+        /// fixed for now at Q W E R T F for her own skills and 1 2 3 4 for her items' skills; with more skills than
+        /// buttons she gives one up to bring another. More buttons may come when there are many more skills].
+        /// </summary>
+        public static readonly IReadOnlyList<string> SkillButtonNames = new[] { "Q", "W", "E", "R", "T", "F", "1", "2", "3", "4" };
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt).</summary>
+        /// <summary>The first of the buttons for her items' skills (the 1 key); the buttons before it are for her own.</summary>
+        public const int FirstItemButton = 6;
+
+        /// <summary>
+        /// The R button [DECIDED 2026-12-06 by the student]: it takes only an ultimate skill (<see cref="IsUltimate"/>),
+        /// and an ultimate goes nowhere else, so she brings one ultimate to a fight: the one she has put on R.
+        /// </summary>
+        public const int UltimateButton = 3;
+
+        /// <summary>Whether a skill on the buttons (an ability's name, or an artifact's id) is an ultimate. No artifact's skill is one today.</summary>
+        public static bool IsUltimate(string skillId) =>
+            Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
+
+        /// <summary>Her own abilities, in their default button order (Q W E R T F); Frost Field, one more than the buttons hold, and Meteor, the second ultimate, wait off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
-            Ability.ManaBolt,
+            Ability.FrostField, Ability.Meteor,
         };
 
         /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>
@@ -203,10 +256,16 @@ namespace TheArtifacts.Core.Account
             profile.Equipped.Where(id => PrototypeContent.Artifact(id).Trait.Any(p => p.Mode == TraitMode.EquipmentSkill))
                 .Take(PlayerRules.SkillBarSize);
 
+        /// <summary>Every skill she has: her abilities, then her equipped artifacts' skills.</summary>
+        static List<string> Skills(PlayerProfile profile) =>
+            Abilities.Select(a => a.ToString()).Concat(ArtifactSkills(profile)).ToList();
+
         /// <summary>
         /// The skill on each button now, null for an empty one: the saved layout, without skills she no longer has (an
-        /// artifact taken off) and with every skill she has and has not placed put on a free button (her abilities from
-        /// Q, an artifact's skill from 1). Every skill always has a button, so none can be lost by rearranging.
+        /// artifact taken off), and with every skill she has and has not placed put on a free button (her abilities from
+        /// Q, an artifact's skill from 1). R holds only an ultimate and an ultimate sits only on R: of two ultimates one
+        /// is on R (the first, until she chooses) and the other is off the buttons (<see cref="SkillsOff"/>); any other
+        /// skill has a button as long as one of its own kind's is free.
         /// </summary>
         public static string[] SkillKeys(PlayerProfile profile)
         {
@@ -217,37 +276,86 @@ namespace TheArtifacts.Core.Account
             for (var i = 0; i < keys.Length && i < profile.SkillKeys.Count; i++)
             {
                 var id = profile.SkillKeys[i];
-                if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)) keys[i] = id;
+                if (!string.IsNullOrEmpty(id) && (abilities.Contains(id) || artifacts.Contains(id)) && !keys.Contains(id)
+                    && ButtonRefusal(id, i) == null) keys[i] = id;  // also mends a layout saved before these rules
             }
-            void Place(string id, int from)
+            // Her own skills go on Q W E (R) T F and her items' skills on 1 2 3 4, and neither on the other's
+            // [DECIDED 2026-12-07 by the student]: a skill that finds its buttons full waits off them.
+            var own = new[] { 0, 1, 2, 4, 5 };
+            var items = new[] { 6, 7, 8, 9 };
+            void Place(string id, int[] order)
             {
                 if (keys.Contains(id)) return;
-                for (var n = 0; n < keys.Length; n++)
+                if (IsUltimate(id))
                 {
-                    var i = (from + n) % keys.Length;
+                    if (keys[UltimateButton] == null) keys[UltimateButton] = id;
+                    return;
+                }
+                foreach (var i in order)
+                {
                     if (keys[i] != null) continue;
                     keys[i] = id;
                     return;
                 }
             }
-            foreach (var id in abilities) Place(id, 0);
-            foreach (var id in artifacts) Place(id, abilities.Count);
+            foreach (var id in abilities) Place(id, own);
+            foreach (var id in artifacts) Place(id, items);
             return keys;
         }
 
         /// <summary>
-        /// Puts a skill on a button (0–11). The skill that was there takes the button this one came from, so the two
-        /// swap. Returns null on success, or why it was refused.
+        /// Why a skill cannot go on a button, or null when it can: an ultimate goes only on R and R takes only an
+        /// ultimate; her own skills go on Q W E R T F and her items' skills on 1 2 3 4.
+        /// </summary>
+        public static string ButtonRefusal(string skillId, int button)
+        {
+            if (IsUltimate(skillId) != (button == UltimateButton))
+                return IsUltimate(skillId) ? "An ultimate skill goes on R." : "Only an ultimate skill can go on R.";
+            var own = Enum.TryParse<Ability>(skillId, out _);
+            if (own != (button < FirstItemButton))
+                return own ? "Your own skills go on Q W E R T F." : "An item's skill goes on 1, 2, 3 or 4.";
+            return null;
+        }
+
+        /// <summary>The skills she has that are on no button: the ultimate she has not chosen, and any skill that found its buttons full (Frost Field, until she gives another up for it).</summary>
+        public static List<string> SkillsOff(PlayerProfile profile)
+        {
+            var keys = SkillKeys(profile);
+            return Skills(profile).Where(id => !keys.Contains(id)).ToList();
+        }
+
+        /// <summary>
+        /// Puts a skill on a button (0–9), if it may go there (<see cref="ButtonRefusal"/>). It swaps with the skill
+        /// there, or, coming from off the buttons, takes its place, and that one comes off the buttons. Returns null
+        /// on success, or why it was refused.
         /// </summary>
         public static string SetSkillKey(PlayerProfile profile, string skillId, int button)
         {
             var keys = SkillKeys(profile);
             if (button < 0 || button >= keys.Length) return "No such skill button.";
+            if (!Skills(profile).Contains(skillId)) return "You do not have that skill.";
+            var refusal = ButtonRefusal(skillId, button);
+            if (refusal != null) return refusal;
             var from = Array.IndexOf(keys, skillId);
-            if (from < 0) return "You do not have that skill.";
-            (keys[from], keys[button]) = (keys[button], keys[from]);
+            if (from >= 0) (keys[from], keys[button]) = (keys[button], keys[from]);
+            else keys[button] = skillId;
             profile.SkillKeys = keys.Select(k => k ?? "").ToList();
             return null;
+        }
+
+        // ---------------- The passive skill [DECIDED 2026-12-06 by the student: one at a time, chosen in the skill window] ----------------
+
+        /// <summary>The passive skills she can choose from: all three from the start.</summary>
+        public static readonly IReadOnlyList<PassiveSkill> Passives = new[] { PassiveSkill.Meditation, PassiveSkill.ManaVamp, PassiveSkill.Momentum };
+
+        /// <summary>The passive skill she has chosen (none until she chooses).</summary>
+        public static PassiveSkill Passive(PlayerProfile profile) =>
+            Enum.TryParse<PassiveSkill>(profile?.PassiveSkill, out var passive) ? passive : PassiveSkill.None;
+
+        public static void SetPassive(PlayerProfile profile, PassiveSkill passive)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            profile.PassiveSkill = passive == PassiveSkill.None ? "" : passive.ToString();
         }
 
         /// <summary>Gives items whose id changed (PrototypeContent.RenamedItemIds) their new id. Returns true if any did.</summary>

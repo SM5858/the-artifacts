@@ -23,7 +23,7 @@ namespace TheArtifacts.PC.Editor
         public const string PlayerModelPath = "Assets/_Project/Art/Models/Player/player.fbx";
         /// <summary>Worn artifacts (tools/blender/prepare_artifact.py), one FBX per artifact id, posed in the player's rest space.</summary>
         public const string ArtifactModelsRoot = "Assets/_Project/Art/Models/Artifacts";
-        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "staff_of_alma_mater", "columbia_lions_pelt",
+        static readonly string[] ArtifactModelIds = { "columbia_lions_fang", "columbia_blue_robe", "hunters_dagger", "hunters_vest", "hunters_boots", "hunters_staff", "staff_of_alma_mater", "columbia_lions_pelt",
             // The Origin Sage's staff and sword: the player's (a boss reward), and his own at his size, posed in his
             // hands (CombatSandbox.GuardianWeapons; they wear the player's items' materials).
             "sage_staff", "sage_sword", "boss_sage_staff", "boss_sage_sword" };
@@ -39,7 +39,7 @@ namespace TheArtifacts.PC.Editor
             ("StoneFloor", 10f), ("OakWood", 1f), ("GolemStone", 1f), ("AgedBronze", 1f), ("DarkBronze", 1f), ("Verdigris", 1f),
             // Generated Guardian models' own texture sets (UV-mapped, so no tiling): tools/blender/prepare_generated.py.
             ("AlmaMater", 1f), ("ColumbiaLion", 1f), ("BookKeeper", 1f), ("Player", 1f),
-            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
+            ("ColumbiaLionsFang", 1f), ("ColumbiaBlueRobe", 1f), ("HuntersDagger", 1f), ("HuntersVest", 1f), ("HuntersBoots", 1f), ("HuntersStaff", 1f), ("StaffOfAlmaMater", 1f), ("ColumbiaLionsPelt", 1f),
             ("OriginSage", 1f), ("SageStaff", 1f), ("SageSword", 1f),
         };
 
@@ -128,6 +128,23 @@ namespace TheArtifacts.PC.Editor
             set.Evade = Clip("Evade_F");
             set.Hit = Clip("Hit01");
             set.Death = Clip("Die");
+            // Spells cast with a staff take their moves from the Mage pack when it is in the project too [2026-12-08,
+            // the student: livelier casting]: a thrust for Fire Bolt, a sweeping lunge for Lightning, a hand to the
+            // ground for Frost Field, and the staff raised high from a crouch for Meteor.
+            if (AssetDatabase.IsValidFolder(MageClips))
+                set.StaffCasts = new (string Skill, string Clip, float Speed)[]
+                    {
+                        ("FireBolt", "Attack_Up_01", 1.7f), ("LightningBolt", "Skill_03", 2f),
+                        ("FrostField", "Skill_04", 2.2f), ("Meteor", "Skill_05", 1.5f),
+                    }
+                    .Select(c =>
+                    {
+                        var clip = AssetDatabase.FindAssets($"{c.Clip} t:AnimationClip", new[] { MageClips }).Select(AssetDatabase.GUIDToAssetPath)
+                            .Select(AssetDatabase.LoadAssetAtPath<AnimationClip>).FirstOrDefault(a => a != null && a.name == c.Clip);
+                        if (clip != null) InPlace(clip, false);
+                        else Debug.LogWarning($"Player spell clip not found: {c.Clip} in {MageClips}");
+                        return new PlayerClipSet.SpellClip { SkillId = c.Skill, Clip = clip, Speed = c.Speed };
+                    }).ToArray();
             EditorUtility.SetDirty(set);
             Debug.Log($"Player clips set from {DualSwordClips} ({(set.Usable ? "in use" : "idle or run missing: not used")}).");
             return set;
@@ -266,6 +283,13 @@ namespace TheArtifacts.PC.Editor
             // The player's Fire Bolt: in flight, and where it ends.
             ("fire_bolt", FxA + "Essentials Fire/Prefabs/Ranged/Red/Projectile_Orb", 1f, 0f, 0f, 0f, 0f, false),
             ("fire_bolt_hit", FxA + "Essentials Fire/Prefabs/AoE/Explotion_Nova", 1.3f, 0f, 0f, 0f, 2f, false),
+            // The player's Meteor (2026-12-06, the student: the one made in code looked too weak): a rune of fire on
+            // the marked spot while the meteor is on its way, and a pillar of fire where it lands (2.15 s in).
+            ("meteor", FxA + "Essentials Fire/Prefabs/Complex_VFXs/Rune_Aoe/Rune_Aoe", 4f, 0f, 2.15f, 0f, 5f, false),
+            // The player's Frost Field (2026-12-06, the student: the one made in code did not look natural): a burst
+            // of ice as the ground freezes, and the frozen ground for as long as it lasts.
+            ("frost_field_cast", FxA + "Ice and Water pack/Ice/Ice_Nova", 3.5f, 0f, 0f, 0f, 3.5f, false),
+            ("frost_field", FxA + "Ice and Water pack/Ice/Frozen_ground", 2.2f, 0f, 0f, 0f, 8f, false),
             // The player's Lightning Bolt (Realistic Lightning VFX, Hovl Studio; 2026-12-03): a bolt from the sky,
             // several round its circle and one onto the Guardian when it is inside. (It began as a dome of arcs over
             // the circle; the student had it fall from above.)

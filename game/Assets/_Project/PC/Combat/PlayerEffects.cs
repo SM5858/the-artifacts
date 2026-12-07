@@ -333,7 +333,7 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>An unlit additive material that takes vertex colors (particles, trails).</summary>
-        internal static Material Additive(Texture texture)
+        public static Material Additive(Texture texture)
         {
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (shader == null) shader = Shader.Find("Sprites/Default");
@@ -356,7 +356,7 @@ namespace TheArtifacts.PC.Combat
         }
 
         /// <summary>A round, soft-edged white dot for the particles.</summary>
-        internal static Texture2D SoftDot(int size)
+        public static Texture2D SoftDot(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[size * size];

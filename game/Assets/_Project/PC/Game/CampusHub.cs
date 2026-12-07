@@ -12,10 +12,10 @@ namespace TheArtifacts.PC.Game
 {
     /// <summary>
     /// The campus hub [DECIDED 2026-11-28 by the student, for the core-loop recording]: a small walkable Columbia
-    /// Morningside campus built at run time from the university's campus map (StreamingAssets/campus_map.png, cropped
-    /// to the main campus between 120th and 114th Streets, with the map's blue building plans painted over as paving and
-    /// its green lawns painted as grass; tools/campus_map.md). The map lies on the ground; each building is a stone box
-    /// on its footprint with its name on the roof. Each Guardian stands as
+    /// Morningside campus built at run time on a drawing of its ground (StreamingAssets/campus_map.png: the campus
+    /// between 120th and 114th Streets, its paving, lawns and the streets round it, drawn by tools/campus_map/draw_ground.py;
+    /// our own drawing since 2026-12-04, the university.s map until then; tools/campus_map.md). It lies on the ground; each building is a stone box
+    /// on its footprint, without a name. Each Guardian stands as
     /// a statue at its landmark, with a ring and a beam of light showing whether its dungeon is locked, open, or resting.
     /// The quest list stays as the fallback (Tab).
     /// </summary>
@@ -341,7 +341,7 @@ namespace TheArtifacts.PC.Game
             ground.AddComponent<MeshFilter>().sharedMesh = MapGrid(texture);
             ground.AddComponent<MeshRenderer>().sharedMaterials = grounds;
 
-            // The modelled buildings, when they are in the build; otherwise (and for the rest) a box with its name on the roof.
+            // The modelled buildings, when they are in the build; otherwise (and for the rest) a plain box (no names: the buildings are scenery [DECIDED 2026-12-04 by the student]).
             var lowLibrary = false;
             foreach (var b in Buildings)
             {
@@ -353,16 +353,14 @@ namespace TheArtifacts.PC.Game
                 var go = new GameObject(b.name);
                 go.transform.SetParent(_root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildingMesh(b.x0, b.y0, b.x1, b.y1, b.height);
-                // Roofs in the wall stone [DECIDED 2026-11-28: the map's blue is only map colouring]; the name lies on top.
+                // Roofs in the wall stone [DECIDED 2026-11-28: the map's blue is only map colouring].
                 var wall = BuildingMaterial("LimestoneLight", lit);
                 go.AddComponent<MeshRenderer>().sharedMaterials = new[] { wall, wall };
                 _blocked.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
                 _buildings.Add(Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1));
-                var label = RoofLabel(b.name, b.x0, b.y0, b.x1, b.y1, b.height);
-                _structures.Add(new Structure { Root = go, Label = label, Map = Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1) });
+                _structures.Add(new Structure { Root = go, Map = Rect.MinMaxRect(b.x0, b.y0, b.x1, b.y1) });
                 var ground0 = BaseHeight(b.x0, b.y0, b.x1, b.y1);
                 Raise(go.transform, ground0);
-                if (label != null) Raise(label.transform, ground0);
             }
             // Low Library's dome (the box version).
             var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -441,7 +439,7 @@ namespace TheArtifacts.PC.Game
         /// <summary>Something on campus a battle's arena can take in: a building (cut into pieces) or a prop (whole).</summary>
         sealed class Structure
         {
-            public GameObject Root, Label;
+            public GameObject Root;
             public Rect Map;
             public bool Prop;
         }
@@ -599,7 +597,6 @@ namespace TheArtifacts.PC.Game
                 var min = new Vector2(Mathf.Min(a.x, b.x), Mathf.Min(a.z, b.z));
                 var max = new Vector2(Mathf.Max(a.x, b.x), Mathf.Max(a.z, b.z));
                 if (!RectTouchesCircle(min, max, radius)) continue;
-                if (st.Label != null && st.Label.activeSelf) { st.Label.SetActive(false); _hiddenObjects.Add(st.Label); }
                 if (st.Prop)
                 {
                     _obstacles.Add((min, max));
@@ -950,6 +947,26 @@ namespace TheArtifacts.PC.Game
         public void LateUpdate(Camera camera, PlayerProfile profile, float dt, bool showcase = false)
         {
             UpdateArrow(hidden: showcase || profile == null);
+            ShowStates(profile);
+
+            // Follow her from behind and above, turned and zoomed by the player (OrbitCamera); straight on for the equipment page.
+            var turn = Quaternion.Euler(0f, _yaw, 0f);
+            var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + turn * Vector3.forward * 2f;
+            var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f)
+                : _player.position + Quaternion.Euler(_pitch, _yaw, 0f) * new Vector3(0f, 0f, -_distance);
+            if (!_cameraPlaced)
+            {
+                camera.transform.position = target;
+                _cameraPlaced = true;
+            }
+            camera.transform.position = Vector3.SmoothDamp(camera.transform.position, target, ref _cameraVelocity, 0.15f, Mathf.Infinity, dt);
+            camera.transform.rotation = Quaternion.Slerp(camera.transform.rotation,
+                Quaternion.LookRotation(lookAt - camera.transform.position), 1f - Mathf.Exp(-20f * dt));
+        }
+
+        /// <summary>Each landmark's ring and light show its dungeon's state (locked, open, resting) for this profile.</summary>
+        public void ShowStates(PlayerProfile profile)
+        {
             var pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * 3f);
             foreach (var mark in _landmarks)
             {
@@ -968,21 +985,49 @@ namespace TheArtifacts.PC.Game
                 mark.BeamTransform.localScale = new Vector3(1.4f * swell, 20f, 1.4f * swell);
                 mark.SplashTransform.localScale = new Vector3(9f * swell, 9f * swell, 1f);
             }
-
-            // Follow her from behind and above, turned and zoomed by the player (OrbitCamera); straight on for the equipment page.
-            var turn = Quaternion.Euler(0f, _yaw, 0f);
-            var lookAt = showcase ? _player.position + new Vector3(0.6f, -0.05f, 0f) : _player.position + turn * Vector3.forward * 2f;
-            var target = showcase ? lookAt + new Vector3(0f, 0.3f, -4f)
-                : _player.position + Quaternion.Euler(_pitch, _yaw, 0f) * new Vector3(0f, 0f, -_distance);
-            if (!_cameraPlaced)
-            {
-                camera.transform.position = target;
-                _cameraPlaced = true;
-            }
-            camera.transform.position = Vector3.SmoothDamp(camera.transform.position, target, ref _cameraVelocity, 0.15f, Mathf.Infinity, dt);
-            camera.transform.rotation = Quaternion.Slerp(camera.transform.rotation,
-                Quaternion.LookRotation(lookAt - camera.transform.position), 1f - Mathf.Exp(-20f * dt));
         }
+
+        // ---------------- For the mobile map, which shows this campus under a position from the phone ----------------
+
+        /// <summary>
+        /// Where she stands at a map point: on the ground there, at the height her transform is kept at. A point inside
+        /// a building or a pedestal is moved out to its nearest edge.
+        /// </summary>
+        public Vector3 Stand(float x, float y)
+        {
+            var p = new Vector2(x, y);
+            foreach (var block in _blocked) p = PushOut(p, block, BodyRadius / MetresPerUnit);
+            return _root.TransformPoint(Local(p.x, p.y)) + Vector3.up * (1f + HeightAt(p.x, p.y) + StepLift(p.x, p.y));
+        }
+
+        /// <summary>The foot of a Guardian's statue in the world, or null when it has none here.</summary>
+        public Vector3? LandmarkPosition(string guardianId)
+        {
+            foreach (var mark in _landmarks) if (mark.GuardianId == guardianId) return mark.Position;
+            return null;
+        }
+
+        /// <summary>The landmark to show as the one she is at (its ring burns steadily), or null.</summary>
+        public void Mark(string guardianId) => Nearby = guardianId;
+
+        /// <summary>Does a building stand in the way of a look from one point of the world to another (a camera above, her below)?</summary>
+        public bool Hidden(Vector3 from, Vector3 to)
+        {
+            const int steps = 24;
+            for (var i = 1; i < steps; i++)
+            {
+                var p = Vector3.Lerp(from, to, (float)i / steps);
+                var m = ToMap(p);
+                var height = _root.InverseTransformPoint(p).y;
+                foreach (var b in Buildings)
+                    // A few metres over the traced height, for the roofs of the modelled ones.
+                    if (m.x > b.x0 && m.x < b.x1 && m.y > b.y0 && m.y < b.y1 && height < BaseHeight(b.x0, b.y0, b.x1, b.y1) + b.height + 5f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The middle of the campus, on the ground: Low Library's steps.</summary>
+        public Vector3 Middle => _root.TransformPoint(Local(512f, 545f));
 
         string _notice;
         float _noticeUntil;
@@ -1048,7 +1093,7 @@ namespace TheArtifacts.PC.Game
                 var build = Progress.Build(profile);
                 var top = new Rect(16f, 16f, 330f, 62f);
                 GameUi.Panel(top, 0.8f);
-                GUI.Label(new Rect(30f, 20f, 300f, 28f), "Morningside Campus", GameUi.With(GameUi.Title, size: 20));
+                GUI.Label(new Rect(30f, 20f, 300f, 28f), "University Campus", GameUi.With(GameUi.Title, size: 20));
                 GUI.Label(new Rect(30f, 48f, 300f, 22f),
                     $"{GameSession.Account?.Username}   ·   gear score {build.GearScore}   ·   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", GameUi.Small);
             }
@@ -1081,8 +1126,6 @@ namespace TheArtifacts.PC.Game
             GameUi.Strip(help);
             var x = help.x + 18f;
             foreach (var (key, what) in hints) x += GameUi.KeyHint(x, help.y + 6f, key, what);
-            GUI.Label(new Rect(w - 330f, h - 22f, 322f, 18f), "Map: Columbia University Morningside campus map (2015)",
-                _credit ??= GameUi.With(GameUi.Small, size: 12, color: GameUi.Faint, anchor: TextAnchor.MiddleRight));
 
             if (Nearby == null || profile == null) return;
             var guardian = PrototypeContent.GuardianById(Nearby);
@@ -1103,7 +1146,7 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(panel.x + 28f + keyWidth, panel.y, textWidth + 8f, panel.height), prompt, GameUi.Center);
         }
 
-        GUIStyle _plateName, _plateState, _credit;
+        GUIStyle _plateName, _plateState;
 
         static string RestingText(PlayerProfile profile, string guardianId)
         {
@@ -1245,7 +1288,7 @@ namespace TheArtifacts.PC.Game
         static Vector2 Uv(float x, float y) =>
             new Vector2((x - CropLeft) / (CropRight - CropLeft), 1f - (y - CropTop) / (CropBottom - CropTop));
 
-        /// <summary>A box on a footprint: stone walls (submesh 0) and the map on its roof (submesh 1), so its name shows from above.</summary>
+        /// <summary>A box on a footprint: stone walls (submesh 0) and its roof (submesh 1).</summary>
         static Mesh BuildingMesh(float x0, float y0, float x1, float y1, float height)
         {
             var up = Vector3.up * height;
@@ -1395,40 +1438,6 @@ namespace TheArtifacts.PC.Game
                 }
             }
             return _buildingMaterials[key] = m;
-        }
-
-        static Font _font;
-
-        /// <summary>The building's name lying flat on its roof, reading from the south (the camera); along a long, narrow building.</summary>
-        GameObject RoofLabel(string name, float x0, float y0, float x1, float y1, float height)
-        {
-            _font ??= Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (_font == null) return null;
-            float width = (x1 - x0) * MetresPerUnit, depth = (y1 - y0) * MetresPerUnit;
-            var centre = Local((x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
-            // Low Library's dome fills the middle of its roof: put the name by its south edge.
-            if (name == "Low Library") centre.z -= depth * 0.5f - 3f;
-            var go = new GameObject(name + " Label");
-            go.transform.SetParent(_root, false);
-            var text = go.AddComponent<TextMesh>();
-            text.text = name;
-            text.font = _font;
-            text.fontSize = 64;
-            text.characterSize = 0.3f;
-            text.anchor = TextAnchor.MiddleCenter;
-            text.alignment = TextAlignment.Center;
-            text.color = new Color(0.18f, 0.16f, 0.14f);
-            var renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = _font.material;
-            var along = depth > width * 1.5f;
-            go.transform.localPosition = centre + Vector3.up * (height + 0.02f);
-            go.transform.localRotation = Quaternion.Euler(90f, along ? -90f : 0f, 0f);
-            // Shrink to fit the roof (a margin either side); never grow past the base size.
-            var size = renderer.bounds.size;
-            var length = along ? size.z : size.x;
-            var room = (along ? depth : width) * 0.85f;
-            if (length > room && length > 1e-3f) go.transform.localScale = Vector3.one * (room / length);
-            return go;
         }
 
         /// <summary>The particle shader multiplies by vertex colour; built-in primitives have none, so give this one white.</summary>

@@ -5,10 +5,10 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt }
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField }  // ManaBolt: no longer hers to cast (an item's skill since 2026-12-06); it names the bolt in flight
 
     /// <summary>
-    /// The six artifact skill bar slots, on keys 1, 2, 3, 4, C, V (Combat Spec 3.2). The player chooses which
+    /// The six artifact skill bar slots (Combat Spec 3.2); the four with a button are cast from 1, 2, 3, 4. The player chooses which
     /// equipped artifact's skill sits in each slot; artifact skills that do not fit cannot be used.
     /// </summary>
     public enum SkillBarSlot { None, Slot1, Slot2, Slot3, Slot4, Slot5, Slot6 }
@@ -69,6 +69,12 @@ namespace TheArtifacts.Core.Combat
         public float GuardianHpFloor, PlayerHpFloor;
         /// <summary>Seconds added to the Guardian's recovery after each skill: a longer opening to learn Ultimate Slash in.</summary>
         public float LongerRecovery;
+        /// <summary>While held (<see cref="GuardianHolds"/>), it still walks after her: no skill and no blow. For the lessons fought from afar.</summary>
+        public bool GuardianWalks;
+        /// <summary>Mana she gets back each second on top of her own, so a lesson on spells is not spent waiting.</summary>
+        public float ExtraMpRegen;
+        /// <summary>Her skills' cooldowns are this share of their length (1: as in a fight), so a missed spell can soon be tried again.</summary>
+        public float CooldownScale = 1f;
     }
 
     public enum CombatEventType
@@ -97,6 +103,8 @@ namespace TheArtifacts.Core.Combat
         LoreTriggered,
         /// <summary>A spell of another element hit a lore target and did nothing; Id is "target:ability".</summary>
         LoreNoEffect,
+        /// <summary>A meteor of the player's struck the ground (whether or not it hit); Amount is its radius.</summary>
+        MeteorLanded,
         /// <summary>A Guardian skill threw the player back; Id is the skill, Amount the distance.</summary>
         PlayerKnockedBack,
         /// <summary>A Guardian skill put crowd control on the player; Id is the status (Slow, Root), Amount its duration.</summary>
@@ -225,6 +233,8 @@ namespace TheArtifacts.Core.Combat
         float CooldownReduction => PlayerRules.Rating(Stat(StatKind.Agility));
         public float PlayerMp { get; private set; }
         public float PlayerMaxMp => Build.MaxMp;
+        /// <summary>MP she regenerates a second now: her own and her items', and half as much again with Meditation.</summary>
+        public float MpRegen => Build.MpRegen * (Build.PassiveSkill == PassiveSkill.Meditation ? PlayerRules.MeditationRegen : 1f);
         public float GcdRemaining { get; private set; }
         public float GuardRemaining { get; private set; }
         /// <summary>Crowd control on the player (Guardian Frost Wave, Binding Glyph): seconds left of each.</summary>
@@ -258,7 +268,8 @@ namespace TheArtifacts.Core.Combat
         /// <summary>What the Guardian has from the artifacts it wears (PrototypeContent.GearOf).</summary>
         public PrototypeContent.GuardianGear Gear { get; }
         /// <summary>Its move speed now: the artifacts' Speed, and a speed buff (Beast Form) while it lasts.</summary>
-        public float GuardianMoveSpeed => GuardianRules.MoveSpeed * (1f + Gear.Speed / 100f) * (Time < _speedBuffEnd ? _speedBuff : 1f);
+        public float GuardianMoveSpeed => GuardianRules.MoveSpeed * (1f + Gear.Speed / 100f) * (Time < _speedBuffEnd ? _speedBuff : 1f)
+            * (GuardianOnFrost ? PlayerRules.FrostFieldSlow : 1f);
         float _speedBuffEnd = float.NegativeInfinity, _speedBuff = 1f;
         /// <summary>The arena's radius at the start of this fight: the Guardian's own, or the usual one.</summary>
         public float ArenaRadius => Guardian.ArenaRadius > 0f ? Guardian.ArenaRadius : GuardianRules.ArenaRadius;
@@ -316,7 +327,7 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.ManaBolt, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.Meteor, 0f }, { Ability.FrostField, 0f },
         };
         float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
         Vec2 _knockDir;
@@ -547,6 +558,7 @@ namespace TheArtifacts.Core.Combat
             else if (_strikes.Count == 0) MovePlayer(input.Move, dt);
             LandStrikes();
             UpdateWielded();
+            UpdateMeteors();
             UpdateProjectiles(dt);
             UpdateArena(dt);
             if (CheckEnd()) return;
@@ -575,7 +587,7 @@ namespace TheArtifacts.Core.Combat
             SlowRemaining = Math.Max(0f, SlowRemaining - dt);
             RootRemaining = Math.Max(0f, RootRemaining - dt);
             _playerAutoTimer = Math.Max(0f, _playerAutoTimer - dt);
-            PlayerMp = Math.Min(Build.MaxMp, PlayerMp + PlayerRules.MpRegenPerSecond * dt);
+            PlayerMp = Math.Min(Build.MaxMp, PlayerMp + (MpRegen + (Training?.ExtraMpRegen ?? 0f)) * dt);
             foreach (var key in _equipmentCooldowns.Keys.ToArray())
                 _equipmentCooldowns[key] = Math.Max(0f, _equipmentCooldowns[key] - dt);
             _damageTakenBuffs.RemoveAll(b => b.End <= Time);
@@ -727,12 +739,14 @@ namespace TheArtifacts.Core.Combat
             return away.LengthSquared > 1e-8f ? GuardianPosition + away.Normalized() * r : GuardianPosition - GuardianFacing * r;
         }
 
-        static bool IsSpell(Ability ability) => ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.ManaBolt;
+        static bool IsSpell(Ability ability) =>
+            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.Meteor || ability == Ability.FrostField;
 
         static (float ManaCost, float Range) SpellCost(Ability ability) => ability switch
         {
             Ability.FireBolt => (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange),
-            Ability.ManaBolt => (PlayerRules.ManaBoltManaCost, PlayerRules.ManaBoltRange),
+            Ability.Meteor => (PlayerRules.MeteorManaCost, PlayerRules.MeteorRange),
+            Ability.FrostField => (PlayerRules.FrostFieldManaCost, PlayerRules.FrostFieldRange),
             _ => (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange),
         };
 
@@ -743,7 +757,7 @@ namespace TheArtifacts.Core.Combat
         public string BlockReason(Ability ability, string target = null)
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
-            if (ability == Ability.ManaBolt) target = null;  // no element: it always goes for the Guardian
+            if (ability == Ability.FrostField) target = null;  // no element: never at a lore target
             if (CooldownRemaining(ability) > 0f) return "cooldown";
             if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
@@ -767,14 +781,13 @@ namespace TheArtifacts.Core.Combat
                 }
                 // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
                 else if (ability == Ability.LightningBolt && DistanceToGuardian > PlayerRules.LightningBoltRadius) return "range";
-                else if (ability == Ability.ManaBolt && DistanceToGuardian > PlayerRules.ManaBoltRange) return "range";
             }
             return null;
         }
 
         void TryUse(Ability ability, string target = null)
         {
-            if (!IsSpell(ability) || ability == Ability.ManaBolt || (target != null && FindWeakPoint(target) != null)) target = null;
+            if (!IsSpell(ability) || ability == Ability.FrostField || (target != null && FindWeakPoint(target) != null)) target = null;
             var reason = BlockReason(ability, target);
             if (reason != null)
             {
@@ -864,8 +877,11 @@ namespace TheArtifacts.Core.Combat
             {
                 _autoHitAt = -1f;
                 if (InMeleeRange && !IsKnockedDown)
+                {
                     DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
                         stagger: PlayerRules.AutoStagger);
+                    MeleeHitLanded();
+                }
                 else Emit(CombatEventType.AbilityRejected, "AutoAttack:range", 0f);
             }
             for (var i = 0; i < _strikes.Count;)
@@ -904,6 +920,24 @@ namespace TheArtifacts.Core.Combat
                     break;
             }
             _aimedWeakPoint = aimed;
+            MeleeHitLanded();
+        }
+
+        /// <summary>
+        /// A melee blow of hers has landed (an auto-attack, one of Double Strike's cuts, Lunge; Ultimate Slash's blows
+        /// do not count): what her passive skill gives for it.
+        /// </summary>
+        void MeleeHitLanded()
+        {
+            if (Build.PassiveSkill == PassiveSkill.ManaVamp)
+                PlayerMp = Math.Min(Build.MaxMp, PlayerMp + PlayerRules.ManaVampPerHit);
+            else if (Build.PassiveSkill == PassiveSkill.Momentum)
+            {
+                foreach (var key in _cooldowns.Keys.ToArray())
+                    if (!PlayerRules.IsUltimate(key)) _cooldowns[key] = Math.Max(0f, _cooldowns[key] - PlayerRules.MomentumSeconds);
+                foreach (var key in _equipmentCooldowns.Keys.ToArray())
+                    _equipmentCooldowns[key] = Math.Max(0f, _equipmentCooldowns[key] - PlayerRules.MomentumSeconds);
+            }
         }
 
         void Perform(Ability ability, string target)
@@ -951,22 +985,116 @@ namespace TheArtifacts.Core.Combat
                     _cooldowns[ability] = Cooldown(ability, PlayerRules.FireBoltCooldown);
                     break;
 
-                case Ability.ManaBolt:
-                    // A bolt of plain mana that flies after the Guardian: no aim, no element (lore targets ignore it).
-                    PlayerMp -= PlayerRules.ManaBoltManaCost;
-                    var toward = GuardianPosition - PlayerPosition;
-                    _projectiles.Add(new SpellProjectile
-                    {
-                        Id = ++_nextProjectileId, Kind = Ability.ManaBolt, Position = PlayerPosition, Aim = _aimedWeakPoint,
-                        Direction = toward.LengthSquared > 1e-6f ? toward.Normalized() : -GuardianFacing,
-                    });
-                    _cooldowns[ability] = Cooldown(ability, PlayerRules.ManaBoltCooldown);
+                case Ability.Meteor:
+                {
+                    // The marked spot: the aimed point (no farther than its range), else where the Guardian stands.
+                    PlayerMp -= PlayerRules.MeteorManaCost;
+                    var spot = target != null ? FindLoreTarget(target).Position : _hasAim ? _aimInput : GuardianPosition;
+                    var reach = spot - PlayerPosition;
+                    if (reach.Length > PlayerRules.MeteorRange) spot = PlayerPosition + reach.Normalized() * PlayerRules.MeteorRange;
+                    _meteors.Add(new MeteorFall { Id = ++_nextMeteorId, Position = spot, Radius = PlayerRules.MeteorRadius, PlacedAt = Time, HitTime = Time + PlayerRules.MeteorDelay });
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.MeteorCooldown);
                     break;
+                }
+
+                case Ability.FrostField:
+                {
+                    // The ground freezes at once at the aimed point (no farther than its range), else under the Guardian.
+                    PlayerMp -= PlayerRules.FrostFieldManaCost;
+                    var spot = _hasAim ? _aimInput : GuardianPosition;
+                    var reach = spot - PlayerPosition;
+                    if (reach.Length > PlayerRules.FrostFieldRange) spot = PlayerPosition + reach.Normalized() * PlayerRules.FrostFieldRange;
+                    _frost.Add(new FrozenGround { Id = ++_nextMeteorId, Position = spot, Radius = PlayerRules.FrostFieldRadius, Until = Time + PlayerRules.FrostFieldSeconds });
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.FrostFieldCooldown);
+                    break;
+                }
             }
 
             GcdRemaining = PlayerRules.GlobalCooldown;
             Emit(CombatEventType.AbilityUsed, ability.ToString(), 0f);
             FireTraits(TraitTrigger.AbilityUsed, ability, 0f, inRecovery);
+        }
+
+        // ---------------- Meteor ----------------
+
+        /// <summary>A meteor on its way down: where it will land, how wide, and when.</summary>
+        public sealed class MeteorFall
+        {
+            public int Id { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float PlacedAt { get; internal set; }
+            public float HitTime { get; internal set; }
+        }
+
+        /// <summary>Ground a meteor has struck, burning until <see cref="Until"/>.</summary>
+        public sealed class BurningGround
+        {
+            public int Id { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float Until { get; internal set; }
+            internal float NextTick;
+        }
+
+        /// <summary>Ground frozen by Frost Field until <see cref="Until"/>: the Guardian on it walks slowly.</summary>
+        public sealed class FrozenGround
+        {
+            public int Id { get; internal set; }
+            public Vec2 Position { get; internal set; }
+            public float Radius { get; internal set; }
+            public float Until { get; internal set; }
+        }
+
+        readonly List<FrozenGround> _frost = new List<FrozenGround>();
+        public IReadOnlyList<FrozenGround> Frost => _frost;
+        /// <summary>The Guardian stands on frozen ground and walks at PlayerRules.FrostFieldSlow of its speed.</summary>
+        public bool GuardianOnFrost
+        {
+            get
+            {
+                foreach (var f in _frost) if (f.Until > Time && OnGround(f.Position, f.Radius)) return true;
+                return false;
+            }
+        }
+
+        readonly List<MeteorFall> _meteors = new List<MeteorFall>();
+        readonly List<BurningGround> _burning = new List<BurningGround>();
+        int _nextMeteorId;
+        public IReadOnlyList<MeteorFall> Meteors => _meteors;
+        public IReadOnlyList<BurningGround> Burning => _burning;
+
+        bool OnGround(Vec2 centre, float radius) => Vec2.Distance(GuardianPosition, centre) <= radius + Guardian.BodyRadius;
+
+        void UpdateMeteors()
+        {
+            _frost.RemoveAll(f => f.Until <= Time);
+            for (var i = 0; i < _meteors.Count;)
+            {
+                var m = _meteors[i];
+                if (m.HitTime > Time + 1e-6f) { i++; continue; }
+                _meteors.RemoveAt(i);
+                Emit(CombatEventType.MeteorLanded, "meteor", m.Radius);
+                foreach (var t in Guardian.LoreTargets)
+                    if (!IsLoreSpent(t.Id) && t.Element == Element.Fire && Vec2.Distance(t.Position, m.Position) <= m.Radius)
+                        HitLore(t, Element.Fire, Ability.Meteor);
+                if (OnGround(m.Position, m.Radius))
+                    DamageGuardian(PlayerRules.MeteorBaseDamage + PlayerRules.MeteorCoefficient * PlayerIntelligence, "meteor", DamageType.Magic,
+                        stagger: PlayerRules.MeteorStagger, element: Element.Fire);
+                else Emit(CombatEventType.SpellMissed, "meteor", 0f);
+                _burning.Add(new BurningGround { Id = m.Id, Position = m.Position, Radius = m.Radius, Until = Time + PlayerRules.MeteorBurnSeconds, NextTick = Time + PlayerRules.MeteorBurnTick });
+            }
+            for (var i = _burning.Count - 1; i >= 0; i--)
+            {
+                var b = _burning[i];
+                while (b.NextTick <= Time + 1e-6f && b.NextTick <= b.Until + 1e-6f)
+                {
+                    b.NextTick += PlayerRules.MeteorBurnTick;
+                    if (OnGround(b.Position, b.Radius))
+                        DamageGuardian(PlayerRules.MeteorBurnCoefficient * PlayerIntelligence, "meteor_burn", DamageType.Magic, element: Element.Fire);
+                }
+                if (b.Until <= Time) _burning.RemoveAt(i);
+            }
         }
 
         /// <summary>Where a spell is aimed: the input's floor point, else the lore target, else the Guardian.</summary>
@@ -1142,7 +1270,7 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>The ability's cooldown (a trait may replace the base), shortened by Agility.</summary>
         float Cooldown(Ability ability, float baseCooldown) =>
-            (Build.Passive(TraitEffectKind.SetCooldown, ability)?.Value ?? baseCooldown) * (1f - CooldownReduction);
+            (Build.Passive(TraitEffectKind.SetCooldown, ability)?.Value ?? baseCooldown) * (1f - CooldownReduction) * (Training?.CooldownScale ?? 1f);
 
         /// <param name="standing">No movement input this tick: a swing that is due may dash in. While the player moves
         /// (dodging) or the Guardian is telegraphing a skill, auto-attack never pulls her in.</param>
@@ -1164,6 +1292,7 @@ namespace TheArtifacts.Core.Combat
             }
             DamageGuardian(PlayerRules.AutoCoefficient * PlayerStrength, "auto", DamageType.Physical, canCrit: true,
                 stagger: PlayerRules.AutoStagger);
+            MeleeHitLanded();
             _playerAutoTimer = PlayerRules.AutoSwing;
         }
 
@@ -1406,6 +1535,17 @@ namespace TheArtifacts.Core.Combat
                 case TraitEffectKind.UseSkill:
                     UseWielded(artifact, effect.Skill);
                     break;
+                case TraitEffectKind.ManaBolt:
+                {
+                    // A bolt of plain mana that flies after the Guardian: no aim, no element (lore targets ignore it).
+                    var toward = GuardianPosition - PlayerPosition;
+                    _projectiles.Add(new SpellProjectile
+                    {
+                        Id = ++_nextProjectileId, Kind = Ability.ManaBolt, Position = PlayerPosition, Aim = _aimedWeakPoint,
+                        Direction = toward.LengthSquared > 1e-6f ? toward.Normalized() : -GuardianFacing,
+                    });
+                    break;
+                }
                 case TraitEffectKind.StatBuff:
                     // Casting it again while it runs restarts it; it does not stack with itself.
                     _statBuffs.RemoveAll(b => b.Stat == effect.Stat);
@@ -1480,6 +1620,7 @@ namespace TheArtifacts.Core.Combat
                     {
                         // Held by the lesson: it stands and waits, and its next skill is not owed for the time it stood.
                         _nextSkillTime = Math.Max(_nextSkillTime, Time + _strategy.Interval);
+                        if (Training.GuardianWalks) Chase(dt);
                         break;
                     }
                     if (TryGimmick()) break;

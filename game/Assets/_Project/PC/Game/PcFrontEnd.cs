@@ -50,7 +50,7 @@ namespace TheArtifacts.PC.Game
         public bool Welcoming => _startTraining != null && GameSession.SignedIn && !_busy && (_page == Page.None || _page == Page.Quests)
             && _card == null && Progress.NeedsTutorial(GameSession.Profile);
 
-        /// <summary>The welcome card's first button (Enter): the training fight.</summary>
+        /// <summary>The welcome card's first button (Enter): the training fight, with the blade and then with the staff.</summary>
         public void BeginTraining()
         {
             _page = Home;
@@ -170,16 +170,18 @@ namespace TheArtifacts.PC.Game
         void WelcomeCard(float w, float h)
         {
             GameUi.Veil(w, h, 0.55f);
-            var r = new Rect(w * 0.5f - 310f, h * 0.5f - 170f, 620f, 340f);
+            var r = new Rect(w * 0.5f - 340f, h * 0.5f - 190f, 680f, 380f);
             GameUi.Panel(r, 0.97f, GameUi.Gold);
             GUI.Label(new Rect(r.x, r.y + 22f, r.width, 44f), "Welcome, Traveler", GameUi.With(_bigTitle, size: 34));
             GameUi.Fill(new Rect(r.x + 60f, r.y + 72f, r.width - 120f, 1f), GameUi.GoldDim);
             GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
                 "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
                 "studies whoever comes to take it.\n\n" +
-                "Before you face one, the ring can call up an echo of the Lion to practise on. It takes about two minutes.", _centreBody);
-            if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 260f, 44f), "Begin training   (Enter)", primary: true)) BeginTraining();
-            if (GameUi.Button(new Rect(r.center.x + 50f, r.yMax - 70f, 180f, 44f), "Skip   (Esc)")) SkipTraining();
+                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you its weapons: " +
+                "first a <b>blade</b>, to fight up close, then a <b>staff</b>, to fight from afar. Finish the training and both " +
+                "are yours, and you choose which to carry. It takes about five minutes, and stays on the help page (H).", _centreBody);
+            if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 250f, 44f), "Start the training   (Enter)", primary: true)) BeginTraining();
+            if (GameUi.Button(new Rect(r.center.x + 40f, r.yMax - 70f, 190f, 44f), "Skip   (Esc)")) SkipTraining();
         }
 
         static readonly (string id, string name)[] HelpSkills =
@@ -190,7 +192,7 @@ namespace TheArtifacts.PC.Game
             (nameof(Ability.UltimateSlash), "Ultimate Slash: only while it glows green"),
             (nameof(Ability.LightningBolt), "Lightning: a burst around you"),
             (nameof(Ability.FireBolt), "Fire Bolt: hold, aim with the mouse, release"),
-            (nameof(Ability.ManaBolt), "Mana Bolt: a weak bolt that always lands"),
+            (nameof(Ability.FrostField), "Frost Field: hold, mark the ground, release; it slows the Guardian"),
         };
 
         /// <summary>
@@ -203,10 +205,9 @@ namespace TheArtifacts.PC.Game
             GameUi.Panel(r, 0.97f);
             GameUi.Header(r, "How to Play");
             var close = GameUi.Button(new Rect(r.xMax - 156f, r.y + 14f, 136f, 32f), inFight ? "Resume   (H)" : "Close   (H)");
-            if (!inFight && _startTraining != null && GameUi.Button(new Rect(r.xMax - 336f, r.y + 14f, 170f, 32f), "Replay training"))
+            if (!inFight && _startTraining != null)
             {
-                _page = Home;
-                _startTraining();
+                if (GameUi.Button(new Rect(r.xMax - 322f, r.y + 14f, 156f, 32f), "Training")) BeginTraining();
             }
             var heading = _cardTitle;
             float x = r.x + 28f, y = r.y + 70f;
@@ -560,7 +561,7 @@ namespace TheArtifacts.PC.Game
 
         // ---------------- Skill window (K) ----------------
 
-        // Skills [DECIDED 2026-11-30 by the student]: the twelve skill buttons with the skill on each. Drag a skill onto
+        // Skills [DECIDED 2026-11-30 by the student]: the ten skill buttons with the skill on each. Drag a skill onto
         // another button to cast it from there in the next fight; the skill that was on that button takes the one it
         // came from. Her abilities and her equipped artifacts' skills share the same buttons.
         static readonly Dictionary<string, (string name, string text)> AbilityText = new Dictionary<string, (string, string)>
@@ -571,7 +572,15 @@ namespace TheArtifacts.PC.Game
             [nameof(Ability.UltimateSlash)] = ("Ultimate Slash", "A storm of blows. Only while the Guardian is open after its attack (it glows green)."),
             [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
             [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
-            [nameof(Ability.ManaBolt)] = ("Mana Bolt", "A bolt of plain mana that follows the Guardian and always lands. Weak, cheap, quick to cast again. No element."),
+            [nameof(Ability.FrostField)] = ("Frost Field", "Hold the button, mark a spot with the mouse, release: the ground there freezes for five seconds, and a Guardian on it walks at half speed. No damage: it keeps the Guardian off her, or under a meteor. Costs MP."),
+            [nameof(Ability.Meteor)] = ("Meteor", "Hold the button, mark a spot with the mouse, release: two seconds later a meteor falls there. A very heavy blow of fire if the Guardian is still in the circle, nothing if it has walked out; the ground then burns. Costs much MP."),
+        };
+        // The passive skill [DECIDED 2026-12-06 by the student]: one at a time, chosen here.
+        static readonly Dictionary<PassiveSkill, (string name, string text)> PassiveText = new Dictionary<PassiveSkill, (string, string)>
+        {
+            [PassiveSkill.Meditation] = ("Meditation", "Mana comes back half as fast again: her own and what her items regenerate. For a caster."),
+            [PassiveSkill.ManaVamp] = ("Mana Vamp", "Each melee hit that lands gives 4 MP (an auto-attack, Double Strike's cuts, Lunge; not Ultimate Slash's blows). For one who fights with blade and spell."),
+            [PassiveSkill.Momentum] = ("Momentum", "Each melee hit that lands takes half a second off every cooldown that is running, except an ultimate's. For a fighter."),
         };
         const float KeyTile = 104f;
         /// <summary>The skill under the pressed mouse button, and the one being dragged (after it moved a little).</summary>
@@ -583,12 +592,12 @@ namespace TheArtifacts.PC.Game
             var profile = GameSession.Profile;
             var keys = Progress.SkillKeys(profile);
             var e = Event.current;
-            var panel = new Rect(screen.center.x - 360f, screen.center.y - 230f, 720f, 460f);
+            var panel = new Rect(screen.center.x - 360f, screen.center.y - 300f, 720f, 600f);
             GameUi.Panel(panel, 0.94f);
             GameUi.Header(panel, "Skills");
             if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
-                "Drag a skill onto the button you want. The next fight uses this layout.", _small);
+                "Drag a skill onto a button: your own on Q W E T F, one ultimate on R, an item's on 1 to 4. A skill dropped on a full button replaces it.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
             var tiles = new Rect[keys.Length];
@@ -599,21 +608,68 @@ namespace TheArtifacts.PC.Game
                 tiles[i] = r;
                 var over = r.Contains(e.mousePosition);
                 var target = _skillDragging != null && over;
-                GameUi.Slot(r, target ? new Color(0.2f, 0.6f, 0.28f, 0.55f) : (Color?)null, empty: keys[i] == null && !target);
+                // R takes only an ultimate: a drop that would leave another skill there shows red and is refused.
+                var refused = target && Progress.ButtonRefusal(_skillDragging, i) != null;
+                GameUi.Slot(r, refused ? new Color(0.7f, 0.2f, 0.2f, 0.55f) : target ? new Color(0.2f, 0.6f, 0.28f, 0.55f)
+                    : i == Progress.UltimateButton ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null, empty: keys[i] == null && !target);
                 if (keys[i] != null && keys[i] != _skillDragging) SkillTile(r, keys[i]);
                 // The key cap, top left.
                 GameUi.Key(new Rect(r.x + 5f, r.y + 5f, 24f, 20f), Progress.SkillButtonNames[i]);
+                if (i == Progress.UltimateButton)
+                    GUI.Label(new Rect(r.x + 32f, r.y + 5f, r.width - 38f, 20f), "Ultimate", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleRight));
                 if (over && keys[i] != null) hovered = keys[i];
+            }
+
+            // Under the buttons: the skills on no button (the ultimate she has not chosen), and her passive skill.
+            var rowY = panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 22f;
+            var off = Progress.SkillsOff(profile);
+            GUI.Label(new Rect(left, rowY - 22f, 2f * KeyTile + Gap, 20f), "Not on a button", _small);
+            var offTiles = new Rect[System.Math.Min(off.Count, 2)];
+            for (var j = 0; j < offTiles.Length; j++)
+            {
+                var r = offTiles[j] = new Rect(left + j * (KeyTile + Gap), rowY, KeyTile, KeyTile);
+                GameUi.Slot(r, Progress.IsUltimate(off[j]) ? new Color(0.5f, 0.4f, 0.15f, 0.3f) : (Color?)null);
+                if (off[j] != _skillDragging) SkillTile(r, off[j]);
+                if (Progress.IsUltimate(off[j]))
+                    GUI.Label(new Rect(r.x + 6f, r.y + 5f, r.width - 12f, 20f), "Ultimate", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleRight));
+                if (r.Contains(e.mousePosition)) hovered = off[j];
+            }
+            if (off.Count == 0) GUI.Label(new Rect(left, rowY + 40f, 2f * KeyTile + Gap, 20f), "Every skill has a button.", _faint);
+            var passiveLeft = left + 2f * (KeyTile + Gap) + 14f;
+            var passiveWidth = (left + 6f * KeyTile + 5f * Gap - passiveLeft - 2f * Gap) / 3f;
+            var chosen = Progress.Passive(profile);
+            PassiveSkill? hoveredPassive = null;
+            GUI.Label(new Rect(passiveLeft, rowY - 22f, 3f * passiveWidth, 20f), "Passive skill (one at a time: click to choose)", _small);
+            for (var j = 0; j < Progress.Passives.Count; j++)
+            {
+                var passive = Progress.Passives[j];
+                var r = new Rect(passiveLeft + j * (passiveWidth + Gap), rowY, passiveWidth, KeyTile);
+                var on = passive == chosen;
+                GameUi.Slot(r, on ? new Color(0.5f, 0.4f, 0.15f, 0.55f) : (Color?)null, empty: !on);
+                GUI.Label(new Rect(r.x + 6f, r.y + 30f, r.width - 12f, r.height - 60f), PassiveText[passive].name, GameUi.Tile);
+                if (on) GUI.Label(new Rect(r.x + 6f, r.yMax - 26f, r.width - 12f, 20f), "chosen", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleCenter));
+                if (r.Contains(e.mousePosition)) hoveredPassive = passive;
+                if (!_busy && _skillDragging == null && e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+                {
+                    Progress.SetPassive(profile, on ? PassiveSkill.None : passive);
+                    e.Use();
+                    SaveEquip(null);
+                }
             }
 
             // What the skill under the cursor (or in hand) does.
             var shown = _skillDragging ?? hovered;
-            var info = new Rect(panel.x + 16f, panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 6f, panel.width - 32f, 96f);
+            var info = new Rect(panel.x + 16f, rowY + KeyTile + 12f, panel.width - 32f, 96f);
             GameUi.Inset(info);
-            if (shown != null)
+            if (shown == null && hoveredPassive is PassiveSkill described)
+            {
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), PassiveText[described].name + "  ·  Passive", GameUi.Bold);
+                GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), PassiveText[described].text, _wrapPlain);
+            }
+            else if (shown != null)
             {
                 var (name, text) = SkillText(shown);
-                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), name, GameUi.Bold);
+                GUI.Label(new Rect(info.x + 12f, info.y + 8f, info.width - 24f, 24f), Progress.IsUltimate(shown) ? name + "  ·  Ultimate (goes on R)" : name, GameUi.Bold);
                 GUI.Label(new Rect(info.x + 12f, info.y + 34f, info.width - 24f, 56f), text, _wrapPlain);
             }
             else GUI.Label(info, "Point at a skill to see what it does.", _faint);
@@ -628,6 +684,14 @@ namespace TheArtifacts.PC.Game
                     if (keys[i] != null && tiles[i].Contains(e.mousePosition))
                     {
                         _skillPressed = keys[i];
+                        _skillPressedAt = e.mousePosition;
+                        _status = null;
+                        e.Use();
+                    }
+                for (var j = 0; j < offTiles.Length; j++)
+                    if (offTiles[j].Contains(e.mousePosition))
+                    {
+                        _skillPressed = off[j];
                         _skillPressedAt = e.mousePosition;
                         _status = null;
                         e.Use();

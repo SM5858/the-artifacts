@@ -39,8 +39,45 @@ namespace GuardianModule
             SnapshotHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user))).ToLowerInvariant()[..16];
         }
 
-        /// <summary>The allowed snapshot for a challenger wearing these artifacts.</summary>
-        public static ChallengerSnapshot Snapshot(PlayerBuild build, bool eased) =>
+        /// <summary>Her abilities as the model is told of them: what kind each is and how it reaches the Guardian.</summary>
+        static readonly (Ability ability, string id, string kind, string reach)[] AbilityFacts =
+        {
+            (Ability.DoubleStrike, "double_strike", "melee", "two cuts within 3 m; dashes in from 8 m"),
+            (Ability.Evade, "evade", "movement", "a 7 m dash through an attack; breaks a slow or a root"),
+            (Ability.Lunge, "lunge", "melee", "a 12 m leap onto the Guardian"),
+            (Ability.UltimateSlash, "ultimate_slash", "melee ultimate", "twelve blows, only while the Guardian recovers from a skill and within 8 m"),
+            (Ability.LightningBolt, "lightning_bolt", "magic", "a burst 7 m around the player; costs mana"),
+            (Ability.FireBolt, "fire_bolt", "magic", "an aimed fireball in a straight line, 25 m; costs mana; can miss"),
+            (Ability.FrostField, "frost_field", "magic", "freezes a marked spot within 20 m for 5 s (5 m radius): the Guardian walks at half speed on it; no damage; costs mana"),
+            (Ability.Meteor, "meteor", "magic ultimate", "a marked spot within 25 m is struck 2 s later (5 m radius): very heavy if the Guardian is still there; costs much mana"),
+        };
+
+        /// <summary>The abilities on her buttons, as the ids the model sees; the default layout (no Meteor) when none are given.</summary>
+        static IEnumerable<string> AbilitiesOn(IEnumerable<string> skillIds)
+        {
+            var on = skillIds == null ? null : new HashSet<string>(skillIds, StringComparer.OrdinalIgnoreCase);
+            return AbilityFacts.Where(a => on == null ? a.ability != Ability.Meteor : on.Contains(a.ability.ToString())).Select(a => a.id);
+        }
+
+        static string PassiveId(string passiveSkill) =>
+            Enum.TryParse<PassiveSkill>(passiveSkill, ignoreCase: true, out var p) ? p switch
+            {
+                PassiveSkill.Meditation => "meditation",
+                PassiveSkill.ManaVamp => "mana_vamp",
+                PassiveSkill.Momentum => "momentum",
+                _ => null,
+            } : null;
+
+        static string PassiveEffect(string id) => id switch
+        {
+            "meditation" => "mana regenerates half as fast again: chosen by a caster",
+            "mana_vamp" => "each melee hit gives mana: chosen by one who mixes blade and spell",
+            "momentum" => "each melee hit shortens cooldowns: chosen by a melee fighter",
+            _ => null,
+        };
+
+        /// <summary>The allowed snapshot for a challenger wearing these artifacts, with these skills on her buttons and this passive skill.</summary>
+        public static ChallengerSnapshot Snapshot(PlayerBuild build, bool eased, IEnumerable<string> skillIds = null, string passiveSkill = null) =>
             new ChallengerSnapshot(
                 new Dictionary<string, int>
                 {
@@ -54,10 +91,11 @@ namespace GuardianModule
                     ["precision"] = (int)Math.Round(build[StatKind.Precision]),
                     ["speed"] = (int)Math.Round(build[StatKind.Speed]),
                 },
-                new[] { "double_strike", "evade", "lunge", "ultimate_slash", "lightning_bolt", "fire_bolt", "mana_bolt" },
+                AbilitiesOn(skillIds),
                 // General items (the starter gear) are not artifacts: their stats are in the totals above.
                 build.Artifacts.Where(a => !a.IsGeneral).Select(a => a.Id),
-                eased);
+                eased,
+                PassiveId(passiveSkill));
 
         /// <param name="guardian">The Guardian being fought; the comparison Guardian when null.</param>
         public static GuardianRequest Build(ChallengerSnapshot snapshot, AllowedSetupSpace space, GuardianProfile guardian = null)
@@ -67,7 +105,8 @@ namespace GuardianModule
             // the build fights and not only how strong it is.
             var equipped = snapshot.EquippedArtifactIds
                 .Select(PrototypeContent.Artifact)
-                .Select(a => new { id = a.Id, name = a.Name, slot = a.Slot.ToString().ToLowerInvariant(), rarity = a.Rarity.ToString().ToLowerInvariant(), trait = a.Description });
+                .Select(a => new { id = a.Id, name = a.Name, slot = a.Slot.ToString().ToLowerInvariant(), rarity = a.Rarity.ToString().ToLowerInvariant(),
+                    weapon = a.Weapon == WeaponKind.None ? null : a.Weapon.ToString().ToLowerInvariant(), trait = a.Description });
 
             // Tiers in content order (weakest first), restricted to what this challenger may face.
             var tiers = PrototypeContent.Tiers.Where(t => space.StatTiers.Contains(t.Id)).ToArray();
@@ -87,7 +126,9 @@ namespace GuardianModule
                 challenger = new
                 {
                     stats = snapshot.Stats,
-                    abilities = snapshot.SkillIds,
+                    // The skills she has put on her buttons for this fight: what she means to fight with.
+                    abilities = snapshot.SkillIds.Select(id => AbilityFacts.First(a => a.id == id)).Select(a => new { a.id, a.kind, a.reach }),
+                    passive = snapshot.PassiveSkill == null ? null : new { id = snapshot.PassiveSkill, effect = PassiveEffect(snapshot.PassiveSkill) },
                     equipped_artifacts = equipped,
                     eased = snapshot.Eased,
                 },

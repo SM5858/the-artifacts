@@ -1,6 +1,6 @@
 {
   "name": "guardian",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Adaptive Guardian: before each attempt, chooses the Guardian's skills and strategy for the challenger, from engine-defined options; the engine sets the stat tier, the number of skills and the allowed strategies from the challenger's gear score.",
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",
@@ -18,7 +18,7 @@
     "calls": "once per attempt, at fight start; never during combat"
   },
   "context": {
-    "allowed": ["challenger stats", "challenger skills", "equipped artifacts and their trait text", "whether the easing step is unlocked", "the Guardian's name and creature type", "allowed setup options and their descriptions"],
+    "allowed": ["challenger stats", "the skills on the challenger's buttons", "the challenger's passive skill", "equipped artifacts and their trait text", "whether the easing step is unlocked", "the Guardian's name and creature type", "allowed setup options and their descriptions"],
     "blocked": ["GPS and location history", "private player data", "reward rolls", "unequipped inventory"]
   },
   "permissions": {

@@ -8,8 +8,15 @@ namespace TheArtifacts.Core.Combat
     /// <summary>Player rules from Combat Spec 2 and 3.2.</summary>
     public static class PlayerRules
     {
+        /// <summary>
+        /// Her ultimate skills [DECIDED 2026-12-06 by the student: a skill is an ultimate or it is not, and the R button
+        /// takes only ultimates]. Ultimate Slash is the melee one; Meteor the magic one (2026-12-06).
+        /// </summary>
+        public static readonly IReadOnlyList<Ability> Ultimates = new[] { Ability.UltimateSlash, Ability.Meteor };
+        public static bool IsUltimate(Ability ability) => Ultimates.Contains(ability);
+
         public const float GlobalCooldown = 1.0f;
-        /// <summary>Artifact skill bar slots, on keys 1, 2, 3, 4, C, V.</summary>
+        /// <summary>Artifact skill bar slots; the account's layout gives four of them a button (1, 2, 3, 4).</summary>
         public const int SkillBarSize = 6;
         /// <summary>Base run speed; Speed raises it by Speed% (Combat Spec 2).</summary>
         public const float RunSpeed = 7f;
@@ -18,6 +25,18 @@ namespace TheArtifacts.Core.Combat
         public const float StatK = 100f;
         public const float CritMultiplier = 1.5f;
         public const float MpRegenPerSecond = 2f;
+
+        // The passive skill [DECIDED 2026-12-06 by the student: one passive at a time, chosen in the skill window; the
+        // three and what each does are the student's, the numbers and what is left out of each are proposed].
+        /// <summary>Meditation: all her mana regeneration (her own and her items') is multiplied by this.</summary>
+        public const float MeditationRegen = 1.5f;
+        /// <summary>Mana Vamp: MP gained by each melee hit that lands (an auto-attack, Double Strike's cuts, Lunge; not Ultimate Slash's blows).</summary>
+        public const float ManaVampPerHit = 4f;
+        /// <summary>
+        /// Momentum: each melee hit that lands (as for Mana Vamp) takes this many seconds off every cooldown that is
+        /// running, her abilities' and her items' skills', except an ultimate's.
+        /// </summary>
+        public const float MomentumSeconds = 0.5f;
         /// <summary>A single artifact may multiply a stat by at most this much (Combat Spec 5.4).</summary>
         public const float MaxStatMultiplierPerArtifact = 2f;
 
@@ -120,17 +139,19 @@ namespace TheArtifacts.Core.Combat
         /// target (the Book Keeper's bookshelves, GDD 6.7) it flies to that target.
         /// </summary>
         public const float FireBoltCooldown = 8f;
-        public const float FireBoltBaseDamage = 180f;
-        public const float FireBoltCoefficient = 2.5f;
+        // Raised 2026-12-06 (the student: spells can miss, so they hit harder than blows that cannot): 180 + 2.5 x before.
+        public const float FireBoltBaseDamage = 350f;
+        public const float FireBoltCoefficient = 6f;
         public const float FireBoltManaCost = 30f;
         public const float FireBoltRange = 25f;
         public const float FireBoltSpeed = 26f;
         /// <summary>The fireball's radius for hitting the Guardian's body.</summary>
         public const float FireBoltRadius = 0.9f;
         /// <summary>
-        /// Mana Bolt [DECIDED 2026-11-30 by the student]: a basic ranged spell. A bolt of plain mana that flies after the
-        /// Guardian like a small fireball, but needs no aim (it follows its target and always lands) and has no element,
-        /// so lore targets ignore it. Weak, cheap and quick to cast again: what a caster throws between her other spells.
+        /// Mana Bolt [DECIDED 2026-11-30 by the student; since 2026-12-06, on the student's call, not an ability of hers
+        /// but the skill of the Hunter's Charm, the item every new account is given]: a bolt of plain mana that flies
+        /// after the Guardian like a small fireball, but needs no aim (it follows its target and always lands) and has
+        /// no element, so lore targets ignore it. Weak and quick to cast again; as an item's skill it costs no MP.
         /// Damage = base + coefficient × Intelligence. The numbers are proposed.
         /// </summary>
         public const float ManaBoltCooldown = 3f;
@@ -138,16 +159,53 @@ namespace TheArtifacts.Core.Combat
         public const float HolyVsUndead = 2f;
         public const float ManaBoltBaseDamage = 60f;
         public const float ManaBoltCoefficient = 1f;
-        public const float ManaBoltManaCost = 10f;
-        public const float ManaBoltRange = 25f;
         public const float ManaBoltSpeed = 30f;
         public const float ManaBoltRadius = 0.5f;
+        /// <summary>
+        /// Meteor [DECIDED 2026-12-06 by the student: the magic ultimate, of fire; how it works and its numbers are
+        /// proposed]. She marks a spot within <see cref="MeteorRange"/> (the aimed point; the Guardian without one) and a
+        /// meteor falls there <see cref="MeteorDelay"/> later: one blow of <see cref="MeteorCoefficient"/> x Intelligence
+        /// (fire, magic; as much as Ultimate Slash's twelve, without their crits) to the Guardian if its body is then
+        /// within <see cref="MeteorRadius"/>, and nothing if it has walked out. It may be called at any time, and she is
+        /// not protected meanwhile. The ground it struck burns for <see cref="MeteorBurnSeconds"/>: every
+        /// <see cref="MeteorBurnTick"/> the Guardian standing on it takes <see cref="MeteorBurnCoefficient"/> x Intelligence.
+        /// Fire lore targets inside the blast are set off.
+        /// </summary>
+        public const float MeteorCooldown = 30f;
+
+        /// <summary>
+        /// Frost Field [DECIDED 2026-12-06 by the student: built; its numbers are proposed]. She marks a spot within
+        /// <see cref="FrostFieldRange"/> (the aimed point; under the Guardian without one) and the ground there freezes at
+        /// once, <see cref="FrostFieldRadius"/> wide, for <see cref="FrostFieldSeconds"/>: a Guardian standing on it
+        /// walks at <see cref="FrostFieldSlow"/> of its speed. It does no damage: it buys a caster distance, and holds
+        /// the Guardian where a meteor is about to fall. Its skills (a charge included) are not slowed.
+        /// </summary>
+        public const float FrostFieldCooldown = 14f;
+        public const float FrostFieldManaCost = 20f;
+        public const float FrostFieldRange = 20f;
+        public const float FrostFieldRadius = 7.5f;  // 5 m until 2026-12-07: the student found it too small to hold the Guardian in
+        public const float FrostFieldSeconds = 5f;
+        public const float FrostFieldSlow = 0.5f;
+        public const float MeteorManaCost = 50f;
+        public const float MeteorRange = 25f;
+        public const float MeteorDelay = 2f;
+        public const float MeteorRadius = 5f;
+        public const float MeteorBaseDamage = 400f;
+        public const float MeteorCoefficient = 12f;
+        public const float MeteorStagger = 1f;
+        public const float MeteorBurnSeconds = 4f;
+        public const float MeteorBurnTick = 0.5f;
+        public const float MeteorBurnCoefficient = 0.25f;
+
         /// <summary>How close a spell must come to a lore target to hit it.</summary>
         public const float LoreHitRadius = 1.2f;
 
         /// <summary>Diminishing returns: 0 at 0, 50% at <see cref="StatK"/>, never 100%.</summary>
         public static float Rating(float value) => value <= 0f ? 0f : value / (value + StatK);
     }
+
+    /// <summary>The passive skill she has chosen (one at a time): see <see cref="PlayerRules.MeditationRegen"/> and the two after it.</summary>
+    public enum PassiveSkill { None, Meditation, ManaVamp, Momentum }
 
     public enum DamageType { Physical, Magic }
 
@@ -170,6 +228,8 @@ namespace TheArtifacts.Core.Combat
         public const float HpPerPoint = 10f;
         public const float MpPerPoint = 10f;
         public const float PointsPerSpeed = 2f;
+        /// <summary>Points for each MP a second an item regenerates (proposed, 2026-12-06).</summary>
+        public const float PointsPerMpRegen = 2f;
 
         /// <summary>
         /// The strongest burst (Ultimate Slash, every hit critical) may take at most this share of T1 HP. 0.5 for Overpower's
@@ -221,7 +281,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>An artifact's flat stats in budget points, for comparing grades (traits not counted).</summary>
         public static float Points(ArtifactDef a) =>
             a.Strength + a.Intelligence + a.Agility + a.Def + a.Res + a.Precision
-            + a.Hp / HpPerPoint + a.Mp / MpPerPoint + a.Speed * PointsPerSpeed;
+            + a.Hp / HpPerPoint + a.Mp / MpPerPoint + a.Speed * PointsPerSpeed + a.MpRegen * PointsPerMpRegen;
     }
 
     /// <summary>
@@ -286,9 +346,10 @@ namespace TheArtifacts.Core.Combat
 
         // ---- Structures in the arena (Combat Spec 4.12) [DECIDED 2026-11-28 by the student] ----
         /// <summary>A piece of a building inside the arena: two Fire Bolts break it; any Guardian skill smashes it.</summary>
-        public const float ObstacleHp = 500f;
+        // Doubled with Fire Bolt's damage on 2026-12-06, so that it still takes a starter two bolts, and the Guardian as long to push through.
+        public const float ObstacleHp = 1000f;
         /// <summary>The Guardian shoulders through a structure in its way at this damage per second.</summary>
-        public const float BulldozePerSecond = 900f;
+        public const float BulldozePerSecond = 1800f;
         /// <summary>The player's footprint against structures.</summary>
         public const float PlayerRadius = 0.5f;
     }
@@ -388,6 +449,11 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public bool Ranged;
         public float Hp, Mp, Strength, Intelligence, Agility, Def, Res, Precision, Speed;
+        /// <summary>
+        /// Mana it regenerates, MP a second, on top of her own [DECIDED 2026-12-06 by the student: items for magic, such
+        /// as a staff, regenerate mana]. In the budget it costs <see cref="ItemBudget.PointsPerMpRegen"/> points each.
+        /// </summary>
+        public float MpRegen;
         /// <summary>The artifact's trait (Combat Spec 5.4).</summary>
         public IReadOnlyList<TraitPart> Trait = new TraitPart[0];
     }
@@ -421,6 +487,12 @@ namespace TheArtifacts.Core.Combat
         public float CooldownReduction => PlayerRules.Rating(this[StatKind.Agility]);
         public float CritChance => PlayerRules.Rating(this[StatKind.Precision]);
         public float RunSpeed => PlayerRules.RunSpeed * (1f + this[StatKind.Speed] / 100f);
+        /// <summary>MP regenerated a second: her own and what her items add (before the Meditation passive).</summary>
+        public float MpRegen => PlayerRules.MpRegenPerSecond + Artifacts.Sum(a => a.MpRegen);
+        /// <summary>The passive skill she has chosen; set for a fight from the account (<see cref="With"/>).</summary>
+        public PassiveSkill PassiveSkill { get; private set; }
+        /// <summary>This build with a passive skill chosen.</summary>
+        public PlayerBuild With(PassiveSkill passive) { PassiveSkill = passive; return this; }
 
         public IReadOnlyList<ArtifactDef> Artifacts { get; }
         readonly Dictionary<ArtifactDef, ArtifactSlot> _slots;
@@ -663,7 +735,7 @@ namespace TheArtifacts.Core.Combat
             // Alma Mater statue
             // Heirloom since 2026-11-30 (the student; it was a Relic with +150 HP, +10 Res): its stats rise to the
             // Heirloom budget of 32 points.
-            new ArtifactDef { Id = "wreath_of_alma_mater", Name = "Wreath of Alma Mater", Description = "Max MP +30%",
+            new ArtifactDef { Id = "wreath_of_alma_mater", Name = "Scholar's Wreath", Description = "Max MP +30%",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Heirloom, Hp = 200f, Res = 12f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Mp, Value = 1.3f }) } },
             // Mythic since 2026-11-30 (the student; it was a Relic with +25 Intelligence): the game's ranged weapon. Its
@@ -671,9 +743,9 @@ namespace TheArtifacts.Core.Combat
             // the Guardian is bound in steel for 2 s (GuardianStatus.Bind: it cannot walk or charge, but still uses its
             // other skills) and takes light damage (0.5 × Intelligence, magic). The stats, the damage and the cooldown are
             // proposed.
-            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Staff of Alma Mater",
-                Description = "Intelligence +30%. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
+            new ArtifactDef { Id = "staff_of_alma_mater", Name = "Scholar's Staff",
+                Description = "Intelligence +30%. Regenerates 3 MP a second. Skill: Steel Bind, 0.8 s after it is called steel vines rise where the Guardian stood; if it is still there they hold it in place for 2 s (it can still use skills that do not move it) and deal light damage (25 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 45f, Mp = 100f, MpRegen = 3f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.MultiplyStat, Stat = StatKind.Intelligence, Value = 1.3f }),
@@ -687,8 +759,8 @@ namespace TheArtifacts.Core.Combat
             // skills; the flat stats, coefficients and cooldowns are proposed].
             // His staff: magic damage +30%, and Holy Arrow, a shaft of holy light (magic; Holy doubles against Undead).
             new ArtifactDef { Id = "sage_staff", Name = "Staff of the Origin Sage",
-                Description = "Magic damage +30%. Skill: Holy Arrow, after a 0.8 s cast a shaft of holy light flies straight where you aim; very heavy magic damage if it hits, doubled against the Undead (15 s cooldown)",
-                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 50f, Mp = 100f, Ranged = true, Weapon = WeaponKind.Staff,
+                Description = "Magic damage +30%. Regenerates 3 MP a second. Skill: Holy Arrow, after a 0.8 s cast a shaft of holy light flies straight where you aim; very heavy magic damage if it hits, doubled against the Undead (15 s cooldown)",
+                Slot = ArtifactSlot.RightHand, Rarity = Rarity.Mythic, Intelligence = 50f, Mp = 100f, MpRegen = 3f, Ranged = true, Weapon = WeaponKind.Staff,
                 Trait = new[]
                 {
                     Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealt, Damage = DamageType.Magic, Value = 0.3f }),
@@ -713,13 +785,13 @@ namespace TheArtifacts.Core.Combat
                 } },
 
             // Columbia Lion statue
-            new ArtifactDef { Id = "columbia_lions_fang", Name = "Columbia Lion's Fang", Description = "20% more damage to Beasts",
+            new ArtifactDef { Id = "columbia_lions_fang", Name = "Bronze Lion's Fang", Description = "20% more damage to Beasts",
                 Slot = ArtifactSlot.RightHand, Rarity = Rarity.Heirloom, Strength = 20f, Precision = 12f, Weapon = WeaponKind.Dagger,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Beast, Value = 0.2f }) } },
             // The Pelt's trait [DECIDED 2026-11-30 by the student]: 10% less damage, always, and the skill Beast Form,
             // which raises her stats for 10 s (which stats and by how much: Strength +30% and run speed +20%, 45 s
             // cooldown, proposed). Its first trait (survive a killing blow once) went to the Columbia Blue Robe.
-            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Columbia Lion's Pelt",
+            new ArtifactDef { Id = "columbia_lions_pelt", Name = "Bronze Lion's Pelt",
                 Description = "Take 10% less damage. Skill: Beast Form, Strength +30% and run 20% faster for 10 s (45 s cooldown)",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Mythic, Hp = 200f, Def = 15f, Speed = 10f,
                 Trait = new[]
@@ -733,12 +805,12 @@ namespace TheArtifacts.Core.Combat
                 } },
 
             // Columbia bookstore
-            new ArtifactDef { Id = "columbia_blue_mortarboard", Name = "Columbia Blue Mortarboard", Description = "20% more damage to Undead",
+            new ArtifactDef { Id = "columbia_blue_mortarboard", Name = "Blue Mortarboard", Description = "20% more damage to Undead",
                 Slot = ArtifactSlot.Helm, Rarity = Rarity.Relic, Precision = 25f,
                 Trait = new[] { Passive(new TraitEffect { Kind = TraitEffectKind.DamageDealtVsType, Creature = CreatureType.Undead, Value = 0.2f }) } },
             // The Robe's trait [DECIDED 2026-11-30 by the student]: it was an equipment skill (30% less damage for 4 s),
             // which did little in a fight won by not being hit; it now saves her once (the Lion's Pelt's first trait).
-            new ArtifactDef { Id = "columbia_blue_robe", Name = "Columbia Blue Robe", Description = "Once per fight, survive a killing blow at 1 HP",
+            new ArtifactDef { Id = "columbia_blue_robe", Name = "Blue Robe", Description = "Once per fight, survive a killing blow at 1 HP",
                 Slot = ArtifactSlot.Armor, Rarity = Rarity.Treasure, Hp = 200f, Def = 8f, Res = 12f,
                 Trait = new[]
                 {
@@ -820,10 +892,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>The three prototype Guardians (GDD 6.4, Combat Spec 4.5). Def and Res are per Guardian, not per tier.</summary>
         public static readonly IReadOnlyList<GuardianProfile> Guardians = new[]
         {
-            new GuardianProfile { Id = "alma_mater", Name = "Alma Mater", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
+            new GuardianProfile { Id = "alma_mater", Name = "Verdigris Scholar", Type = CreatureType.Undead, Nature = GuardianNature.Mage, Res = 400f, BodyRadius = 0.8f,
                 Gimmick = GuardianGimmick.OwlWard,
-                Landmark = "Alma Mater statue", LootPool = AlmaItems, Held = AlmaItems,
-                StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of Alma Mater's robe. Students say " +
+                Landmark = "Scholar statue", LootPool = AlmaItems, Held = AlmaItems,
+                StoryCard = "The sculptor hid a small owl, the bird of wisdom, in the folds of the scholar's robe. Students say " +
                     "the first of each class to find it will graduate at the top. The owl still peeks out now and then: " +
                     "watch the robe.",
                 // Lore (GDD 6.7): a small owl hides in the folds of the statue's robe. When it peeks out, strike it.
@@ -831,14 +903,14 @@ namespace TheArtifacts.Core.Combat
                 {
                     new WeakPoint { Id = "owl", Name = "Owl", FirstAppearance = 12f, Interval = 15f, Duration = 3f, DamageMultiplier = 2f },
                 } },
-            new GuardianProfile { Id = "columbia_lion", Name = "Columbia Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
+            new GuardianProfile { Id = "columbia_lion", Name = "Bronze Lion", Type = CreatureType.Beast, Nature = GuardianNature.Metal, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.Roar,
-                Landmark = "Columbia Lion statue", LootPool = LionItems, Held = LionItems,
-                StoryCard = "The lion has stood for Columbia for more than a century. It keeps no secrets and plays no tricks: " +
+                Landmark = "Lion statue", LootPool = LionItems, Held = LionItems,
+                StoryCard = "The lion has stood watch over the campus for more than a century. It keeps no secrets and plays no tricks: " +
                     "read its moves, step out of its reach, and strike when it tires." },
             new GuardianProfile { Id = "book_keeper", Name = "Book Keeper", Type = CreatureType.Construct, Nature = GuardianNature.Earth, BodyRadius = 1.8f,
                 Gimmick = GuardianGimmick.SpreadingFire,
-                Landmark = "Columbia bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
+                Landmark = "Campus bookstore", LootPool = new[] { "columbia_blue_mortarboard", "columbia_blue_robe" },
                 StoryCard = "The keeper has guarded these shelves longer than anyone remembers, and it fears for its books " +
                     "far more than for itself. Fire near the shelves would break its nerve.",
                 // Lore (GDD 6.7): the keeper fears for its books. Burning a shelf behind it makes it flee in fear.
@@ -922,7 +994,28 @@ namespace TheArtifacts.Core.Combat
                 Slot = ArtifactSlot.Armor, General = GeneralGrade.Standard, Hp = 50f },
             new ArtifactDef { Id = "hunters_boots", Name = "Hunter's Boots", Description = "Sturdy leather ankle boots. No trait.",
                 Slot = ArtifactSlot.Boots, General = GeneralGrade.Standard, Def = 5f },
+            // The basic staff [2026-12-06, the student: the staff is the one ranged weapon for now, and items for magic
+            // regenerate mana]: 1 point of Intelligence and 2 MP a second (4 points); with less its bearer ran dry within a fight. Held like the artifact staffs.
+            new ArtifactDef { Id = "hunters_staff", Name = "Hunter's Staff", Description = "A plain ash staff. Regenerates 2 MP a second. No trait.",
+                Slot = ArtifactSlot.RightHand, General = GeneralGrade.Standard, Intelligence = 1f, MpRegen = 2f, Ranged = true, Weapon = WeaponKind.Staff },
+            // The first item with a skill of its own [DECIDED 2026-12-06 by the student: Mana Bolt is not an ability
+            // of hers but the skill of an item every new account is given, which the training presents as the first of
+            // many items with powers to collect; its name, slot and stats are proposed]. A general item, so it does not
+            // move the Guardian's tier.
+            new ArtifactDef { Id = CharmId, Name = "Hunter's Charm",
+                Description = "A charm of blue glass on a cord. Skill: Mana Bolt, a bolt of plain mana that follows the Guardian and always lands; weak, and soon ready again (3 s cooldown)",
+                Slot = ArtifactSlot.Trinket, General = GeneralGrade.Standard, Mp = 50f,
+                Trait = new[]
+                {
+                    new TraitPart { Mode = TraitMode.EquipmentSkill, Cooldown = PlayerRules.ManaBoltCooldown, SkillId = "mana_bolt", SkillName = "Mana Bolt", Effects = new[]
+                    {
+                        new TraitEffect { Kind = TraitEffectKind.ManaBolt },
+                    } },
+                } },
         };
+
+        /// <summary>The Hunter's Charm: the item with Mana Bolt that every account is given.</summary>
+        public const string CharmId = "hunters_charm";
 
         /// <summary>Ids the starter gear had for a few hours on 2026-11-30, before the student's designs; saves are renamed on load.</summary>
         public static readonly IReadOnlyDictionary<string, string> RenamedItemIds = new Dictionary<string, string>
@@ -930,14 +1023,24 @@ namespace TheArtifacts.Core.Combat
             { "training_sword", "hunters_dagger" }, { "padded_tunic", "hunters_vest" }, { "leather_boots", "hunters_boots" },
         };
 
-        /// <summary>What a new account owns (not worn until the player equips it).</summary>
-        public static readonly IReadOnlyList<string> StarterItemIds = GeneralItems.Select(a => a.Id).ToArray();
+        /// <summary>The beginner's items, all of them: what an account owns once it has been through both trainings.</summary>
+        public static readonly IReadOnlyList<string> BeginnerItemIds = GeneralItems.Select(a => a.Id).ToArray();
 
-        /// <summary>These items plus the starter gear for every slot they leave empty: a player who has put all of it on.</summary>
+        /// <summary>
+        /// What a new account owns (not worn until the player equips it): the vest, the boots and the Charm. The two
+        /// weapons are not among them [DECIDED 2026-12-06 by the student]: a training lends its weapon, and gives it
+        /// as a gift to whoever finishes that training (<see cref="TrainingWeapon"/>).
+        /// </summary>
+        public static readonly IReadOnlyList<string> StarterItemIds = new[] { "hunters_vest", "hunters_boots", CharmId };
+
+        /// <summary>The weapon a training lends, and gives when it is finished: the staff for the ranged one, the dagger for the blade's.</summary>
+        public static string TrainingWeapon(bool ranged) => ranged ? "hunters_staff" : "hunters_dagger";
+
+        /// <summary>These items plus the beginner's items for every slot they leave empty: a player who has earned and put on all of them.</summary>
         public static string[] WithStarterGear(params string[] artifactIds)
         {
             var worn = artifactIds.ToList();
-            foreach (var id in StarterItemIds)
+            foreach (var id in BeginnerItemIds)
             {
                 // It goes on if, worn with the rest, every slot still holds no more than it can.
                 var with = worn.Append(id).Select(Artifact).ToList();
@@ -983,11 +1086,23 @@ namespace TheArtifacts.Core.Combat
         public static GuardianSetup DefaultSetup => new GuardianSetup("T3", new[] { "cleave", "slam", "charge" }, "steady");
 
         /// <summary>
-        /// A Guardian's own scripted setup, used when the agent is not asked or its answer cannot be used: T3, Steady, and
+        /// A Guardian's own scripted setup, used when the agent is not asked (the scripted mode): T3, Steady, and
         /// the first three skills of its creature type's pool. The same for every challenger.
         /// </summary>
         public static GuardianSetup DefaultSetupFor(string guardianId) =>
             new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "steady");
+
+        /// <summary>The tier fought when the agent was asked and could not answer.</summary>
+        public const string FallbackTier = "T2";
+
+        /// <summary>
+        /// The setup used when the adaptive Guardian was asked for and the agent did not give a usable answer (no service,
+        /// too late, a setup outside what is allowed) [DECIDED 2026-12-06 by the student]: T2 for every challenger, so a
+        /// fight without the agent is neither as easy as a new account's T1 nor the scripted baseline's T3; Steady, with
+        /// the four skills of the Guardian's creature type (T2 brings four). The scripted mode keeps <see cref="DefaultSetupFor"/>.
+        /// </summary>
+        public static GuardianSetup FallbackSetupFor(string guardianId) =>
+            new GuardianSetup(FallbackTier, SpeciesPools[GuardianById(guardianId).Type].Take(SkillCountFor(FallbackTier)).ToArray(), "steady");
 
         /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
         public const int MinSkills = 4;
