@@ -52,7 +52,8 @@ namespace TheArtifacts.Core.Tests.Account
             var keys = Progress.SkillKeys(p);
             Assert.That(keys[Progress.UltimateButton], Is.EqualTo("Meteor"));
             Assert.That(keys[2], Is.EqualTo("FrostField"));
-            Assert.That(Progress.SkillsOff(p), Is.EquivalentTo(new[] { "Lunge", "UltimateSlash" }));
+            Assert.That(keys[0], Is.EqualTo("Repel"), "no skill of the blade is left in it");
+            Assert.That(Progress.SkillsOff(p), Is.EquivalentTo(new[] { "DoubleStrike", "Lunge", "UltimateSlash" }));
 
             // A layout she arranged herself is left alone.
             Assert.That(Progress.SetSkillKey(p, "Lunge", 2), Is.Null);
@@ -269,7 +270,7 @@ namespace TheArtifacts.Core.Tests.Account
             var p = new PlayerProfile();
             Assert.That(Progress.SkillKeys(p), Is.EqualTo(new[]
                 { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", null, null, null, null }));
-            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Meteor" }), "one more skill than Q W E T F hold, and the second ultimate");
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Repel", "Meteor" }), "more skills than Q W E T F hold, and the second ultimate");
 
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_blue_robe", Count = 1 });
@@ -294,7 +295,7 @@ namespace TheArtifacts.Core.Tests.Account
             // Frost Field comes onto E: Lunge, which was there, comes off the buttons.
             Assert.That(Progress.SetSkillKey(p, "FrostField", 2), Is.Null);
             Assert.That(Progress.SkillKeys(p)[2], Is.EqualTo("FrostField"));
-            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "Lunge", "Meteor" }));
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "Lunge", "Repel", "Meteor" }));
 
             // A layout saved under the earlier rules (Frost Field on C, an ability on a number key) is mended.
             p.SkillKeys = new System.Collections.Generic.List<string> { "DoubleStrike", "Evade", "", "UltimateSlash", "LightningBolt", "FireBolt", "Lunge", "", "", "", "FrostField", "" };
@@ -302,7 +303,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(keys.Length, Is.EqualTo(10));
             Assert.That(keys[2], Is.EqualTo("Lunge"), "it went back to a button of its own kind");
             Assert.That(keys[6], Is.EqualTo("columbia_lions_pelt"));
-            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Meteor" }));
+            Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "FrostField", "Repel", "Meteor" }));
         }
 
         [Test]

@@ -74,7 +74,8 @@ namespace TheArtifacts.Core.Tests.Guardian
             {
                 var setup = PrototypeContent.FallbackSetupFor(g.Id);
                 Assert.That(setup.StatTier, Is.EqualTo("T2"), g.Id);
-                Assert.That(setup.StrategyId, Is.EqualTo("steady"), g.Id);
+                Assert.That(setup.StrategyId, Is.EqualTo("reactive"), g.Id);
+                Assert.That(PrototypeContent.StrategyIds, Does.Not.Contain("steady"), "no Guardian's setup has the plain rotation");
                 Assert.That(setup.SkillIds, Is.EqualTo(PrototypeContent.SpeciesPools[g.Type]), g.Id);
             }
             Assert.That(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).StatTier, Is.EqualTo("T3"), "the scripted mode is as it was");

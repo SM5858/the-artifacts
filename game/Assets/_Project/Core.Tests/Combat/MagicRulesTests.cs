@@ -142,6 +142,54 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.ActiveStatus, Is.EqualTo(GuardianStatus.Fear));
         }
 
+        // ---------- Repel ----------
+
+        [Test]
+        public void Repel_ThrowsAGuardianNearHerBack_WithoutHurtingIt()
+        {
+            var sim = Fight(PrototypeContent.StarterBuild);
+            Engage(sim);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Idle && s.BlockReason(Ability.Repel) == null, 20f);
+            var mp = sim.PlayerMp;
+            var hp = sim.GuardianHp;
+            var from = sim.GuardianPosition;
+            var away = (sim.GuardianPosition - sim.PlayerPosition).Normalized();
+
+            Use(sim, Ability.Repel);
+            Assert.That(sim.PlayerMp, Is.EqualTo(mp - PlayerRules.RepelManaCost).Within(0.1f));
+            Assert.That(sim.GuardianPushed, Is.True);
+            RunUntil(sim, s => !s.GuardianPushed, 2f);
+
+            var moved = sim.GuardianPosition - from;
+            Assert.That(moved.Length, Is.EqualTo(PlayerRules.RepelDistance).Within(0.3f));
+            Assert.That(Vec2.Dot(moved.Normalized(), away), Is.GreaterThan(0.99f), "straight away from her");
+            Assert.That(sim.GuardianHp, Is.EqualTo(hp), "it does no damage");
+            Assert.That(sim.Phase, Is.EqualTo(GuardianPhase.Idle), "it began nothing while it slid");
+            Assert.That(sim.BlockReason(Ability.Repel), Is.Not.Null, "on cooldown, and the Guardian is out of reach");
+        }
+
+        [Test]
+        public void Repel_IsNotSpentOnAGuardianItCannotMove()
+        {
+            var far = Fight(PrototypeContent.StarterBuild);
+            Assert.That(far.DistanceToGuardian, Is.GreaterThan(PlayerRules.RepelRadius));
+            var mp = far.PlayerMp;
+            Use(far, Ability.Repel);
+            Assert.That(far.Events.Any(e => e.Type == CombatEventType.AbilityRejected && e.Id == "Repel:range"));
+            Assert.That(far.PlayerMp, Is.EqualTo(mp));
+
+            var braced = Fight(PrototypeContent.StarterBuild);
+            Engage(braced);
+            RunUntil(braced, s => s.Phase == GuardianPhase.Tell, 20f);
+            Assert.That(braced.BlockReason(Ability.Repel), Is.EqualTo("braced"), "in a skill's tell it holds its ground");
+
+            var bound = Fight(PrototypeContent.StarterBuild);
+            Engage(bound);
+            RunUntil(bound, s => s.Phase == GuardianPhase.Idle && s.BlockReason(Ability.Repel) == null, 20f);
+            bound.ApplyGuardianStatus(GuardianStatus.Bind, 3f);
+            Assert.That(bound.BlockReason(Ability.Repel), Is.EqualTo("bound"));
+        }
+
         // ---------- Frost Field ----------
 
         [Test]

@@ -5,7 +5,7 @@ using TheArtifacts.Core.Guardian;
 
 namespace TheArtifacts.Core.Combat
 {
-    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField }  // ManaBolt: no longer hers to cast (an item's skill since 2026-12-06); it names the bolt in flight
+    public enum Ability { None, DoubleStrike, Guard, Lunge, UltimateSlash, LightningBolt, FireBolt, Evade, ManaBolt, Meteor, FrostField, Repel }  // ManaBolt: no longer hers to cast (an item's skill since 2026-12-06); it names the bolt in flight
 
     /// <summary>
     /// The six artifact skill bar slots (Combat Spec 3.2); the four with a button are cast from 1, 2, 3, 4. The player chooses which
@@ -327,7 +327,7 @@ namespace TheArtifacts.Core.Combat
         readonly Dictionary<Ability, float> _cooldowns = new Dictionary<Ability, float>
         {
             { Ability.DoubleStrike, 0f }, { Ability.Guard, 0f }, { Ability.Lunge, 0f }, { Ability.UltimateSlash, 0f }, { Ability.LightningBolt, 0f },
-            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.Meteor, 0f }, { Ability.FrostField, 0f },
+            { Ability.FireBolt, 0f }, { Ability.Evade, 0f }, { Ability.Meteor, 0f }, { Ability.FrostField, 0f }, { Ability.Repel, 0f },
         };
         float _slowFraction, _evadeLeft, _knockLeft, _knockSpeed;
         Vec2 _knockDir;
@@ -740,13 +740,14 @@ namespace TheArtifacts.Core.Combat
         }
 
         static bool IsSpell(Ability ability) =>
-            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.Meteor || ability == Ability.FrostField;
+            ability == Ability.LightningBolt || ability == Ability.FireBolt || ability == Ability.Meteor || ability == Ability.FrostField || ability == Ability.Repel;
 
         static (float ManaCost, float Range) SpellCost(Ability ability) => ability switch
         {
             Ability.FireBolt => (PlayerRules.FireBoltManaCost, PlayerRules.FireBoltRange),
             Ability.Meteor => (PlayerRules.MeteorManaCost, PlayerRules.MeteorRange),
             Ability.FrostField => (PlayerRules.FrostFieldManaCost, PlayerRules.FrostFieldRange),
+            Ability.Repel => (PlayerRules.RepelManaCost, PlayerRules.RepelRadius),
             _ => (PlayerRules.LightningBoltManaCost, PlayerRules.LightningBoltRange),
         };
 
@@ -757,7 +758,7 @@ namespace TheArtifacts.Core.Combat
         public string BlockReason(Ability ability, string target = null)
         {
             if (target != null && FindWeakPoint(target) != null) target = null;  // a weak point is on the Guardian
-            if (ability == Ability.FrostField) target = null;  // no element: never at a lore target
+            if (ability == Ability.FrostField || ability == Ability.Repel) target = null;  // no element: never at a lore target
             if (CooldownRemaining(ability) > 0f) return "cooldown";
             if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
@@ -781,13 +782,20 @@ namespace TheArtifacts.Core.Combat
                 }
                 // Fire Bolt flies wherever it is aimed; Lightning Bolt aimed at the Guardian needs it within range.
                 else if (ability == Ability.LightningBolt && DistanceToGuardian > PlayerRules.LightningBoltRadius) return "range";
+                else if (ability == Ability.Repel)
+                {
+                    // Not spent on a Guardian it cannot move: one out of reach, one braced in a skill's tell, one bound.
+                    if (DistanceToGuardian > PlayerRules.RepelRadius) return "range";
+                    if (Phase == GuardianPhase.Tell) return "braced";
+                    if (IsGuardianBound) return "bound";
+                }
             }
             return null;
         }
 
         void TryUse(Ability ability, string target = null)
         {
-            if (!IsSpell(ability) || ability == Ability.FrostField || (target != null && FindWeakPoint(target) != null)) target = null;
+            if (!IsSpell(ability) || ability == Ability.FrostField || ability == Ability.Repel || (target != null && FindWeakPoint(target) != null)) target = null;
             var reason = BlockReason(ability, target);
             if (reason != null)
             {
@@ -997,6 +1005,16 @@ namespace TheArtifacts.Core.Combat
                     break;
                 }
 
+                case Ability.Repel:
+                {
+                    PlayerMp -= PlayerRules.RepelManaCost;
+                    var away = GuardianPosition - PlayerPosition;
+                    _pushDir = away.LengthSquared > 1e-8f ? away.Normalized() : -GuardianFacing;
+                    _pushLeft = PlayerRules.RepelSeconds;
+                    _cooldowns[ability] = Cooldown(ability, PlayerRules.RepelCooldown);
+                    break;
+                }
+
                 case Ability.FrostField:
                 {
                     // The ground freezes at once at the aimed point (no farther than its range), else under the Guardian.
@@ -1063,6 +1081,11 @@ namespace TheArtifacts.Core.Combat
         int _nextMeteorId;
         public IReadOnlyList<MeteorFall> Meteors => _meteors;
         public IReadOnlyList<BurningGround> Burning => _burning;
+
+        /// <summary>Repel: the Guardian is sliding away from her for this long yet, and does nothing else meanwhile.</summary>
+        float _pushLeft;
+        Vec2 _pushDir;
+        public bool GuardianPushed => _pushLeft > 0f;
 
         bool OnGround(Vec2 centre, float radius) => Vec2.Distance(GuardianPosition, centre) <= radius + Guardian.BodyRadius;
 
@@ -1599,6 +1622,16 @@ namespace TheArtifacts.Core.Combat
 
         void UpdateGuardian(float dt)
         {
+            if (_pushLeft > 0f)
+            {
+                var step = Math.Min(dt, _pushLeft);
+                _pushLeft -= step;
+                var to = GuardianPosition + _pushDir * (PlayerRules.RepelDistance / PlayerRules.RepelSeconds * step);
+                var wall = ArenaRadiusNow;
+                GuardianPosition = to.LengthSquared <= wall * wall ? to : to.Normalized() * wall;
+                if (_obstacles.Count > 0) GuardianPosition = PushOut(GuardianPosition, Guardian.BodyRadius, o => { });
+                if (Phase == GuardianPhase.Idle) return;  // it neither walks nor starts a skill while it slides
+            }
             if (StaggerRemaining > 0f)
             {
                 StaggerRemaining = Math.Max(0f, StaggerRemaining - dt);

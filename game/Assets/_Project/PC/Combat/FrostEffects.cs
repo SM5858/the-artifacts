@@ -111,6 +111,21 @@ namespace TheArtifacts.PC.Combat
             if (view.SheetMaterial != null) Object.Destroy(view.SheetMaterial);
         }
 
+        /// <summary>Repel: a pale burst from her, rings racing out along the floor and sparks thrown the way the Guardian goes.</summary>
+        public void Repel(Vector3 from, Vector3 guardian)
+        {
+            var colour = new Color(0.75f, 0.6f, 1f);
+            var dir = guardian - from;
+            dir.y = 0f;
+            dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : Vector3.forward;
+            Burst(from + Vector3.up, 0.5f, PlayerRules.RepelRadius * 1.4f, 0.25f, Color.white, 12f);
+            Ring(new Vector3(from.x, 0.12f, from.z), 0.5f, PlayerRules.RepelRadius, 0.3f, colour);
+            Later(0.08f, () => Ring(new Vector3(from.x, 0.14f, from.z), 0.5f, PlayerRules.RepelRadius * 1.3f, 0.35f, Color.white));
+            Burst(guardian + Vector3.up * 1.2f, 0.8f, 3.5f, 0.3f, colour, 8f);
+            for (var i = 0; i < 40; i++)
+                Spark(guardian + Vector3.up * Random.Range(0.3f, 2f) + Random.insideUnitSphere, (dir + Random.insideUnitSphere * 0.5f) * Random.Range(8f, 20f), Random.Range(0.3f, 0.7f), i % 3 == 0 ? Color.white : colour, Random.Range(0.25f, 0.5f));
+        }
+
         void ResetFrost()
         {
             foreach (var v in _frostViews.Values) DestroyFrost(v);
