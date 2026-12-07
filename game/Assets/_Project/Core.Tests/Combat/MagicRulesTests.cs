@@ -145,7 +145,7 @@ namespace TheArtifacts.Core.Tests.Combat
         // ---------- Frost Field ----------
 
         [Test]
-        public void FrostField_FreezesTheMarkedGroundAtOnce_AndTheGuardianOnItWalksAtHalfSpeed()
+        public void FrostField_FreezesTheMarkedGroundAtOnce_AndTheGuardianOnItWalksSlowly()
         {
             var sim = Fight(PrototypeContent.StarterBuild);
             var mp = sim.PlayerMp;

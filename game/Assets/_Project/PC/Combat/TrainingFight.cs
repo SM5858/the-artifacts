@@ -174,7 +174,7 @@ namespace TheArtifacts.PC.Combat
                     {
                         Title = "Fight from afar",
                         Text = () => "A caster keeps away and aims. The Echo <b>walks after you</b> now. " +
-                                     $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at half speed. " +
+                                     $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at under a third of its speed. " +
                                      $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance.",
                         Goals = () => new[]
                         {
