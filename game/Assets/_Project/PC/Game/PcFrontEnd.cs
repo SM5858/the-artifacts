@@ -20,7 +20,7 @@ namespace TheArtifacts.PC.Game
 
         readonly Action<string> _startFight;
         /// <summary>Starts the training fight (the welcome card's and the help page's button); null where there is none.</summary>
-        readonly Action<bool> _startTraining;
+        readonly Action _startTraining;
         /// <summary>The campus hub is the home screen: closing a page goes back to it (otherwise to the quest list).</summary>
         readonly bool _hub;
         Page _page;
@@ -31,7 +31,7 @@ namespace TheArtifacts.PC.Game
         GUIStyle _label, _title, _wrap, _small, _faint, _tile, _bonus, _faintLabel, _wrapPlain, _cardTitle, _bigTitle, _centreBody;
 
         /// <param name="startFight">Called with a Guardian id when the player picks a quest.</param>
-        public PcFrontEnd(Action<string> startFight, bool hub = false, Action<bool> startTraining = null)
+        public PcFrontEnd(Action<string> startFight, bool hub = false, Action startTraining = null)
         {
             _startFight = startFight;
             _startTraining = startTraining;
@@ -50,11 +50,11 @@ namespace TheArtifacts.PC.Game
         public bool Welcoming => _startTraining != null && GameSession.SignedIn && !_busy && (_page == Page.None || _page == Page.Quests)
             && _card == null && Progress.NeedsTutorial(GameSession.Profile);
 
-        /// <summary>The welcome card's first two buttons: the training fight with the blade (1 or Enter), or with the staff (2).</summary>
-        public void BeginTraining(bool ranged)
+        /// <summary>The welcome card's first button (Enter): the training fight, with the blade and then with the staff.</summary>
+        public void BeginTraining()
         {
             _page = Home;
-            _startTraining?.Invoke(ranged);
+            _startTraining?.Invoke();
         }
 
         /// <summary>The welcome card's second button (Esc): no training; it stays on the help page (H).</summary>
@@ -177,12 +177,11 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
                 "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
                 "studies whoever comes to take it.\n\n" +
-                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you a weapon for it: " +
-                "finish the training and the weapon is yours. Train with the <b>blade</b>, up close, or with the <b>staff</b>, " +
-                "from afar; each takes about two minutes, and the other stays on the help page (H).", _centreBody);
-            if (GameUi.Button(new Rect(r.center.x - 300f, r.yMax - 70f, 210f, 44f), "Blade training   (1)", primary: true)) BeginTraining(false);
-            if (GameUi.Button(new Rect(r.center.x - 78f, r.yMax - 70f, 210f, 44f), "Staff training   (2)", primary: true)) BeginTraining(true);
-            if (GameUi.Button(new Rect(r.center.x + 144f, r.yMax - 70f, 156f, 44f), "Skip   (Esc)")) SkipTraining();
+                "Before you face one, the ring can call up an echo of the Lion to practise on, and lend you its weapons: " +
+                "first a <b>blade</b>, to fight up close, then a <b>staff</b>, to fight from afar. Finish the training and both " +
+                "are yours, and you choose which to carry. It takes about five minutes, and stays on the help page (H).", _centreBody);
+            if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 250f, 44f), "Start the training   (Enter)", primary: true)) BeginTraining();
+            if (GameUi.Button(new Rect(r.center.x + 40f, r.yMax - 70f, 190f, 44f), "Skip   (Esc)")) SkipTraining();
         }
 
         static readonly (string id, string name)[] HelpSkills =
@@ -208,8 +207,7 @@ namespace TheArtifacts.PC.Game
             var close = GameUi.Button(new Rect(r.xMax - 156f, r.y + 14f, 136f, 32f), inFight ? "Resume   (H)" : "Close   (H)");
             if (!inFight && _startTraining != null)
             {
-                if (GameUi.Button(new Rect(r.xMax - 486f, r.y + 14f, 156f, 32f), "Blade training")) BeginTraining(false);
-                if (GameUi.Button(new Rect(r.xMax - 322f, r.y + 14f, 156f, 32f), "Staff training")) BeginTraining(true);
+                if (GameUi.Button(new Rect(r.xMax - 322f, r.y + 14f, 156f, 32f), "Training")) BeginTraining();
             }
             var heading = _cardTitle;
             float x = r.x + 28f, y = r.y + 70f;
@@ -599,7 +597,7 @@ namespace TheArtifacts.PC.Game
             GameUi.Header(panel, "Skills");
             if (GameUi.Button(new Rect(panel.xMax - 156f, panel.y + 14f, 136f, 32f), _hub ? "Campus   (Esc)" : "Back")) _page = Home;
             GUI.Label(new Rect(panel.x + 20f, panel.y + 56f, panel.width - 40f, 22f),
-                "Drag a skill onto a button: your own on Q W E T F, one ultimate on R, an item's on 1 to 4. A skill dropped on a full button takes its place.", _small);
+                "Drag a skill onto a button: your own on Q W E T F, one ultimate on R, an item's on 1 to 4. A skill dropped on a full button replaces it.", _small);
 
             var left = panel.center.x - (6f * KeyTile + 5f * Gap) * 0.5f;
             var tiles = new Rect[keys.Length];

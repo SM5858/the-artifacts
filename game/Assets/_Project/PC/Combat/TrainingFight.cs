@@ -28,7 +28,11 @@ namespace TheArtifacts.PC.Combat
         public readonly TrainingRules Rules = new TrainingRules { GuardianHolds = true, PlayerHpFloor = 1f };
 
         const float Praise = 1.4f, MinLesson = 5f;
-        const string Attack = "slam";
+        /// <summary>The blade's part of the training has this many lessons, and the staff's part the rest of <see cref="Count"/>.</summary>
+        const int BladeLessons = 5, AllLessons = 11;
+        /// <summary>The attack she learns to avoid: a slam beside it with the blade, a charge from afar with the staff.</summary>
+        readonly string _attack;
+        readonly float _attackWithin;
 
         /// <summary>From how far a Fire Bolt has to land in the lesson fought from afar.</summary>
         const float AfarDistance = 8f;
@@ -52,30 +56,34 @@ namespace TheArtifacts.PC.Combat
         readonly HashSet<string> _used = new HashSet<string>();
 
         /// <param name="key">The button a skill is on in this fight ("Q"; an ability's name or an item's id), for the lessons' texts.</param>
-        /// <param name="ranged">The staff's training (spells, from afar) instead of the blade's.</param>
+        /// <param name="ranged">The training's second part, with the staff (spells, from afar), instead of its first, with the blade.</param>
         public TrainingFight(Func<string, string> key, bool ranged)
         {
             _key = key;
             Ranged = ranged;
+            _attack = ranged ? "charge" : "slam";
+            _attackWithin = ranged ? 13f : 7f;
             string K(Ability a) => $"<b>{_key(a.ToString())}</b>";
             float Used(Ability a) => _used.Contains(a.ToString()) ? 1f : 0f;
 
             var move = new Lesson
             {
                 Title = "Move",
-                Text = () => (ranged
-                        ? "The ring <b>lends you a staff</b> for this training: it is in your hand, and it brings your mana back faster. Finish the training and it is yours. "
-                        : "The ring <b>lends you a dagger</b> for this training: it is in your hand. Finish the training and it is yours. ") +
+                Text = () => "The ring <b>lends you a dagger</b> for the first half of this training, and a staff for the second. Finish the training and both are yours. " +
                     "Walk with the <b>arrow keys</b>, or hold the mouse button on the ground where you want to go.",
                 Goals = () => new[] { ("Walk around", _walked / 8f) },
             };
             var avoid = new Lesson
             {
                 Title = "Avoid its attack",
-                Text = () => "Now the Echo strikes back. <b>Red on the floor</b> shows where its attack will land. " +
-                             $"Stay near it, and when the red appears walk out of it, or press {K(Ability.Evade)} to dash through.",
-                Goals = () => new[] { ("Avoid two attacks", _avoided / 2f) },
-                Enter = () => Rules.GuardianWalks = false,
+                Text = () => ranged
+                    ? "Distance is no shelter from every attack: the Echo <b>charges</b>. A <b>red lane</b> on the floor shows its path. " +
+                      $"Step sideways out of the lane, or press {K(Ability.Evade)} to dash out of it."
+                    : "Now the Echo strikes back. <b>Red on the floor</b> shows where its attack will land. " +
+                      $"Stay near it, and when the red appears walk out of it, or press {K(Ability.Evade)} to dash through.",
+                Goals = () => new[] { (ranged ? "Avoid two charges" : "Avoid two attacks", _avoided / 2f) },
+                // With the staff she keeps away, so the Echo walks after her until it is near enough to charge.
+                Enter = () => Rules.GuardianWalks = ranged,
                 Tick = Attacks,
             };
             // The first item with a skill of its own [DECIDED 2026-12-06 by the student]: the training gives it and
@@ -93,8 +101,8 @@ namespace TheArtifacts.PC.Combat
             {
                 Title = "Defeat the Echo",
                 Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down, and " +
-                             (ranged ? "the staff" : "the dagger") + " is your <b>gift</b>. " +
-                             "Afterwards, <b>I</b> is where you put on your gear, and <b>K</b> where you choose your ultimate and a passive skill.",
+                             "the dagger and the staff are your <b>gift</b>: you will choose which to carry. " +
+                             "Afterwards, <b>I</b> is where you put on your gear, and <b>K</b> where you choose your skills.",
                 Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
                 Enter = () =>
                 {
@@ -135,18 +143,17 @@ namespace TheArtifacts.PC.Combat
                         Enter = () => Rules.LongerRecovery = 2.5f,
                         Tick = Attacks,
                     },
-                    Then(charm, () => Rules.LongerRecovery = 0f),
-                    finish,
                 }
-                // The staff's training [DECIDED 2026-12-06 by the student: a training of its own for ranged play, so
-                // that a new player can tell which way of fighting suits her]. Meteor is on R throughout, and Frost Field is where Lunge would be.
+                // The staff's part [DECIDED 2026-12-06 by the student: ranged play has lessons of its own, so that a
+                // new player can tell which way of fighting suits her; 2026-12-07: they follow the blade's in one
+                // training, as a second fight]. Meteor is on R throughout, and Frost Field is where Lunge would be.
                 : new[]
                 {
-                    move,
                     new Lesson
                     {
                         Title = "Spells",
-                        Text = () => $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
+                        Text = () => "Now the other way to fight. The ring <b>lends you a staff</b>: it brings your mana back faster, and your skills have changed with it. " +
+                                     $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
                                      $"Hold {K(Ability.FireBolt)}, aim with the mouse, and release: Fire Bolt, which flies straight and can miss.",
                         Goals = () => new[] { ("Cast Lightning near the Echo", Used(Ability.LightningBolt)), ("Hit the Echo with Fire Bolt", (float)_fireHits) },
                         Enter = () =>
@@ -183,16 +190,11 @@ namespace TheArtifacts.PC.Combat
                 };
         }
 
-        /// <summary>The same lesson, with one more thing done as it begins.</summary>
-        static Lesson Then(Lesson lesson, Action also)
-        {
-            var enter = lesson.Enter;
-            lesson.Enter = () => { enter?.Invoke(); also(); };
-            return lesson;
-        }
-
-        /// <summary>The staff's training, not the blade's.</summary>
+        /// <summary>The training's second part, with the staff, not its first, with the blade.</summary>
         public bool Ranged { get; }
+
+        /// <summary>The blade's part is done: the fight starts again as the staff's part.</summary>
+        public bool PartDone { get; private set; }
 
         float _finishFrom;
 
@@ -206,20 +208,20 @@ namespace TheArtifacts.PC.Combat
             Rules.GuardianHpFloor = sim.GuardianMaxHp * 0.45f;
         }
 
-        public int Number => _index + 1;
-        public int Count => _lessons.Length;
+        public int Number => (Ranged ? BladeLessons : 0) + _index + 1;
+        public int Count => AllLessons;
         public string Title => _lessons[_index].Title;
         public string Text => _lessons[_index].Text();
         public (string what, float done)[] Goals => _lessons[_index].Goals();
         /// <summary>The lesson's goals are met and the next is about to begin.</summary>
-        public bool Praised => _metAt >= 0f && _index < _lessons.Length - 1;
+        public bool Praised => _metAt >= 0f && (_index < _lessons.Length - 1 || !Ranged);
 
         /// <summary>The Echo attacks whenever it is free and she is near, and each attack she is not hit by counts.</summary>
         void Attacks()
         {
             Rules.GuardianHolds = true;
-            if (_attackOut || _sim.Time < _nextAttack || _sim.DistanceToGuardian > 7f) return;
-            if (_sim.CastNow(Attack))
+            if (_attackOut || _sim.Time < _nextAttack || _sim.DistanceToGuardian > _attackWithin) return;
+            if (_sim.CastNow(_attack))
             {
                 _attackOut = true;
                 _hitThisAttack = false;
@@ -258,10 +260,15 @@ namespace TheArtifacts.PC.Combat
             if (_metAt < 0f)
             {
                 lesson.Tick?.Invoke();
-                if (_index < _lessons.Length - 1 && lesson.Goals().All(g => g.done >= 1f)) _metAt = Time.time;
+                // The staff's part ends with the Echo's fall; the blade's with its last lesson's goal.
+                if ((_index < _lessons.Length - 1 || !Ranged) && lesson.Goals().All(g => g.done >= 1f)) _metAt = Time.time;
             }
             // A lesson stays long enough to be read, even when what it asks was done at once.
-            else if (Time.time - _metAt >= Praise && Time.time - _lessonAt >= MinLesson) Next();
+            else if (Time.time - _metAt >= Praise && Time.time - _lessonAt >= MinLesson)
+            {
+                if (_index < _lessons.Length - 1) Next();
+                else PartDone = true;
+            }
         }
 
         void Next()

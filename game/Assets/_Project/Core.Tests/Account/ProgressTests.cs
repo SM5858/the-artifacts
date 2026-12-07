@@ -34,19 +34,31 @@ namespace TheArtifacts.Core.Tests.Account
         }
 
         [Test]
-        public void TrainingWeapon_IsTheGiftForFinishingThatTraining_GivenOnce_AndGoesIntoAnEmptyHand()
+        public void TrainingWeapons_AreTheGiftForFinishingTheTraining_GivenOnce_AndTheChosenOneGoesIntoHerHand()
         {
             var p = new PlayerProfile();
             Progress.GrantStarterGear(p);
 
-            Assert.That(Progress.GrantTrainingWeapon(p, ranged: false)?.Id, Is.EqualTo("hunters_dagger"));
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger" }), "her hand was empty");
+            Assert.That(Progress.GrantTrainingWeapons(p, wieldStaff: false).Select(a => a.Id), Is.EqualTo(new[] { "hunters_dagger", "hunters_staff" }));
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger" }), "she chose the dagger");
             Assert.That(Progress.Build(p).Strength, Is.EqualTo(PrototypeContent.StarterBuild.Strength + 5f));
-            Assert.That(Progress.GrantTrainingWeapon(p, ranged: false), Is.Null, "once");
-
-            Assert.That(Progress.GrantTrainingWeapon(p, ranged: true)?.Id, Is.EqualTo("hunters_staff"));
-            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_dagger" }), "her hand was full: the staff waits in her bag");
             Assert.That(p.Artifacts.Select(a => a.Id), Is.EquivalentTo(PrototypeContent.BeginnerItemIds));
+            Assert.That(p.SkillKeys, Is.Empty, "her skills are as they were");
+
+            // The training again, choosing the staff this time: nothing new is given, and the staff takes the dagger's place.
+            Assert.That(Progress.GrantTrainingWeapons(p, wieldStaff: true), Is.Empty, "once");
+            Assert.That(p.Equipped, Is.EqualTo(new[] { "hunters_staff" }));
+            // With the staff, and her skills never arranged, she gets a caster's set.
+            var keys = Progress.SkillKeys(p);
+            Assert.That(keys[Progress.UltimateButton], Is.EqualTo("Meteor"));
+            Assert.That(keys[2], Is.EqualTo("FrostField"));
+            Assert.That(Progress.SkillsOff(p), Is.EquivalentTo(new[] { "Lunge", "UltimateSlash" }));
+
+            // A layout she arranged herself is left alone.
+            Assert.That(Progress.SetSkillKey(p, "Lunge", 2), Is.Null);
+            Progress.GrantTrainingWeapons(p, wieldStaff: false);
+            Progress.GrantTrainingWeapons(p, wieldStaff: true);
+            Assert.That(Progress.SkillKeys(p)[2], Is.EqualTo("Lunge"));
         }
 
         [Test]
@@ -57,7 +69,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.TryEquip(p, new[] { "columbia_lions_fang" }), Is.Null);
 
             Progress.GrantStarterGear(p);
-            Progress.GrantTrainingWeapon(p, ranged: false);
+            Progress.GrantTrainingWeapons(p, wieldStaff: false);
 
             Assert.That(p.Equipped, Is.EqualTo(new[] { "columbia_lions_fang" }));
             Assert.That(Progress.Owns(p, "hunters_dagger"), Is.True);

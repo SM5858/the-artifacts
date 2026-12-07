@@ -248,7 +248,7 @@ namespace TheArtifacts.PC.Combat
             Progress.GrantStarterGear(_testProfile);
             foreach (var g in PrototypeContent.Guardians) Progress.CheckIn(_testProfile, g.Id, "sandbox", System.DateTime.UtcNow);
             _testProfile.UnlockedGuardians.Add(PrototypeContent.Boss.Id);  // the test profile may fight the boss at once
-            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop, accountLoop ? StartTraining : (System.Action<bool>)null);
+            _frontEnd = new PcFrontEnd(StartQuest, campusHub && accountLoop, accountLoop ? StartTraining : (System.Action)null);
             BuildWorld();
             if (campusHub && accountLoop)
             {
@@ -287,7 +287,7 @@ namespace TheArtifacts.PC.Combat
 
         /// <summary>The next fight to start is the training fight (and, once it has started, the one running).</summary>
         bool _trainingRequested;
-        /// <summary>Which training: the one fought with the staff (ranged), or with the blade.</summary>
+        /// <summary>Which part of the training: its second, fought with the staff (ranged), or its first, with the blade.</summary>
         bool _trainingRanged;
         /// <summary>The lent gear and the skill buttons of the training fight; her own profile is not touched.</summary>
         PlayerProfile _trainingProfile;
@@ -306,13 +306,30 @@ namespace TheArtifacts.PC.Combat
         /// The training fight (the welcome card, or the help page's button): the Lion's Echo, at the Lion's landmark.
         /// It asks no server, gives no reward and leaves no record.
         /// </summary>
-        void StartTraining(bool ranged)
+        void StartTraining()
         {
             _trainingRequested = true;
+            LendTrainingGear(false);
+            _inMenu = false;
+            if (guardianId != TrainingLook)
+            {
+                guardianId = TrainingLook;
+                ApplyGuardianLook();
+            }
+            _hub?.Battle(TrainingLook, GuardianRules.ArenaRadius);
+            if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
+            Debug.Log($"training_started user={GameSession.Account?.Username}");
+            Restart();
+        }
+
+        /// <summary>
+        /// What she fights a part of the training with, whatever she owns and wears: the weapon the ring lends her (the
+        /// dagger, then the staff; both hers to keep if she finishes) and the Hunter's Charm, with the skills on their
+        /// usual buttons and, for the staff, a caster's set. So each part uses no more skills than a real fight allows.
+        /// </summary>
+        void LendTrainingGear(bool ranged)
+        {
             _trainingRanged = ranged;
-            // What she fights the training with, whatever she owns and wears: the weapon the ring lends her (a dagger,
-            // or a staff; hers to keep if she finishes) and the Hunter's Charm, with the skills on their usual buttons and, for the staff,
-            // Meteor on R. So each training uses no more skills than she can bring to a real fight.
             _trainingProfile = new PlayerProfile();
             foreach (var id in new[] { PrototypeContent.TrainingWeapon(ranged), PrototypeContent.CharmId })
             {
@@ -326,25 +343,16 @@ namespace TheArtifacts.PC.Combat
                 Progress.SetSkillKey(_trainingProfile, Ability.Meteor.ToString(), Progress.UltimateButton);
                 Progress.SetSkillKey(_trainingProfile, Ability.FrostField.ToString(), System.Array.IndexOf(Progress.SkillKeys(_trainingProfile), Ability.Lunge.ToString()));
             }
-            _inMenu = false;
-            if (guardianId != TrainingLook)
-            {
-                guardianId = TrainingLook;
-                ApplyGuardianLook();
-            }
-            _hub?.Battle(TrainingLook, GuardianRules.ArenaRadius);
-            if (_arenaFloor != null) _arenaFloor.SetActive(_hub == null);
-            Debug.Log($"training_started user={GameSession.Account?.Username}");
-            Restart();
         }
 
         /// <summary>The training is over (won, or skipped): it is not offered again, and she is back on the campus.</summary>
-        void EndTraining(bool finished)
+        /// <param name="wieldStaff">Finished: she chose to carry the staff, not the dagger.</param>
+        void EndTraining(bool finished, bool wieldStaff = false)
         {
             Debug.Log($"training_ended user={GameSession.Account?.Username} finished={finished} lesson={_training?.Number}");
             _trainingRequested = false;
             _training = null;
-            ArtifactDef gift = null;
+            var gifts = new List<ArtifactDef>();
             if (accountLoop && GameSession.SignedIn)
             {
                 var changed = Progress.FinishTutorial(GameSession.Profile);
@@ -352,16 +360,16 @@ namespace TheArtifacts.PC.Combat
                 var profile = GameSession.Profile;
                 if (finished && Progress.Owns(profile, PrototypeContent.CharmId) && !profile.Equipped.Contains(PrototypeContent.CharmId)
                     && Progress.TryEquip(profile, profile.Equipped.Append(PrototypeContent.CharmId)) == null) changed = true;
-                // The gift for finishing: the weapon the ring lent is hers now (and in her hand, if that was empty).
-                if (finished) gift = Progress.GrantTrainingWeapon(profile, _trainingRanged);
-                if (changed || gift != null) _ = GameSession.SaveAsync();
+                // The gift for finishing: both weapons the ring lent are hers now, and the one she chose is in her hand.
+                if (finished) gifts = Progress.GrantTrainingWeapons(profile, wieldStaff);
+                if (changed || finished) _ = GameSession.SaveAsync();
             }
             BackToQuests();
             _trainingProfile = null;
-            var other = _trainingRanged ? "The blade's training (H) has a gift of its own." : "The staff's training (H) has a gift of its own.";
-            _hub?.Notify(!finished ? "Training skipped. Its weapon is the gift for finishing it: the trainings stay on the help page (H)."
-                : gift != null ? $"A gift from the ring: the {gift.Name} is yours to keep. {other}"
-                : $"Training complete. {other}");
+            var carried = wieldStaff ? "staff" : "dagger";
+            _hub?.Notify(!finished ? "Training skipped. Its weapons are the gift for finishing it: it stays on the help page (H)."
+                : gifts.Count > 0 ? $"A gift from the ring: the {string.Join(" and the ", gifts.Select(g => g.Name))} {(gifts.Count > 1 ? "are" : "is")} yours to keep. You carry the {carried}; change it any time (I)."
+                : $"Training complete. You carry the {carried}; change it any time (I).");
         }
 
         /// <summary>The arena's radius for this Guardian's fight (the boss's is wider).</summary>
@@ -472,8 +480,7 @@ namespace TheArtifacts.PC.Combat
             if (_frontEnd.Welcoming)
             {
                 // A new account's welcome: Enter takes the training, Esc goes without.
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.digit1Key.wasPressedThisFrame) _frontEnd.BeginTraining(false);
-                else if (kb.digit2Key.wasPressedThisFrame) _frontEnd.BeginTraining(true);
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) _frontEnd.BeginTraining();
                 else if (kb.escapeKey.wasPressedThisFrame) _frontEnd.SkipTraining();
                 return;
             }
@@ -588,7 +595,7 @@ namespace TheArtifacts.PC.Combat
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
             _skillKeys = FightSkillKeys();
-            if (_training != null) Notice(_trainingRanged ? "The ring lends you a staff: finish the training and it is yours" : "The ring lends you a dagger: finish the training and it is yours");
+            if (_training != null) Notice(_trainingRanged ? "The ring lends you a staff now: your skills have changed with it" : "The ring lends you a dagger: finish the training and it is yours, with a staff");
             BuildLoreViews();
             SyncViews();
         }
@@ -606,8 +613,9 @@ namespace TheArtifacts.PC.Combat
             if (_training != null && _sim.Outcome != CombatOutcome.Ongoing)
             {
                 // The training's end leaves no record and gives no reward.
-                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame)
-                    EndTraining(finished: true);
+                // She chooses which of the two weapons to carry (both are hers).
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) EndTraining(finished: true, wieldStaff: false);
+                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) EndTraining(finished: true, wieldStaff: true);
                 return;
             }
             if (_sim.Outcome != CombatOutcome.Ongoing)
@@ -696,6 +704,13 @@ namespace TheArtifacts.PC.Combat
             }
 
             _training?.Update();
+            if (_training != null && _training.PartDone)
+            {
+                // The blade's part is done: the fight starts again with the staff, for the second part.
+                LendTrainingGear(true);
+                Restart();
+                return;
+            }
             SyncViews();
             CollectEvents();
         }
@@ -2116,7 +2131,7 @@ namespace TheArtifacts.PC.Combat
             string body;
             if (_training != null)
                 body = "You know how a fight goes. The Guardians hit harder, and each has a trick of its own.\n" +
-                       "Your Hunter's gear is in your bag: on the campus, press I and put it on before your first fight.";
+                       "The dagger and the staff are both yours. <b>Which will you carry?</b> You can change it any time (I on the campus).";
             else if (won)
                 body = (_reward != null ? $"{(_ending ? "The Origin Sage yields.  " : "")}<b>Reward:</b>  {_reward}\n" : "") +
                        (closed ? $"The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again." : "");
@@ -2127,7 +2142,11 @@ namespace TheArtifacts.PC.Combat
 
             var hints = new List<(string key, string what)>();
             var home = _hub != null ? "Back to campus" : "Quest list";
-            if (_training != null) hints.Add(("Enter", home));
+            if (_training != null)
+            {
+                hints.Add(("1", "The dagger, up close"));
+                hints.Add(("2", "The staff, from afar"));
+            }
             else
             {
                 if (!closed) hints.Add(("R", "Fight again"));

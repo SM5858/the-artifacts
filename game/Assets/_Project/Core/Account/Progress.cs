@@ -160,19 +160,33 @@ namespace TheArtifacts.Core.Account
         const int StarterGearVersion = 6;
 
         /// <summary>
-        /// The gift for finishing a training [DECIDED 2026-12-06 by the student]: the weapon it lent
-        /// (PrototypeContent.TrainingWeapon) becomes hers, and goes into her hand if that is empty. Returns the item
-        /// given, or null if she had it already.
+        /// The gift for finishing the training [DECIDED 2026-12-06 by the student; one training with both weapons
+        /// since 2026-12-07]: the dagger and the staff it lent (PrototypeContent.TrainingWeapon) become hers, and the
+        /// one she chose at its end goes into her hand, if that is empty or holds the other of the two. Choosing the
+        /// staff before she has ever arranged her skills also gives her a caster's set: Meteor on R, and Frost Field
+        /// in Lunge's place. Returns the items given now (none if she had them already).
         /// </summary>
-        public static ArtifactDef GrantTrainingWeapon(PlayerProfile profile, bool ranged)
+        public static List<ArtifactDef> GrantTrainingWeapons(PlayerProfile profile, bool wieldStaff)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
-            var id = PrototypeContent.TrainingWeapon(ranged);
-            if (Owns(profile, id)) return null;
-            profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
-            if (!profile.Equipped.Any(e => PrototypeContent.Artifact(e).Slot == ArtifactSlot.RightHand))
-                TryEquip(profile, profile.Equipped.Append(id));
-            return PrototypeContent.Artifact(id);
+            var both = new[] { PrototypeContent.TrainingWeapon(false), PrototypeContent.TrainingWeapon(true) };
+            var given = new List<ArtifactDef>();
+            foreach (var id in both)
+            {
+                if (Owns(profile, id)) continue;
+                profile.Artifacts.Add(new OwnedArtifact { Id = id, Count = 1 });
+                given.Add(PrototypeContent.Artifact(id));
+            }
+            var chosen = PrototypeContent.TrainingWeapon(wieldStaff);
+            if (!profile.Equipped.Contains(chosen)
+                && !profile.Equipped.Any(e => !both.Contains(e) && PrototypeContent.Artifact(e).Slot is ArtifactSlot.RightHand or ArtifactSlot.LeftHand))
+                TryEquip(profile, profile.Equipped.Where(e => !both.Contains(e)).Append(chosen));
+            if (wieldStaff && profile.Equipped.Contains(chosen) && profile.SkillKeys.Count == 0)
+            {
+                SetSkillKey(profile, Ability.Meteor.ToString(), UltimateButton);
+                SetSkillKey(profile, Ability.FrostField.ToString(), Array.IndexOf(SkillKeys(profile), Ability.Lunge.ToString()));
+            }
+            return given;
         }
 
         // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
