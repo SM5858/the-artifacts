@@ -240,13 +240,13 @@ namespace TheArtifacts.Core.Tests.Account
         {
             var p = new PlayerProfile();
             Assert.That(Progress.SkillKeys(p), Is.EqualTo(new[]
-                { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", "ManaBolt", null, null, null, null, null }));
+                { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", "ManaBolt", "FrostField", null, null, null, null }));
 
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_lions_pelt", Count = 1 });
             p.Artifacts.Add(new OwnedArtifact { Id = "columbia_blue_robe", Count = 1 });
             Assert.That(Progress.TryEquip(p, new[] { "columbia_blue_robe", "columbia_lions_pelt" }), Is.Null);
-            Assert.That(Progress.SkillKeys(p)[7], Is.EqualTo("columbia_lions_pelt"), "the Pelt has a skill; the Robe has none");
-            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(8));
+            Assert.That(Progress.SkillKeys(p)[8], Is.EqualTo("columbia_lions_pelt"), "the Pelt has a skill; the Robe has none");
+            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(9));
         }
 
         [Test]
@@ -272,7 +272,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.SetSkillKey(p, "Meteor", Progress.UltimateButton), Is.Null);
             Assert.That(Progress.SkillKeys(p)[Progress.UltimateButton], Is.EqualTo("Meteor"));
             Assert.That(Progress.SkillsOff(p), Is.EqualTo(new[] { "UltimateSlash" }));
-            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(7), "six other abilities and one ultimate");
+            Assert.That(Progress.SkillKeys(p).Count(k => k != null), Is.EqualTo(8), "seven other abilities and one ultimate");
 
             // A layout saved before the rules, with another skill on R and the ultimate elsewhere: both are mended.
             p.SkillKeys = new System.Collections.Generic.List<string> { "UltimateSlash", "Evade", "Lunge", "DoubleStrike", "LightningBolt", "FireBolt", "ManaBolt" };
@@ -280,7 +280,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(keys[Progress.UltimateButton], Is.EqualTo("UltimateSlash"));
             Assert.That(keys[0], Is.EqualTo("DoubleStrike"), "it found the free button");
             Assert.That(keys.Count(k => k == "DoubleStrike"), Is.EqualTo(1));
-            Assert.That(keys.Count(k => k != null), Is.EqualTo(7));
+            Assert.That(keys.Count(k => k != null), Is.EqualTo(8));
         }
 
         [Test]
@@ -322,13 +322,13 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.SetSkillKey(p, "columbia_lions_pelt", 0), Is.Null);   // Beast Form onto Q
             var keys = Progress.SkillKeys(p);
             Assert.That(keys[0], Is.EqualTo("columbia_lions_pelt"));
-            Assert.That(keys[7], Is.EqualTo("DoubleStrike"), "what was on Q went to where the Pelt was");
+            Assert.That(keys[8], Is.EqualTo("DoubleStrike"), "what was on Q went to where the Pelt was");
 
             Assert.That(Progress.SetSkillKey(p, "Evade", 11), Is.Null);                // Evade onto the empty V
             keys = Progress.SkillKeys(p);
             Assert.That((keys[1], keys[11]), Is.EqualTo(((string)null, "Evade")));
             Assert.That(keys.Where(k => k != null), Is.Unique);
-            Assert.That(keys.Count(k => k != null), Is.EqualTo(8), "no skill is lost");
+            Assert.That(keys.Count(k => k != null), Is.EqualTo(9), "no skill is lost");
 
             Assert.That(Progress.SetSkillKey(p, "Guard", 2), Does.Contain("do not have"));
             Assert.That(Progress.SetSkillKey(p, "Evade", 12), Does.Contain("No such"));
@@ -345,7 +345,7 @@ namespace TheArtifacts.Core.Tests.Account
             Assert.That(Progress.Unequip(p, "columbia_lions_pelt"), Is.Null);
             var keys = Progress.SkillKeys(p);
             Assert.That(keys[0], Is.Null);
-            Assert.That(keys[7], Is.EqualTo("DoubleStrike"));
+            Assert.That(keys[8], Is.EqualTo("DoubleStrike"));
 
             Assert.That(Progress.ToggleEquip(p, "columbia_lions_pelt"), Is.Null);
             Assert.That(Progress.SkillKeys(p)[0], Is.EqualTo("columbia_lions_pelt"), "its saved button is still free");

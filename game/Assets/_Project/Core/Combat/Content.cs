@@ -173,6 +173,20 @@ namespace TheArtifacts.Core.Combat
         /// Fire lore targets inside the blast are set off.
         /// </summary>
         public const float MeteorCooldown = 30f;
+
+        /// <summary>
+        /// Frost Field [DECIDED 2026-12-06 by the student: built; its numbers are proposed]. She marks a spot within
+        /// <see cref="FrostFieldRange"/> (the aimed point; under the Guardian without one) and the ground there freezes at
+        /// once, <see cref="FrostFieldRadius"/> wide, for <see cref="FrostFieldSeconds"/>: a Guardian standing on it
+        /// walks at <see cref="FrostFieldSlow"/> of its speed. It does no damage: it buys a caster distance, and holds
+        /// the Guardian where a meteor is about to fall. Its skills (a charge included) are not slowed.
+        /// </summary>
+        public const float FrostFieldCooldown = 14f;
+        public const float FrostFieldManaCost = 20f;
+        public const float FrostFieldRange = 20f;
+        public const float FrostFieldRadius = 5f;
+        public const float FrostFieldSeconds = 5f;
+        public const float FrostFieldSlow = 0.5f;
         public const float MeteorManaCost = 50f;
         public const float MeteorRange = 25f;
         public const float MeteorDelay = 2f;

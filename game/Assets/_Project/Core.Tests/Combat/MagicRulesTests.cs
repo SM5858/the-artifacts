@@ -141,5 +141,64 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.IsLoreSpent("bookshelf_center"));
             Assert.That(sim.ActiveStatus, Is.EqualTo(GuardianStatus.Fear));
         }
+
+        // ---------- Frost Field ----------
+
+        [Test]
+        public void FrostField_FreezesTheMarkedGroundAtOnce_AndTheGuardianOnItWalksAtHalfSpeed()
+        {
+            var sim = Fight(PrototypeContent.StarterBuild);
+            var mp = sim.PlayerMp;
+            var speed = sim.GuardianMoveSpeed;
+            Assert.That(PlayerRules.IsUltimate(Ability.FrostField), Is.False);
+
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.FrostField, aim: sim.GuardianPosition));
+
+            Assert.That(sim.PlayerMp, Is.EqualTo(mp - PlayerRules.FrostFieldManaCost).Within(0.1f));
+            Assert.That(sim.Frost, Has.Count.EqualTo(1));
+            Assert.That(sim.GuardianOnFrost, Is.True);
+            Assert.That(sim.GuardianMoveSpeed, Is.EqualTo(speed * PlayerRules.FrostFieldSlow).Within(1e-3f));
+            Assert.That(sim.GuardianHp, Is.EqualTo(sim.GuardianMaxHp), "it does no damage");
+
+            RunFor(sim, PlayerRules.FrostFieldSeconds + 0.1f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
+            Assert.That(sim.Frost, Is.Empty, "it thaws");
+            Assert.That(sim.GuardianMoveSpeed, Is.EqualTo(speed).Within(1e-3f));
+        }
+
+        [Test]
+        public void FrostField_AwayFromTheGuardian_SlowsNothing_AndIsNeverFartherThanItsRange()
+        {
+            var sim = Fight(PrototypeContent.StarterBuild);
+            var far = sim.PlayerPosition + (sim.PlayerPosition - sim.GuardianPosition).Normalized() * 100f;
+
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.FrostField, aim: far));
+
+            Assert.That(Vec2.Distance(sim.Frost[0].Position, sim.PlayerPosition), Is.EqualTo(PlayerRules.FrostFieldRange).Within(0.2f));
+            Assert.That(sim.GuardianOnFrost, Is.False);
+        }
+
+        [Test]
+        public void FrostField_KeepsTheGuardianUnderAMeteor_ThatItWouldHaveWalkedOutOf()
+        {
+            // The Guardian walks after her as she backs away; she marks the ground it stands on.
+            bool Struck(bool frost)
+            {
+                var sim = Sim(PrototypeContent.StarterBuild, "T1", "steady", "cleave");
+                sim.Training = new TrainingRules { GuardianHolds = true, GuardianWalks = true, ExtraMpRegen = 50f };
+                PlayerInput Back(Ability ability = Ability.None) =>
+                    new PlayerInput((sim.PlayerPosition - sim.GuardianPosition).Normalized(), ability, aim: sim.GuardianPosition);
+                if (frost)
+                {
+                    sim.Step(Dt, Back(Ability.FrostField));
+                    RunUntil(sim, s => s.BlockReason(Ability.Meteor) == null, 3f, _ => Back());
+                }
+                sim.Step(Dt, Back(Ability.Meteor));
+                RunFor(sim, PlayerRules.MeteorDelay + 0.2f, _ => Back());
+                Assert.That(sim.Events.Count(e => e.Type == CombatEventType.MeteorLanded), Is.EqualTo(1));
+                return sim.Events.Any(e => e.Type == CombatEventType.GuardianDamaged && e.Id == "meteor");
+            }
+            Assert.That(Struck(frost: false), Is.False, "at full speed it has left the circle in two seconds");
+            Assert.That(Struck(frost: true), Is.True, "on the ice it has not");
+        }
     }
 }

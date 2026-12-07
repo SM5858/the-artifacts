@@ -30,7 +30,14 @@ namespace TheArtifacts.PC.Combat
         const float Praise = 1.4f, MinLesson = 5f;
         const string Attack = "slam";
 
+        /// <summary>From how far a Fire Bolt has to land in the lesson fought from afar.</summary>
+        const float AfarDistance = 8f;
+
         readonly Func<Ability, string> _key;
+        /// <summary>Puts an ultimate on R for this fight (None: the one she chose herself).</summary>
+        readonly Action<Ability> _ultimate;
+        float _onFrost;
+        int _farHits, _meteorHits;
         readonly Lesson[] _lessons;
         CombatSim _sim;
         int _index, _cursor;
@@ -47,9 +54,11 @@ namespace TheArtifacts.PC.Combat
         readonly HashSet<string> _used = new HashSet<string>();
 
         /// <param name="key">The button a skill is on in this fight ("Q"), for the lessons' texts.</param>
-        public TrainingFight(Func<Ability, string> key)
+        /// <param name="ultimate">Puts an ultimate on R for this fight; given None, the one she chose herself.</param>
+        public TrainingFight(Func<Ability, string> key, Action<Ability> ultimate = null)
         {
             _key = key;
+            _ultimate = ultimate;
             string K(Ability a) => $"<b>{_key(a)}</b>";
             float Used(Ability a) => _used.Contains(a.ToString()) ? 1f : 0f;
             _lessons = new[]
@@ -96,18 +105,54 @@ namespace TheArtifacts.PC.Combat
                     Text = () => $"Spells cost <b>MP</b>, the blue bar; it refills with time. {K(Ability.LightningBolt)} Lightning strikes around you. " +
                                  $"Hold {K(Ability.FireBolt)}, aim with the mouse, and release: Fire Bolt.",
                     Goals = () => new[] { ("Cast Lightning near the Echo", Used(Ability.LightningBolt)), ("Cast Fire Bolt", Used(Ability.FireBolt)) },
-                    Enter = () => Rules.LongerRecovery = 0f,
+                    Enter = () =>
+                    {
+                        Rules.LongerRecovery = 0f;
+                        // From here the lessons are on magic: mana comes back fast and a missed spell is soon ready again.
+                        Rules.ExtraMpRegen = 8f;
+                        Rules.CooldownScale = 0.3f;
+                    },
+                },
+                // Fighting from afar [DECIDED 2026-12-06 by the student: the training lets her try ranged play too,
+                // so she can tell which way of fighting suits her].
+                new Lesson
+                {
+                    Title = "Fight from afar",
+                    Text = () => "A caster keeps away and aims. The Echo <b>walks after you</b> now. " +
+                                 $"Hold {K(Ability.FrostField)}, mark the ground in its way with the mouse, and release: on the ice it walks at half speed. " +
+                                 $"Then hit it with {K(Ability.FireBolt)} Fire Bolt from a distance.",
+                    Goals = () => new[]
+                    {
+                        ("Slow the Echo on the ice", _onFrost / 2f),
+                        ($"Land a Fire Bolt from {AfarDistance:0} m or more", (float)_farHits),
+                    },
+                    Enter = () => Rules.GuardianWalks = true,
+                },
+                new Lesson
+                {
+                    Title = "Meteor",
+                    Text = () => $"For this lesson {K(Ability.Meteor)} holds <b>Meteor</b>, the caster's ultimate. Hold it, mark a spot, release: " +
+                                 "it falls <b>two seconds later</b>, and misses if the Echo has walked out of the circle. " +
+                                 $"Freeze the ground with {K(Ability.FrostField)} first to keep the Echo there.",
+                    Goals = () => new[] { ("Hit the Echo with Meteor", (float)_meteorHits) },
+                    Enter = () => _ultimate?.Invoke(Ability.Meteor),
                 },
                 new Lesson
                 {
                     Title = "Defeat the Echo",
-                    Text = () => "The Echo fights freely now, as a Guardian does. Use what you have learned and bring it down.",
+                    Text = () => "The Echo fights freely now, as a Guardian does. Bring it down your way: blade, spells, or both. " +
+                                 "Afterwards, <b>K</b> is where you choose your ultimate and a passive skill, and <b>I</b> where you put on a blade or a staff.",
                     Goals = () => new[] { ("Defeat the Echo", _sim.Outcome == CombatOutcome.Win ? 1f : 1f - _sim.GuardianHp / Mathf.Max(1f, _finishFrom)) },
                     Enter = () =>
                     {
                         _finishFrom = _sim.GuardianHp;
                         Rules.GuardianHolds = false;
+                        Rules.GuardianWalks = false;
                         Rules.GuardianHpFloor = 0f;
+                        // As in a real fight: her own ultimate, mana and cooldowns.
+                        Rules.ExtraMpRegen = 0f;
+                        Rules.CooldownScale = 1f;
+                        _ultimate?.Invoke(Ability.None);
                     },
                 },
             };
@@ -151,6 +196,7 @@ namespace TheArtifacts.PC.Combat
             if (_sim == null) return;
             _walked += Vec2.Distance(_sim.PlayerPosition, _last);
             _last = _sim.PlayerPosition;
+            if (_sim.GuardianOnFrost) _onFrost += Time.deltaTime;
             for (; _cursor < _sim.Events.Count; _cursor++)
             {
                 var e = _sim.Events[_cursor];
@@ -158,6 +204,8 @@ namespace TheArtifacts.PC.Combat
                 {
                     case CombatEventType.GuardianDamaged when e.Id == "auto": _autoHits++; break;
                     case CombatEventType.AbilityUsed: _used.Add(e.Id); break;
+                    case CombatEventType.GuardianDamaged when e.Id == "fire_bolt" && _sim.DistanceToGuardian >= AfarDistance: _farHits++; break;
+                    case CombatEventType.GuardianDamaged when e.Id == "meteor": _meteorHits++; break;
                     case CombatEventType.PlayerDamaged: _hitThisAttack = true; break;
                     case CombatEventType.RecoveryStarted when _attackOut:
                         _attackOut = false;
@@ -183,7 +231,8 @@ namespace TheArtifacts.PC.Combat
             _lessonAt = Time.time;
             _index++;
             _walked = 0f;
-            _autoHits = _avoided = 0;
+            _autoHits = _avoided = _farHits = _meteorHits = 0;
+            _onFrost = 0f;
             _used.Clear();
             _attackOut = false;
             _nextAttack = _sim.Time + 1.5f;

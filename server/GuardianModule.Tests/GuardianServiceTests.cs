@@ -227,13 +227,13 @@ namespace GuardianModule.Tests
         {
             var model = FakeModel.Returning("T2", "steady", "maul", "cleave", "charge", "fury");
             // A caster's layout as the game sends it: Meteor on R (Ultimate Slash off the buttons), and an artifact's id among them.
-            var keys = new[] { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "ManaBolt", "staff_of_alma_mater" };
+            var keys = new[] { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "ManaBolt", "FrostField", "staff_of_alma_mater" };
             await new GuardianService(model).DecideAsync(new[] { "staff_of_alma_mater" }, 0, adaptive: true, guardianId: "columbia_lion", skillIds: keys, passiveSkill: "Meditation");
 
             using var doc = JsonDocument.Parse(model.LastRequest.UserMessage);
             var challenger = doc.RootElement.GetProperty("challenger");
             var abilities = challenger.GetProperty("abilities").EnumerateArray().ToDictionary(a => a.GetProperty("id").GetString(), a => a.GetProperty("kind").GetString());
-            Assert.That(abilities.Keys, Is.EquivalentTo(new[] { "double_strike", "evade", "lunge", "meteor", "lightning_bolt", "fire_bolt", "mana_bolt" }));
+            Assert.That(abilities.Keys, Is.EquivalentTo(new[] { "double_strike", "evade", "lunge", "meteor", "lightning_bolt", "fire_bolt", "mana_bolt", "frost_field" }));
             Assert.That(abilities["meteor"], Is.EqualTo("magic ultimate"));
             Assert.That(challenger.GetProperty("passive").GetProperty("id").GetString(), Is.EqualTo("meditation"));
             Assert.That(challenger.GetProperty("equipped_artifacts")[0].GetProperty("weapon").GetString(), Is.EqualTo("staff"));

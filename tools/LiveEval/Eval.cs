@@ -30,8 +30,8 @@ namespace LiveEval
             public string Passive;
         }
 
-        static readonly string[] MeleeSkills = { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", "ManaBolt" };
-        static readonly string[] CasterSkills = { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "ManaBolt" };
+        static readonly string[] MeleeSkills = { "DoubleStrike", "Evade", "Lunge", "UltimateSlash", "LightningBolt", "FireBolt", "ManaBolt", "FrostField" };
+        static readonly string[] CasterSkills = { "DoubleStrike", "Evade", "Lunge", "Meteor", "LightningBolt", "FireBolt", "ManaBolt", "FrostField" };
 
         static readonly BuildCase[] Builds =
         {

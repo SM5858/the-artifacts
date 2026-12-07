@@ -101,5 +101,30 @@ namespace TheArtifacts.Core.Tests.Combat
             Assert.That(sim.ArenaRadiusNow, Is.EqualTo(sim.ArenaRadius));
             Assert.That(sim.Events.Any(e => e.Type == CombatEventType.Enraged || e.Type == CombatEventType.RiftClosing), Is.False);
         }
+
+        [Test]
+        public void AWalkingGuardian_FollowsHer_ButNeverAttacks()
+        {
+            var sim = Training(new TrainingRules { GuardianHolds = true, GuardianWalks = true });
+            var start = sim.GuardianPosition;
+
+            RunFor(sim, 20f, s => new PlayerInput((s.PlayerPosition - s.GuardianPosition).Normalized()));
+
+            Assert.That(Vec2.Distance(sim.GuardianPosition, start), Is.GreaterThan(5f));
+            Assert.That(sim.Events.Any(e => e.Type == CombatEventType.TellStarted), Is.False);
+            Assert.That(sim.PlayerHp, Is.EqualTo(sim.PlayerMaxHp));
+        }
+
+        [Test]
+        public void TheSpellLessons_GiveManaBackFaster_AndShortenCooldowns()
+        {
+            var sim = Training(new TrainingRules { GuardianHolds = true, ExtraMpRegen = 8f, CooldownScale = 0.3f });
+            sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.FireBolt, aim: sim.GuardianPosition));
+            var mp = sim.PlayerMp;
+
+            Assert.That(sim.CooldownRemaining(Ability.FireBolt), Is.EqualTo(PlayerRules.FireBoltCooldown * 0.3f).Within(0.3f));
+            RunFor(sim, 1f);
+            Assert.That(sim.PlayerMp - mp, Is.EqualTo(PlayerRules.MpRegenPerSecond + 8f).Within(0.3f));
+        }
     }
 }

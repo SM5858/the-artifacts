@@ -205,11 +205,11 @@ namespace TheArtifacts.Core.Account
         public static bool IsUltimate(string skillId) =>
             Enum.TryParse<Ability>(skillId, out var ability) && PlayerRules.IsUltimate(ability);
 
-        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt); Meteor, the second ultimate, waits off the buttons.</summary>
+        /// <summary>Her own abilities, in their default button order (Q W E R T F, then 1 for Mana Bolt and 2 for Frost Field); Meteor, the second ultimate, waits off the buttons.</summary>
         public static readonly IReadOnlyList<Ability> Abilities = new[]
         {
             Ability.DoubleStrike, Ability.Evade, Ability.Lunge, Ability.UltimateSlash, Ability.LightningBolt, Ability.FireBolt,
-            Ability.ManaBolt, Ability.Meteor,
+            Ability.ManaBolt, Ability.FrostField, Ability.Meteor,
         };
 
         /// <summary>Equipped artifacts that have a skill, in equip order (at most the six the fight's skill bar holds).</summary>

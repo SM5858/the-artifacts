@@ -49,6 +49,7 @@ namespace GuardianModule
             (Ability.LightningBolt, "lightning_bolt", "magic", "a burst 7 m around the player; costs mana"),
             (Ability.FireBolt, "fire_bolt", "magic", "an aimed fireball in a straight line, 25 m; costs mana; can miss"),
             (Ability.ManaBolt, "mana_bolt", "magic", "a weak bolt that follows the Guardian, 25 m; costs mana"),
+            (Ability.FrostField, "frost_field", "magic", "freezes a marked spot within 20 m for 5 s (5 m radius): the Guardian walks at half speed on it; no damage; costs mana"),
             (Ability.Meteor, "meteor", "magic ultimate", "a marked spot within 25 m is struck 2 s later (5 m radius): very heavy if the Guardian is still there; costs much mana"),
         };
 

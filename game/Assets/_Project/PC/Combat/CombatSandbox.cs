@@ -121,6 +121,7 @@ namespace TheArtifacts.PC.Combat
             Ability.FireBolt => "F Fire Bolt",
             Ability.ManaBolt => "Mana Bolt",
             Ability.Meteor => "Meteor",
+            Ability.FrostField => "Frost Field",
             _ => a.ToString(),
         };
 
@@ -524,7 +525,7 @@ namespace TheArtifacts.PC.Combat
             _rewardNotice = null;
             _moveTarget = null;
             _spellTarget = null;
-            _training = _trainingRequested ? new TrainingFight(KeyOf) : null;
+            _training = _trainingRequested ? new TrainingFight(KeyOf, TrainingUltimate) : null;
             _sim = new CombatSim(CurrentBuild, fight.Setup, seed, _training != null ? PrototypeContent.TrainingGuardian : PrototypeContent.GuardianById(guardianId))
             {
                 Training = _training?.Rules,
@@ -552,6 +553,8 @@ namespace TheArtifacts.PC.Combat
             try { WearArtifacts(_sim.Build); }
             catch (System.Exception e) { Debug.LogException(e); }
             _skillKeys = FightSkillKeys();
+            // The training teaches Ultimate Slash first, whichever ultimate she has chosen.
+            if (_training != null) TrainingUltimate(Ability.UltimateSlash);
             BuildLoreViews();
             SyncViews();
         }
@@ -645,7 +648,7 @@ namespace TheArtifacts.PC.Combat
             _accumulator = Mathf.Min(_accumulator + Time.deltaTime, 0.25f);
             while (_accumulator >= SimStep && _sim.Outcome == CombatOutcome.Ongoing)
             {
-                var spell = _pendingAbility == Ability.FireBolt || _pendingAbility == Ability.Meteor;
+                var spell = IsAimed(_pendingAbility.ToString());
                 _sim.Step(SimStep, new PlayerInput(MoveInput(), _pendingAbility, _pendingArtifactSkill,
                     spell ? _pendingSpellTarget : _spellTarget, _pendingAutoToggle,
                     // A held item's shot (Holy Arrow) is aimed where the mouse is when its key is pressed.
@@ -684,6 +687,17 @@ namespace TheArtifacts.PC.Combat
                 if (id != null && free >= 0) keys[free] = id;
             }
             return keys;
+        }
+
+        /// <summary>
+        /// The training puts an ultimate on R for a lesson (in this fight only; her own layout is not changed), or,
+        /// given none, gives her back the one she chose.
+        /// </summary>
+        void TrainingUltimate(Ability ultimate)
+        {
+            _skillKeys = FightSkillKeys();
+            if (ultimate != Ability.None) _skillKeys[Progress.UltimateButton] = ultimate.ToString();
+            if (_aiming != Ability.None && KeyOf(_aiming) == "-") _aiming = Ability.None;
         }
 
         /// <summary>The button a skill is on ("Q", "3"), or "-" when it is on none.</summary>
@@ -751,8 +765,8 @@ namespace TheArtifacts.PC.Combat
             }
         }
 
-        /// <summary>The spells aimed with the mouse: Fire Bolt (a line) and Meteor (a spot).</summary>
-        static readonly Ability[] Aimed = { Ability.FireBolt, Ability.Meteor };
+        /// <summary>The spells aimed with the mouse: Fire Bolt (a line), Meteor and Frost Field (a spot).</summary>
+        static readonly Ability[] Aimed = { Ability.FireBolt, Ability.Meteor, Ability.FrostField };
         static bool IsAimed(string skillId) => Aimed.Any(a => a.ToString() == skillId);
 
         /// <summary>
@@ -780,7 +794,7 @@ namespace TheArtifacts.PC.Combat
             _aiming = Ability.None;
             _pendingAim = MouseFloor();
             _pendingSpellTarget = null;
-            if (_pendingAim is not Vec2 point || _pendingAbility == Ability.Meteor) return;  // a meteor falls where it is aimed
+            if (_pendingAim is not Vec2 point || _pendingAbility != Ability.FireBolt) return;  // a meteor falls, and the ground freezes, where it is aimed
             var shelf = _sim.Guardian.LoreTargets
                 .Where(t => !_sim.IsLoreSpent(t.Id) && Vec2.Distance(t.Position, point) <= 2f)
                 .OrderBy(t => Vec2.Distance(t.Position, point))
@@ -1671,6 +1685,11 @@ namespace TheArtifacts.PC.Combat
                 case CombatEventType.AbilityUsed when e.Id == "Meteor":
                     GameAudio.Play(GameAudio.Sound.Whoosh, 0.9f, 0.1f);
                     break;
+                // Frost Field: the ground freezing over.
+                case CombatEventType.AbilityUsed when e.Id == "FrostField":
+                    GameAudio.Play(GameAudio.Sound.Whoosh, 0.7f, 0.1f);
+                    GameAudio.Play(GameAudio.Sound.Clang, 0.35f, 0.3f);
+                    break;
                 case CombatEventType.MeteorLanded:
                     GameAudio.Play(GameAudio.Sound.Fire, 1f, 0.1f);
                     GameAudio.Play(GameAudio.Sound.Crumble, 0.9f, 0.1f);
@@ -1863,7 +1882,7 @@ namespace TheArtifacts.PC.Combat
         static readonly (Ability ability, string name)[] HotbarAbilities =
         {
             (Ability.DoubleStrike, "Double Strike"), (Ability.Evade, "Evade"), (Ability.Lunge, "Lunge"), (Ability.UltimateSlash, "Ultimate Slash"),
-            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"), (Ability.Meteor, "Meteor"),
+            (Ability.LightningBolt, "Lightning"), (Ability.FireBolt, "Fire Bolt"), (Ability.ManaBolt, "Mana Bolt"), (Ability.FrostField, "Frost Field"), (Ability.Meteor, "Meteor"),
         };
 
         // The fight's HUD in the game's one look (GameUi) [DECIDED 2026-12-03 by the student]: the Guardian's plate at
@@ -1961,6 +1980,7 @@ namespace TheArtifacts.PC.Combat
                     Ability.LightningBolt => new Color(0.4f, 0.65f, 1f),
                     Ability.FireBolt => new Color(1f, 0.5f, 0.18f),
                     Ability.ManaBolt => new Color(0.6f, 0.55f, 1f),
+                    Ability.FrostField => new Color(0.55f, 0.9f, 1f),
                     _ => new Color(0.55f, 0.72f, 0.9f),
                 };
                 var ready = blocked == null;

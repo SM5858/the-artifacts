@@ -70,6 +70,8 @@ Both builds use the same abilities, so a tester learns one control scheme. The b
 
 **Meteor [DECIDED 2026-12-06 by the student: the magic ultimate, of fire; how it works and the numbers are proposed]:** hold its button to see the blast's circle under the mouse, release to mark the spot (no farther than 25 m). Two seconds later a meteor falls there: **400 + 12 × Intelligence** (magic, fire; no crit) to the Guardian if its body is within the 5 m circle, and nothing if it has walked out; a hit staggers it 1 s. The struck ground burns 4 s: every 0.5 s the Guardian standing on it takes 0.25 × Intelligence. Costs 50 MP; 30 s cooldown. It can be called at any time and she is not protected meanwhile. Fire lore targets in the blast are set off (the Book Keeper's shelves). Against Ultimate Slash: that one needs the Guardian's opening and to be within 8 m, cannot miss, and makes her untouchable; this one needs mana and a right guess of where the Guardian will be. With the best general items it stays under the burst cap (GDD 6.6), checked in CI.
 
+**Frost Field [DECIDED 2026-12-06 by the student: built; how it works and the numbers are proposed]:** hold its button (2 by default) to see the field's circle under the mouse, release to mark the spot (no farther than 20 m; under the Guardian without an aim). The ground freezes at once, 5 m wide, for 5 s, and a Guardian standing on it **walks at half speed**; its skills, a charge included, are not slowed. It does no damage and has no element. 20 MP, 14 s cooldown (`PlayerRules.FrostField*`). It is the caster's way of keeping distance, and of holding the Guardian where a Meteor is about to fall: a test shows a Guardian walking after her leaves a Meteor's circle within its two seconds, and does not when the ground was frozen first. The bot comparison below does not use it. The agent sees it as `frost_field` among her abilities.
+
 **Passive skill [DECIDED 2026-12-06 by the student: one slot, and the three; numbers and exclusions proposed]:** she has one passive skill at a time, chosen in the skill window (all three from the start; none until she chooses), saved with the account.
 
 | Passive | Effect | For |
@@ -340,6 +342,7 @@ The training fight (GDD 9) uses the same engine with a few rules of its own, whi
 - **Held:** while a lesson holds it, the Echo neither chases nor chooses a skill; the lesson may have it cast one skill at a time (Slam, when she is within 7 m).
 - **Health floors:** the Echo cannot fall below 45% of its health, nor the player below 1 HP, until the last lesson lowers the Echo's floor to 0 and lets it fight freely.
 - **Longer opening:** in the lesson on Ultimate Slash, each recovery is 2.5 s longer.
+- **Lessons on magic [added 2026-12-06]:** from the lesson on spells to the last one she gets 8 MP a second more and her cooldowns are 30% of their length, so a missed spell is soon tried again. In the two lessons fought from afar the held Echo **walks after her** without attacking (`TrainingRules.GuardianWalks`). R holds Ultimate Slash for the training whichever ultimate she chose, Meteor for the lesson on it, and her own choice in the last lesson; her saved layout is not changed.
 - **No phase two and no closing rift** (4.10, 4.11), however long the training takes.
 
 ## 5. Rewards (Q5)

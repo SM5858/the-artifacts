@@ -177,7 +177,7 @@ namespace TheArtifacts.PC.Game
             GUI.Label(new Rect(r.x + 44f, r.y + 90f, r.width - 88f, 150f),
                 "The ring on your hand wakes the Guardians of this campus. Each one guards an artifact, and each one " +
                 "studies whoever comes to take it.\n\n" +
-                "Before you face one, the ring can call up an echo of the Lion to practise on. It takes about two minutes.", _centreBody);
+                "Before you face one, the ring can call up an echo of the Lion to practise on. It takes about three minutes.", _centreBody);
             if (GameUi.Button(new Rect(r.center.x - 230f, r.yMax - 70f, 260f, 44f), "Begin training   (Enter)", primary: true)) BeginTraining();
             if (GameUi.Button(new Rect(r.center.x + 50f, r.yMax - 70f, 180f, 44f), "Skip   (Esc)")) SkipTraining();
         }
@@ -191,6 +191,7 @@ namespace TheArtifacts.PC.Game
             (nameof(Ability.LightningBolt), "Lightning: a burst around you"),
             (nameof(Ability.FireBolt), "Fire Bolt: hold, aim with the mouse, release"),
             (nameof(Ability.ManaBolt), "Mana Bolt: a weak bolt that always lands"),
+            (nameof(Ability.FrostField), "Frost Field: hold, mark the ground, release; it slows the Guardian"),
         };
 
         /// <summary>
@@ -572,6 +573,7 @@ namespace TheArtifacts.PC.Game
             [nameof(Ability.LightningBolt)] = ("Lightning Bolt", "A burst of lightning around her (7 m). Costs MP."),
             [nameof(Ability.FireBolt)] = ("Fire Bolt", "Hold the button, aim with the mouse, release: a strong fireball in a straight line. Costs MP."),
             [nameof(Ability.ManaBolt)] = ("Mana Bolt", "A bolt of plain mana that follows the Guardian and always lands. Weak, cheap, quick to cast again. No element."),
+            [nameof(Ability.FrostField)] = ("Frost Field", "Hold the button, mark a spot with the mouse, release: the ground there freezes for five seconds, and a Guardian on it walks at half speed. No damage: it keeps the Guardian off her, or under a meteor. Costs MP."),
             [nameof(Ability.Meteor)] = ("Meteor", "Hold the button, mark a spot with the mouse, release: two seconds later a meteor falls there. A very heavy blow of fire if the Guardian is still in the circle, nothing if it has walked out; the ground then burns. Costs much MP."),
         };
         // The passive skill [DECIDED 2026-12-06 by the student]: one at a time, chosen here.
