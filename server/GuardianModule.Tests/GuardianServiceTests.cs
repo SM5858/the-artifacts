@@ -133,7 +133,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo("Timeout"));
-            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.StatTier, Is.EqualTo(PrototypeContent.TierFor(d.GearScore, d.Eased)), "the fallback Guardian: the tier of her gear score (2026-12-14)");
             Assert.That(d.LatencyMs, Is.InRange(3000, 4500));
         }
 
@@ -160,7 +160,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo(reason));
-            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.StatTier, Is.EqualTo(PrototypeContent.TierFor(d.GearScore, d.Eased)), "the fallback Guardian: the tier of her gear score (2026-12-14)");
             Assert.That(d.SkillIds, Is.EqualTo(new[] { "cleave", "maul", "charge", "fury" }));
         }
 
@@ -182,7 +182,7 @@ namespace GuardianModule.Tests
             var d = await new GuardianService(model).DecideAsync(Starter, 0, adaptive: true);
 
             Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
-            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.StatTier, Is.EqualTo(PrototypeContent.TierFor(d.GearScore, d.Eased)), "the fallback Guardian: the tier of her gear score (2026-12-14)");
         }
 
         [Test]

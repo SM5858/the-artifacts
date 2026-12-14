@@ -13,6 +13,16 @@ This file is the tracker: tasks, the scope lock, the weekly PPP, and the Risk Re
 - **Agent team at the G4 floor on 2026-12-14:** a Design Lead added with an origin note; the chain Design Lead to Tech Lead to QA run on the 2026-12-14 balance change; the Tech Lead revised from that chain (Section 4, tasks 9 and 13; [coverage map](../agent-team/coverage-map.md)).
 - **Risk Register updated and an accepted defects list (eleven) added** (Sections 6 and 8); the decision requested at G4 is in Section 9.
 
+### Feedback at the G2/G3 review and what was done with it
+
+The review's comments are on the course thread (2026-11-28 to 11-30), not in the repository's "Gate decisions" issue, which has no comment yet.
+
+| Comment (course thread) | What was done | Where it stands |
+|---|---|---|
+| **The reviewer's approval, 2026-11-28, with one point:** the scripted baseline is the fallback when the model fails and gives every player the same hardest Guardian; make it adapt to weaker players in some scripted way | 2026-11-30: the engine, not the agent, sets the tier from gear score, so difficulty follows the player even with no model answer in the adaptive path's rules. 2026-12-06: the fallback became a setup of its own, T2 for every challenger with the creature type's four skills, where it had been the T3 baseline. 2026-12-14: the fallback takes the tier of the challenger's gear score (the Design Lead's option B2, which I first left and then took after rereading this comment) | **Met by rule:** a weaker player meets a weaker fallback (T1 for a new account), checked by a test in CI. Not played by hand |
+| **A classmate, 2026-11-30:** the agent's choice is invisible; an adapted Guardian cannot be told from a scripted one. Show what it picked; check that its choices make different fights | A line from the Guardian at the start of a fight, only for a strong challenger (gear score 6 or more) or when the easing step is unlocked, and only when the agent answered; and the help page says that the Guardian prepares for what you wear. Live evaluation round 3 shows different skills and strategies by Guardian, by strength and, in one pair, by melee against ranged | **Met in the build since 2026-12-14:** when the agent's own setup is fought, the fight opens with "(the Guardian) has read your build" and a line that says how it means to fight and names its skills (the engine's words), for every challenger, a new account too; a scripted or fallback Guardian shows none. Checked by a test of the text; **not yet seen on screen**. Whether the different setups play as different fights has not been tested with players |
+| **A classmate, 2026-11-30:** the marked area stays fixed once the warning appears, so a safe spot can be trusted | Kept as a rule (Combat Spec 4.2) through every later skill | Holds |
+
 ## Changes since G1
 
 - Dates confirmed: G2/G3 recording and post Saturday, November 28; Alpha Wednesday, December 2; Beta Friday, December 4; Gold recording Saturday, December 5 (G4).
@@ -99,7 +109,7 @@ Owner role is the agent or person who does the work; the student decides on ever
 **Dec 13 – 14**
 - **Progress:** p2's finding fixed (the wait between skills, 1 s to 0.25 s) and Guardians less tough for a new account (`0716609`); Design Lead added; the chain run; documents brought to Final.
 - **Plans:** tag Gold, record, post.
-- **Problems:** on 2026-12-14 the agent was found unavailable again (the gcloud sign-in had expired; the demo on a new account that day was fought against the fallback at T2). The game does not tell the player when it is on the fallback (accepted defect D2).
+- **Problems:** on 2026-12-14 the agent was found unavailable again (the gcloud sign-in had expired; my lost demo on a new account was most likely fought against the fallback at T2). The fallback now takes the tier of her gear score, and the agent's plan is named at the start of a fight. The game does not tell the player when it is on the fallback (accepted defect D2).
 
 ## 6. Risk Register
 
@@ -130,7 +140,7 @@ What ships unfixed, and why I accept it. Owner of each: the student unless named
 | # | Defect | Consequence for the player or reviewer | Why it is acceptable for Gold |
 |---|---|---|---|
 | D1 | No browser build and no hosted agent: the game runs from the Unity Editor (or a development build) with `tools/LiveEval serve` on the same machine | Classmates cannot play from a link; a reviewer needs Unity 6.3 and, for the live agent, a Google credential | The course allows review from the recording when a game cannot run in a browser; the reasons are in the README. Without a credential the game still plays, on the fallback Guardian |
-| D2 | The game does not tell the player it is on the fallback | A session can run on the fallback without anyone noticing (it happened twice) | The fight is still complete and fair (T2, the creature type's four skills, Reactive); the trace records it; the README gives a one-line check before a session |
+| D2 | The game does not tell the player it is on the fallback | A session can run on the fallback without anyone noticing (it happened twice) | The fight is still complete, and since 2026-12-14 at the tier she would meet with the agent; the line naming the agent's plan is absent on the fallback, which is a sign for one who knows to look; the trace records it; the README gives a one-line check before a session |
 | D3 | A clone lacks the bought effect, sound, animation and model packs | It plays with stand-ins made in code and looks and sounds plainer than the recording | The licences forbid redistribution; the rules, the agent and every fight are the same. Not yet checked on a clean clone |
 | D4 | The agent sometimes breaks a soft rule of its prompt (crowd control against a T1 challenger; two ring skills) | A new player can meet a slow or a root; a setup can leave the ground next to the Guardian safe (the engine now swaps a ring out when she stands in its hole) | Every choice is still inside the engine's options; the validator rejects anything outside them |
 | D5 | The rift's curtain can hide her when the camera leaves the arena; see-through walls were not tried in a built player | A moment's loss of sight at the arena's edge | Rare, and the telegraphs are drawn over everything |
@@ -139,9 +149,16 @@ What ships unfixed, and why I accept it. Owner of each: the student unless named
 | D8 | Ids and file names still carry the university's names | None in play | Nothing shown to the player names it; renaming ids would touch saved profiles |
 | D9 | The bot tables in Combat Spec 4.7 predate most of the current rules, and the 2026-12-07 and 2026-12-14 numbers (the Lion's damage, the Scholar's pace, T1 and T2 HP, the 0.25 s wait) were not played by an external player | Balance may be off for some builds | Marked as proposed in the spec; a bot run backs the direction only |
 | D10 | **No release playtest after Alpha.** The last external session (p2) was on 2026-12-07, before the course's Alpha date, on the build before the 2026-12-14 changes | The Gold build's changes (the 0.25 s wait, T1 and T2 HP, the notice) have been checked by tests only | I state it plainly; the fix for p2's finding is verified by a test, and the Hold conditions below start with this session |
-| D11 | A model call can pass the 3 s deadline (30 of 72 in round 3, made back to back; one seen in play on 2026-12-07) | That attempt is fought against the fallback Guardian at T2, without notice | The fallback is a complete fight; the deadline keeps the wait short; see D2 |
+| D11 | A model call can pass the 3 s deadline (30 of 72 in round 3, made back to back; one seen in play on 2026-12-07) | That attempt is fought against the fallback Guardian (her own tier, its first skills, Reactive), without notice | The fallback is a complete fight; the deadline keeps the wait short; see D2 |
 
 ## 9. Decision requested at G4
+
+**The four questions, for this gate:**
+
+- **Opportunity.** An action RPG for players who like reading a boss and beating it with a build of their own, where the same Guardian fights differently against a different build. Evidence: the live evaluation shows the setups differing by Guardian, by strength and, in one pair, by how the build fights; no player has yet compared it with the scripted mode.
+- **Execution.** The game plays from a new account through the training, three Guardians and the boss to the ending, with the agent or its fallback; 236 rule tests and 54 server tests pass in CI.
+- **Risks and mitigations.** Section 6. The two that matter for release: the agent's availability on one machine (twice unavailable unnoticed; 30 of 72 back-to-back calls timed out on 2026-12-14), met by a fallback that is a complete fight and a check before a session; and thin player evidence (two external sessions, none on the Gold build).
+- **Alignment.** The GDD, the Combat Spec, the Configuration Document, the manifest and the code were checked against each other by QA on 2026-12-14 (`agent-team/handoffs/2026-12-14-qa-to-tech.md`), and its findings corrected.
 
 - **Gold approval would authorize:** the commit tagged `gold` on `main` as the release build of the course game, with the configuration in the Configuration Document (model `gemini-3.5-flash-lite`, prompt 0.9.0, local agent server) and the accepted defects above.
 - **A Hold would need,** in the order I would do them: (1) an external session on the Gold build (D10), with the scripted and adaptive modes counterbalanced, as task 10 planned; (2) a clean-clone check of the release instructions on another machine (D3); (3) a notice in the game when a fight is on the fallback (D2, D11); (4) a hosted agent or a browser build, if the review needs classmates to play (D1).

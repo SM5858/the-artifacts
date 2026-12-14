@@ -47,7 +47,7 @@ namespace GuardianModule
             // and its own scripted setup.
             var space = PrototypeContent.AllowedSpaceFor(build.GearScore, eased, PrototypeContent.GuardianById(guardianId));
             var defaultSetup = PrototypeContent.DefaultSetupFor(guardianId);
-            var fallbackSetup = PrototypeContent.FallbackSetupFor(guardianId);
+            var fallbackSetup = PrototypeContent.FallbackSetupFor(guardianId, build.GearScore, eased);
 
             var decision = new GuardianDecision
             {
@@ -120,7 +120,7 @@ namespace GuardianModule
             var d = await new GuardianService(null).DecideAsync(equippedArtifactIds, attemptsOnThisGuardian, adaptive: false, guardianId)
                 .ConfigureAwait(false);
             d.Adaptive = true;
-            Fill(d, new SetupDecision(PrototypeContent.FallbackSetupFor(d.GuardianId), TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable));
+            Fill(d, new SetupDecision(PrototypeContent.FallbackSetupFor(d.GuardianId, d.GearScore, d.Eased), TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable));
             d.UsedFallback = true;
             d.FallbackReason = nameof(TheArtifacts.Core.Guardian.FallbackReason.ServiceUnavailable);
             return d;

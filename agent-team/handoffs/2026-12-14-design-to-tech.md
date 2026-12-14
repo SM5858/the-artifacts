@@ -104,3 +104,4 @@ Decided 2026-12-14, asked item by item:
 - **B (fallback): option 1.** Left as it is: T2 for every challenger at 5,600 HP, with the check before a session.
 - **E (notice for "busy"): accepted,** with the proposed text.
 - **C and D** need no decision of mine and go ahead; item 9 stays with me (the p2 fields).
+- **Changed later the same day, B: option 2.** After rereading the G2/G3 reviewer's comment (the fallback should adapt to a weaker player) and seeing 30 of 72 calls fall back in live evaluation round 3, I took option 2: the fallback uses the tier of the challenger's gear score. I also asked for a line at the start of a fight that names the agent's plan (a classmate's comment at G2/G3). Both are in the commit that follows `44adbb0`.
