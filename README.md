@@ -12,7 +12,7 @@ Status: **G4 Gold candidate** (2026-12-14). The build proposed as Gold is the co
 
 1. Install **Unity Hub** and the editor **Unity 6.3 LTS (6000.3.28f1)**, and **Git LFS** (`git lfs install`) before cloning. Clone this repository and check out the tag `gold`.
 2. In Unity Hub choose **Add project from disk** and pick the `game/` folder. Open `Assets/_Project/PC/Scenes/CombatSandbox.unity` and press **Play**. Create an account on the first screen (it is kept on this computer).
-3. The game now plays in full **without the agent**: each Guardian is the fallback Guardian (Configuration Document 2.5).
+3. The game now plays in full **without the agent**: each Guardian is the fallback Guardian, at the tier of your gear score with its first skills (Configuration Document 2.5).
 4. **For the live agent** (optional; needs the .NET 8 SDK and a Google Cloud project with Vertex AI, or a Gemini API key): put `GOOGLE_CLOUD_PROJECT=<your project>` (after `gcloud auth login`) or `GOOGLE_API_KEY=<your key>` in a file named `.env` at the repository root (git ignores it), then, before pressing Play:
    ```bash
    dotnet run --project tools/LiveEval -- serve --port 8787
@@ -31,7 +31,7 @@ A clone does not contain the bought asset packs (their licences forbid redistrib
 
 - **On the campus:** arrow keys walk; right-drag turns the camera. A new account is offered a **training fight** first. **Tab** lists the Guardians: **Simulate visit** stands in for travelling to the landmark and opens its dungeon. Walk to the pillar of light and press **Enter** to challenge the Guardian. **I** equipment, **K** skills, **S** stats, **M** map, **H** help.
 - **In a fight:** arrow keys move. **Red on the floor** is where the Guardian's skill will land: walk out of it, or **W** Evade through it. Your skills are on **Q W E R T F**, your items' skills on **1 2 3 4**; **A** turns auto-attack on or off. After its skill the Guardian glows green: it is open, and the blade's ultimate works only then.
-- **The agent:** before each attempt it reads what you wear and the skills on your buttons and chooses the Guardian's skills and strategy against them. Change your build and it changes its plan.
+- **The agent:** before each attempt it reads what you wear and the skills on your buttons and chooses the Guardian's skills and strategy against them. When its choice is fought, the fight opens with a line that says how the Guardian means to fight and names its skills; a fallback Guardian shows no such line. Change your build and it changes its plan.
 - **The ending:** beat the three Guardians (a win drops one of its artifacts; wear it) to open the boss, the Origin Sage.
 
 ## Where things live

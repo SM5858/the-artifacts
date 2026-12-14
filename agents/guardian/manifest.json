@@ -17,7 +17,8 @@
     "tool": "configure_guardian.schema.json",
     "tool_choice": "configure_guardian (forced)",
     "system_prompt": "system_prompt.md",
-    "calls": "once per attempt, at fight start; never during combat"
+    "calls": "once per attempt, at fight start; never during combat",
+    "shown_to_player": "when the agent's setup is fought, a line at the start of the fight says how the Guardian means to fight and names its skills; the text is the engine's (PrototypeContent.PlanLine), the model writes none"
   },
   "context": {
     "allowed": [
@@ -51,7 +52,7 @@
     "validator": "game/Assets/_Project/Core/Guardian/GuardianSetupValidator.cs",
     "deadline_seconds": 3,
     "retries": 0,
-    "fallback": "the fallback Guardian (T2 for every challenger, Reactive, its creature type's four skills; Combat Spec 4.6), with the reason recorded in the trace; a call error flags the session and later attempts skip the call",
+    "fallback": "the fallback Guardian (the tier of the challenger's gear score, Reactive, the first skills of its own pool; Combat Spec 4.6), with the reason recorded in the trace; a call error flags the session and later attempts skip the call",
     "client_timeout_seconds": 3.5
   },
   "runtime": {

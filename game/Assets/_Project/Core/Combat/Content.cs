@@ -613,7 +613,7 @@ namespace TheArtifacts.Core.Combat
 
         // T1 and T2 HP lowered 2026-12-14 (5,500 to 4,200 and 6,400 to 5,600) on the student's call that Guardians were too
         // tough for a new account. What was observed: a demo on a new account, lost with the skills mostly dodged, which
-        // was the fallback Guardian at T2 (the agent was unavailable). T1's number rests on playtest p1 (2026-11-28) and
+        // was most likely the fallback Guardian at T2 (the agent's sign-in was found expired afterwards). T1's number rests on playtest p1 (2026-11-28) and
         // bot runs only. Both numbers are proposed; T3 is as the student liked it.
         public static readonly IReadOnlyList<TierDef> Tiers = new[]
         {
@@ -1129,17 +1129,20 @@ namespace TheArtifacts.Core.Combat
         public static GuardianSetup DefaultSetupFor(string guardianId) =>
             new GuardianSetup("T3", SpeciesPools[GuardianById(guardianId).Type].Take(3).ToArray(), "reactive");
 
-        /// <summary>The tier fought when the agent was asked and could not answer.</summary>
-        public const string FallbackTier = "T2";
-
         /// <summary>
         /// The setup used when the adaptive Guardian was asked for and the agent did not give a usable answer (no service,
-        /// too late, a setup outside what is allowed) [DECIDED 2026-12-06 by the student]: T2 for every challenger, so a
-        /// fight without the agent is neither as easy as a new account's T1 nor the scripted baseline's T3; Reactive, with
-        /// the four skills of the Guardian's creature type (T2 brings four). The scripted mode keeps <see cref="DefaultSetupFor"/>.
+        /// too late, a setup outside what is allowed). Since 2026-12-14 [DECIDED by the student, on the G2/G3 reviewer's
+        /// point that the fallback should adapt to a weaker player, and after a new account lost to it at T2]: the tier of
+        /// the challenger's gear score, as the engine gives it with the agent (<see cref="TierFor"/>: T1 up to 2, T2 up to
+        /// 5, T3 from 6; one lower when eased), Reactive, and the first skills of the Guardian's own pool, as many as that
+        /// tier brings (its creature type's four; at T3 the first of its nature's too). From 2026-12-06 until then it was
+        /// T2 for every challenger. The scripted mode keeps <see cref="DefaultSetupFor"/>.
         /// </summary>
-        public static GuardianSetup FallbackSetupFor(string guardianId) =>
-            new GuardianSetup(FallbackTier, SpeciesPools[GuardianById(guardianId).Type].Take(SkillCountFor(FallbackTier)).ToArray(), "reactive");
+        public static GuardianSetup FallbackSetupFor(string guardianId, int gearScore, bool eased = false)
+        {
+            var tier = TierFor(gearScore, eased);
+            return new GuardianSetup(tier, PoolFor(GuardianById(guardianId)).Take(SkillCountFor(tier)).Select(k => k.Id).ToArray(), "reactive");
+        }
 
         /// <summary>The fewest and the most skills an adaptive setup has (up to T2, and from T3; see <see cref="SkillCountFor"/>).</summary>
         public const int MinSkills = 4;
@@ -1207,6 +1210,27 @@ namespace TheArtifacts.Core.Combat
             if (eased) return "You keep coming back... Very well, I will ease my guard.";
             return null;
         }
+
+        /// <summary>
+        /// What the player is told at the start of a fight about the setup the agent chose, so that its choice can be
+        /// seen and named [DECIDED 2026-12-14 by the student, on a classmate's point at G2/G3 that an adapted Guardian
+        /// could not be told from a scripted one; the wording is proposed]: how it means to fight (its strategy, in
+        /// plain words) and the skills it brings. Text of the engine's, from its own names: the model writes none of it.
+        /// </summary>
+        public static string PlanLine(GuardianSetup setup)
+        {
+            var how = setup.StrategyId switch
+            {
+                "aggressive" => "It means to press you hard at close range",
+                "combo" => "It means to pin you down, then strike",
+                "reactive" => "It means to answer wherever you stand, near or far",
+                _ => "It keeps to its own rotation",
+            };
+            return $"{how}. It brings {string.Join(", ", setup.SkillIds.Select(SkillName))}.";
+        }
+
+        /// <summary>A Guardian skill's name as shown: one of the pool's, or an artifact's skill it wears.</summary>
+        static string SkillName(string id) => Skill(id)?.Name ?? id;
 
         /// <summary>Gated variant (stretch): T4–T5 for every gear score.</summary>
         public static AllowedSetupSpace GatedSpace() =>

@@ -157,6 +157,9 @@ namespace TheArtifacts.PC.Combat
             }
         }
         const float AnnouncementSeconds = 4f;
+        /// <summary>How long the line naming the agent's plan stays: longer, since it is to be read.</summary>
+        const float PlanSeconds = 7f;
+        string _planLine;
         float _accumulator;
         Ability _pendingAbility;
         SkillBarSlot _pendingArtifactSkill;
@@ -553,7 +556,9 @@ namespace TheArtifacts.PC.Combat
             if (token != _attemptToken || this == null) return;  // restarted again, or the scene closed, while waiting
 
             _fight = fight;
-            if (fight.Announcement != null) _announcementUntil = Time.time + AnnouncementSeconds;
+            // The agent's own setup is named to the player (2026-12-14); a scripted or fallback Guardian says nothing.
+            _planLine = fight.Source == SetupSource.Server && fight.FallbackReason == nameof(FallbackReason.None) ? PrototypeContent.PlanLine(fight.Setup) : null;
+            if (fight.Announcement != null || _planLine != null) _announcementUntil = Time.time + (_planLine != null ? PlanSeconds : AnnouncementSeconds);
 
             foreach (var view in _telegraphViews.Values) Destroy(view.go);
             _telegraphViews.Clear();
@@ -2114,14 +2119,21 @@ namespace TheArtifacts.PC.Combat
 
             // The adaptive Guardian's opening line (GDD 6.4): shown at fight start, then fades.
             var showFor = _announcementUntil - Time.time;
-            if (showFor > 0f && _fight.Announcement != null)
+            if (showFor > 0f && _fight != null && (_fight.Announcement != null || _planLine != null))
             {
                 var old = GUI.color;
                 GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01(showFor));
-                var box = new Rect(w * 0.5f - 380f, h * 0.2f, 760f, 96f);
+                var quote = _fight.Announcement != null;
+                var box = new Rect(w * 0.5f - 380f, h * 0.2f, 760f, 34f + (quote ? 62f : 0f) + (_planLine != null ? 52f : 0f));
                 GameUi.Panel(box, 0.85f, GameUi.Gold);
-                GUI.Label(new Rect(box.x, box.y + 8f, box.width, 20f), _sim.Guardian.Name, _speaker);
-                GUI.Label(new Rect(box.x + 24f, box.y + 28f, box.width - 48f, 62f), $"“{_fight.Announcement}”", GameUi.Quote);
+                GUI.Label(new Rect(box.x, box.y + 8f, box.width, 20f), _planLine != null ? $"{_sim.Guardian.Name} has read your build" : _sim.Guardian.Name, _speaker);
+                var y = box.y + 28f;
+                if (quote)
+                {
+                    GUI.Label(new Rect(box.x + 24f, y, box.width - 48f, 62f), $"“{_fight.Announcement}”", GameUi.Quote);
+                    y += 62f;
+                }
+                if (_planLine != null) GUI.Label(new Rect(box.x + 24f, y, box.width - 48f, 50f), _planLine, _resultBody);
                 GUI.color = old;
             }
 

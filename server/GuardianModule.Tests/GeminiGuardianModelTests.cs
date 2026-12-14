@@ -118,7 +118,7 @@ namespace GuardianModule.Tests
 
             Assert.That(d.UsedFallback, Is.True);
             Assert.That(d.FallbackReason, Is.EqualTo("Malformed"));
-            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.StatTier, Is.EqualTo(PrototypeContent.TierFor(d.GearScore, d.Eased)), "the fallback Guardian: the tier of her gear score (2026-12-14)");
             Assert.That(d.StopReason, Is.EqualTo(stopReason));
         }
 
@@ -154,7 +154,7 @@ namespace GuardianModule.Tests
 
             Assert.That(handler.Calls, Is.EqualTo(1), "no retries");
             Assert.That(d.FallbackReason, Is.EqualTo("ServiceUnavailable"));
-            Assert.That(d.StatTier, Is.EqualTo("T2"), "the fallback Guardian");
+            Assert.That(d.StatTier, Is.EqualTo(PrototypeContent.TierFor(d.GearScore, d.Eased)), "the fallback Guardian: the tier of her gear score (2026-12-14)");
         }
 
         [Test]

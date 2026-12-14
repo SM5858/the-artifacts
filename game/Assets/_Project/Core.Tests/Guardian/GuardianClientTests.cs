@@ -64,20 +64,45 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.LocalFallback));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.ServiceUnavailable)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id).ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id, 0).ToString()));
         }
 
         [Test]
-        public void WithoutTheAgent_EveryGuardianIsFoughtAtT2_WithItsCreatureTypesFourSkills()
+        public void ThePlanLine_NamesTheStrategyAndEverySkillOfTheSetup_InTheEnginesWords()
         {
             foreach (var g in PrototypeContent.Guardians)
+            foreach (var strategy in PrototypeContent.StrategyIds)
             {
-                var setup = PrototypeContent.FallbackSetupFor(g.Id);
-                Assert.That(setup.StatTier, Is.EqualTo("T2"), g.Id);
-                Assert.That(setup.StrategyId, Is.EqualTo("reactive"), g.Id);
-                Assert.That(PrototypeContent.StrategyIds, Does.Not.Contain("steady"), "no Guardian's setup has the plain rotation");
-                Assert.That(setup.SkillIds, Is.EqualTo(PrototypeContent.SpeciesPools[g.Type]), g.Id);
+                var ids = PrototypeContent.PoolFor(g).Concat(PrototypeContent.HeldSkills(g)).Select(k => k.Id).Distinct().ToArray();
+                var line = PrototypeContent.PlanLine(new GuardianSetup("T3", ids, strategy));
+                foreach (var id in ids)
+                {
+                    Assert.That(line, Does.Contain(PrototypeContent.Skill(id).Name), $"{g.Id}: {id}");
+                    if (id.Contains("_")) Assert.That(line, Does.Not.Contain(id), "a name, not an id");
+                }
+                Assert.That(line, Does.StartWith("It means to"), strategy);
             }
+            var one = PrototypeContent.PlanLine(new GuardianSetup("T1", new[] { "cleave", "maul" }, "combo"));
+            Assert.That(one, Is.EqualTo("It means to pin you down, then strike. It brings Cleave, Maul."));
+        }
+
+        [Test]
+        public void WithoutTheAgent_AGuardianIsFoughtAtTheTierOfHerGearScore_WithTheFirstSkillsOfItsPool()
+        {
+            // 2026-12-14: the fallback follows the challenger (it was T2 for everyone), so a new account meets T1 with or without the agent.
+            foreach (var g in PrototypeContent.Guardians)
+            foreach (var (gear, tier, count) in new[] { (0, "T1", 4), (2, "T1", 4), (3, "T2", 4), (5, "T2", 4), (6, "T3", 5), (9, "T3", 5) })
+            {
+                var setup = PrototypeContent.FallbackSetupFor(g.Id, gear);
+                Assert.That(setup.StatTier, Is.EqualTo(tier), $"{g.Id} at gear score {gear}");
+                Assert.That(setup.StatTier, Is.EqualTo(PrototypeContent.TierFor(gear)), "the tier the engine gives with the agent");
+                Assert.That(setup.StrategyId, Is.EqualTo("reactive"), g.Id);
+                Assert.That(setup.SkillIds.Count, Is.EqualTo(count), g.Id);
+                Assert.That(setup.SkillIds.Take(4), Is.EqualTo(PrototypeContent.SpeciesPools[g.Type]), g.Id);
+                Assert.That(setup.SkillIds.Distinct().Count(), Is.EqualTo(count), g.Id);
+            }
+            Assert.That(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id, 6, eased: true).StatTier, Is.EqualTo("T2"), "one lower when eased");
+            Assert.That(PrototypeContent.StrategyIds, Does.Not.Contain("steady"), "no Guardian's setup has the plain rotation");
             Assert.That(PrototypeContent.DefaultSetupFor(PrototypeContent.Guardian.Id).StatTier, Is.EqualTo("T3"), "the scripted mode is as it was");
         }
 
@@ -105,7 +130,7 @@ namespace TheArtifacts.Core.Tests.Guardian
 
             Assert.That(fight.Source, Is.EqualTo(SetupSource.Server));
             Assert.That(fight.FallbackReason, Is.EqualTo(nameof(FallbackReason.Timeout)));
-            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id).ToString()));
+            Assert.That(fight.Setup.ToString(), Is.EqualTo(PrototypeContent.FallbackSetupFor(PrototypeContent.Guardian.Id, 0).ToString()));
             Assert.That(fight.Announcement, Is.Null);
         }
 
