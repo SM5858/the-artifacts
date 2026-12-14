@@ -496,6 +496,7 @@ namespace TheArtifacts.Core.Tests.Combat
             float Strike(string target, out CombatSim sim)
             {
                 sim = AlmaMater();
+                sim.GuardianDamageScale = 1f;  // not about damage: at the listed damage she lives to the strike
                 Engage(sim);
                 // Keep close (a skill's knockback may have thrown her off), then strike when she is free to.
                 RunUntil(sim, s => s.Time >= time, 60f, StayClose);
@@ -576,7 +577,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "embers"), 15f);
 
-            Assert.That(sim.Events.First(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "embers").Amount, Is.EqualTo(60f).Within(1e-3));
+            Assert.That(sim.Events.First(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "embers").Amount, Is.EqualTo(60f * GuardianRules.DamageScale).Within(1e-3));
         }
 
         [Test]
@@ -893,7 +894,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
-            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "cleave"), Is.EqualTo(200f));
+            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "cleave"), Is.EqualTo(200f * GuardianRules.DamageScale));
             Assert.That(sim.CritChance, Is.EqualTo(PlayerRules.OpeningCritBonus));
         }
 
@@ -942,7 +943,7 @@ namespace TheArtifacts.Core.Tests.Combat
 
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
 
-            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * GuardianRules.DamageScale).Within(1e-3));
         }
 
         // Tells scale by tier (Combat Spec 4.1) but never drop below the skill's fair minimum.
@@ -1028,9 +1029,26 @@ namespace TheArtifacts.Core.Tests.Combat
 
         // Def 18 (18/118 ≈ 15.3% less); Guard: 60% less. Cleave is physical.
         [Test]
+        public void EveryGuardianSkill_DoesAQuarterMoreThanItsListedDamage_InEveryFight()
+        {
+            // 2026-12-14: fights were to be shorter both ways (her basic skills went up about 30% the same day).
+            Assert.That(GuardianRules.DamageScale, Is.EqualTo(1.25f));
+            float Cleave(float? scale)
+            {
+                var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+                if (scale.HasValue) sim.GuardianDamageScale = scale.Value;
+                Engage(sim);
+                RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f);
+                return DamageTo(sim, CombatEventType.PlayerDamaged, "cleave");
+            }
+            Assert.That(Cleave(null), Is.EqualTo(Cleave(1f) * 1.25f).Within(1e-3), "the default is the scale");
+            Assert.That(Cleave(1f), Is.EqualTo(PrototypeContent.Skill("cleave").BaseDamage).Within(1e-3));
+        }
+
+        [Test]
         public void DefAndGuard_ReducePhysicalDamage()
         {
-            var expected = 200f * (1f - 18f / 118f) * 0.4f;
+            var expected = 200f * GuardianRules.DamageScale * (1f - 18f / 118f) * 0.4f;
             var tough = new BaseStats { Hp = 1000f, Mp = 100f, Strength = 40f, Intelligence = 40f, Def = 18f };
             var sim = Sim(new PlayerBuild(tough, null), "T3", "steady", "cleave", "slam", "charge");
             Engage(sim);
@@ -1063,7 +1081,7 @@ namespace TheArtifacts.Core.Tests.Combat
             sim.Step(Dt, new PlayerInput(Vec2.Zero, Ability.None, SkillBarSlot.Slot1));
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 3f);
 
-            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * (1f - 8f / 108f) * 0.7f).Within(1e-2));
+            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * GuardianRules.DamageScale * (1f - 8f / 108f) * 0.7f).Within(1e-2));
             Assert.That(sim.ArtifactSkillCooldownRemaining(SkillBarSlot.Slot1), Is.GreaterThan(20f));
             Assert.That(sim.GcdRemaining, Is.Zero);
         }
@@ -1129,7 +1147,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var sim = Sim(pelt, "T3", "steady", "slam", "cleave", "charge");
             Engage(sim);
             RunUntil(sim, s => s.Events.Any(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam"), 15f);
-            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * (1f - 15f / 115f) * 0.9f).Within(1e-2));
+            Assert.That(DamageTo(sim, CombatEventType.PlayerDamaged, "slam"), Is.EqualTo(250f * GuardianRules.DamageScale * (1f - 15f / 115f) * 0.9f).Within(1e-2));
         }
 
         [Test]
@@ -1265,6 +1283,7 @@ namespace TheArtifacts.Core.Tests.Combat
             // (another of its skills is used in its place meanwhile).
             var used = new System.Collections.Generic.List<(float At, string Id)>();
             var fight = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "maul", "cleave", "beast_form" }, "steady"), 1, lionProfile);
+            fight.GuardianDamageScale = 1f;  // not about damage: at the listed damage she lives through the script
             for (var t = 0f; t < 55f && fight.Outcome == CombatOutcome.Ongoing; t += Dt)
             {
                 var id = fight.Phase == GuardianPhase.Tell ? fight.CurrentSkill?.Id : null;
@@ -1375,6 +1394,7 @@ namespace TheArtifacts.Core.Tests.Combat
             // In a setup, his artifact skills take their turn like any other, on the items' cooldowns: Judgement (40 s)
             // is not used again while it is not ready, and another skill is used in its place.
             var sim = new CombatSim(PrototypeContent.StarterBuild, new GuardianSetup("T3", new[] { "arc_burst", "holy_arrow", "judgement" }, "steady"), 1, sage);
+            sim.GuardianDamageScale = 1f;  // not about damage: at the listed damage she lives through the script
             var used = new System.Collections.Generic.List<(float At, string Id)>();
             Vec2? before = null;
             var movedByArrow = 0f;
@@ -1511,7 +1531,7 @@ namespace TheArtifacts.Core.Tests.Combat
             Use(sim, Ability.Guard);
             RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 3f);
 
-            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "stillstone_reflect"), Is.EqualTo(AtT3(36f)).Within(1e-3));
+            Assert.That(DamageTo(sim, CombatEventType.GuardianDamaged, "stillstone_reflect"), Is.EqualTo(AtT3(36f * GuardianRules.DamageScale)).Within(1e-3));
         }
 
         [Test]
@@ -1614,7 +1634,7 @@ namespace TheArtifacts.Core.Tests.Combat
             var slams = sim.Events.Where(e => e.Type == CombatEventType.PlayerDamaged && e.Id == "slam").Select(e => e.Amount).ToArray();
             Assert.That(slams.Length, Is.GreaterThanOrEqualTo(1));
             // The Slam comes one interval after Fury, inside its 8 s, so it hits 1.5 times as hard as a plain one.
-            var plain = PrototypeContent.Skill("slam").BaseDamage * (1f - PrototypeContent.StarterBuild.PhysicalReduction);
+            var plain = PrototypeContent.Skill("slam").BaseDamage * GuardianRules.DamageScale * (1f - PrototypeContent.StarterBuild.PhysicalReduction);
             Assert.That(slams.Max(), Is.EqualTo(plain * 1.5f).Within(1f));
         }
 
