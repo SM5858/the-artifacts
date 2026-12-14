@@ -4,23 +4,22 @@
   "description": "Adaptive Guardian: before each attempt, chooses the Guardian's skills and strategy for the challenger, from engine-defined options; the engine sets the stat tier, the number of skills and the allowed strategies from the challenger's gear score.",
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",
-  "model": {
-    "provider": "Google Gemini through Vertex AI (the student's gcloud credential) or the Gemini API key",
-    "id": "gemini-3.5-flash-lite (the value of COURSE_MODEL)",
-    "thinking": "off (thinkingBudget 0)",
-    "max_output_tokens": 300,
-    "input_token_cap": "2500 was the budget set on 2026-11-30; it is not enforced, and requests for a geared challenger measured up to 2791 on 2026-12-14",
-    "alternative": "claude-haiku-5-5, only in the Cloud Code module (not deployed) when ANTHROPIC_API_KEY alone is set; the Gold host (tools/LiveEval) has no such path"
-  },
-  "interface": {
-    "type": "function-calling",
-    "tool": "configure_guardian.schema.json",
-    "tool_choice": "configure_guardian (forced)",
-    "system_prompt": "system_prompt.md",
-    "calls": "once per attempt, at fight start; never during combat",
-    "shown_to_player": "when the agent's setup is fought, a line at the start of the fight says how the Guardian means to fight and names its skills; the text is the engine's (PrototypeContent.PlanLine), the model writes none"
-  },
-  "context": {
+  "required_fields": "The six groups the syllabus requires of the common manifest are the keys purpose, tools, prohibited_actions; memory_policy, context_sources; model, prompts; failure_modes, evaluation_cases; logging_policy, human_override_points; test_command, ci_workflow. The keys after them are this project's additions and point to native files.",
+  "purpose": "Before each attempt, choose the Guardian's skills and strategy against the challenger's build, from options the engine defines, so that the same Guardian fights differently against a different build. It never runs during real-time combat.",
+  "tools": [
+    "configure_guardian (agents/guardian/configure_guardian.schema.json): the one tool, forced; its input is skill_ids (exactly the count the engine gives, from the Guardian's own pool) and strategy_id (one of the allowed strategies). No other tool, no retrieval, no network access of its own."
+  ],
+  "prohibited_actions": [
+    "choosing or changing the stat tier (the engine sets it from gear score; a tier in an answer is ignored)",
+    "raw numeric stats",
+    "skills outside the Guardian's pool or a strategy outside the allowed list",
+    "changing damage, cooldowns, HP or rewards",
+    "any text shown to the player (the line naming its plan is written by the engine)",
+    "changing game state directly: it only proposes one setup, which the engine validates",
+    "any other tool"
+  ],
+  "memory_policy": "none within a fight (the model is not called); across attempts only whether the one easing step is unlocked; none across players",
+  "context_sources": {
     "allowed": [
       "challenger stats",
       "the skills on the challenger's buttons",
@@ -35,7 +34,51 @@
       "private player data",
       "reward rolls",
       "unequipped inventory"
-    ]
+    ],
+    "built_by": "server/GuardianModule/GuardianModule/GuardianRequest.cs (the allowed snapshot and the allowed options; nothing else is sent)",
+    "world_state_boundary": "docs/configuration.md, Section 2.2"
+  },
+  "model": {
+    "provider": "Google Gemini through Vertex AI (the student's gcloud credential) or the Gemini API key",
+    "id": "gemini-3.5-flash-lite (the value of COURSE_MODEL)",
+    "thinking": "off (thinkingBudget 0)",
+    "max_output_tokens": 300,
+    "input_token_cap": "2500 was the budget set on 2026-11-30; it is not enforced, and requests for a geared challenger measured up to 2791 on 2026-12-14",
+    "alternative": "claude-haiku-5-5, only in the Cloud Code module (not deployed) when ANTHROPIC_API_KEY alone is set; the Gold host (tools/LiveEval) has no such path"
+  },
+  "prompts": {
+    "system_instructions": "agents/guardian/system_prompt.md",
+    "user_message": "the allowed snapshot and options, built per request by GuardianRequest.cs",
+    "tool_schema": "agents/guardian/configure_guardian.schema.json (enums filled per request with the challenger's allowed values)"
+  },
+  "failure_modes": {
+    "OutOfRange": "a skill outside the pool, a wrong count or a strategy not allowed: fallback Guardian, reason in the trace",
+    "Malformed": "no tool call, a wrong tool name, bad JSON or wrong types: fallback Guardian",
+    "Timeout": "no answer within 3 s (client: 3.5 s): fallback Guardian",
+    "ServiceUnavailable": "HTTP error, missing or expired credential: fallback Guardian; the session is flagged and later attempts skip the call",
+    "AdviceBroken": "a valid answer against the prompt's advice (crowd control at T1, two ring skills): not detected; accepted defect D4 in docs/project-plan.md",
+    "KnowledgeLeak": "a blocked field reaching the model: prevented by building the request from the allowed snapshot only; checked by Request_ContainsOnlyAllowedChallengerFields"
+  },
+  "evaluation_cases": {
+    "deterministic": "server/GuardianModule.Tests/GuardianServiceTests.cs: ValidProposal_IsUsed_AndTraced, ForcedTimeout_UsesDefaultGuardian, ForcedOutOfRange_UsesDefaultGuardian, MalformedAnswer_UsesDefaultGuardian, ServiceError_UsesDefaultGuardian, TierFromTheModel_IsIgnored_TheEngineSetsIt, UnknownArtifactFromClient_IsRejected, Request_ContainsOnlyAllowedChallengerFields, Request_ToolEnumsMatchTheChallengersAllowedRange, Request_DiffersByGuardianForTheSameBuild; GeminiGuardianModelTests.cs for the provider's replies; game/Assets/_Project/Core.Tests/Guardian/GuardianClientTests.cs for the client's timeout and fallback",
+    "adversarial": "a tier in the model's answer, skills outside the pool, a wrong tool name, text in place of a tool call, an unknown artifact id from the client",
+    "live": "tools/LiveEval eval: builds x attempts x Guardians within a spending limit; record in docs/live-evaluation.md, raw trials in docs/live-eval/"
+  },
+  "logging_policy": "one trace per attempt (snapshot hash, proposed setup, valid or fallback with its reason, latency, tokens); printed by the local server as a guardian_trace line; no key, token or private data",
+  "human_override_points": [
+    "the student can switch any session to the scripted mode, and approves every change to the prompt, the snapshot, the options and the allowed ranges",
+    "stopping the local server forces the fallback Guardian for every fight",
+    "every answer passes the engine's validator before it is used"
+  ],
+  "test_command": "dotnet test tools/CoreTests && dotnet test server/GuardianModule.Tests",
+  "ci_workflow": ".github/workflows/final.yml",
+  "interface": {
+    "type": "function-calling",
+    "tool": "configure_guardian.schema.json",
+    "tool_choice": "configure_guardian (forced)",
+    "system_prompt": "system_prompt.md",
+    "calls": "once per attempt, at fight start; never during combat",
+    "shown_to_player": "when the agent's setup is fought, a line at the start of the fight says how the Guardian means to fight and names its skills; the text is the engine's (PrototypeContent.PlanLine), the model writes none"
   },
   "permissions": {
     "may": "choose the skills (exactly the count the engine gives) and one strategy, each from the allowed options",
@@ -66,19 +109,5 @@
     "cap_per_session_usd": "0.04 as a budget (one call per attempt, ten attempts); not enforced in code",
     "evaluation_limit_usd": "1.00 in total, 0.10 per run, enforced by tools/LiveEval"
   },
-  "evaluation": {
-    "deterministic": "dotnet test tools/CoreTests && dotnet test server/GuardianModule.Tests (fake model, no network)",
-    "ci_workflow": ".github/workflows/final.yml",
-    "live": "bounded trials with tools/LiveEval eval; record in docs/live-evaluation.md and docs/live-eval/"
-  },
-  "memory": "none within a fight (the model is not called); across attempts only whether the one easing step is unlocked; none across players",
-  "failure_modes": [
-    "out-of-range or malformed answer: fallback Guardian, reason in the trace",
-    "no answer within the deadline: fallback Guardian (Timeout)",
-    "service or credential unavailable: fallback Guardian for the session (ServiceUnavailable), session flagged",
-    "a valid answer that goes against the prompt's advice (crowd control at T1, two rings): not detected; accepted defect D4 in docs/project-plan.md"
-  ],
-  "logging": "one trace per attempt (snapshot hash, proposed setup, valid or fallback with its reason, latency, tokens); printed by the local server as a guardian_trace line; no key, token or private data",
-  "human_override": "the student can switch any session to the scripted mode, and approves every change to the prompt, the snapshot, the options and the allowed ranges",
   "configuration_record": "docs/configuration.md (Section 2; versions in Section 5)"
 }

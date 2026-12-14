@@ -60,7 +60,7 @@ The Guardian ships as a **function-calling interface**: the model must answer by
 - **Context per call:** system instructions + the allowed challenger snapshot + the allowed options.
 - **When:** once at the start of each attempt. No calls during combat.
 - **Location:** `agents/guardian/` — `manifest.json`, `system_prompt.md`, `configure_guardian.schema.json` (the tool's enums are filled per request with the challenger's allowed values). Runtime: `server/GuardianModule`, a UGS Cloud Code C# module that embeds these files; see `server/README.md`. Deterministic tests: `server/GuardianModule.Tests`.
-- **Manifest** (`agents/guardian/manifest.json`): name, version, description, kind, owner, model (provider, id, thinking, token caps, alternative), interface (type, tool, tool choice, system prompt, when it is called), context (allowed, blocked), permissions (may, may not), validation (validator, deadline, client timeout, retries, fallback), runtime (host, source, secret), cost (per call, per session, cap, evaluation limit), evaluation. It also carries the Configuration Document's other items in short form (memory, failure modes, logging, human override, test commands and the CI workflow path) and points here for the full record. The syllabus's own list of required manifest fields was checked against the course reader (Section 5.2) on 2026-12-14; the reader defers to the syllabus for the exact names.
+- **Manifest** (`agents/guardian/manifest.json`): it carries the six groups of fields the syllabus requires, under these keys: `purpose`, `tools`, `prohibited_actions`; `memory_policy`, `context_sources`; `model`, `prompts`; `failure_modes`, `evaluation_cases`; `logging_policy`, `human_override_points`; `test_command`, `ci_workflow`. After them come this project's own keys (interface, permissions, validation, runtime, cost), which point to the native files. Checked against the syllabus's list on 2026-12-14 (C1 resolved).
 
 ### 2.4 Permissions and prohibited actions
 
@@ -171,7 +171,7 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 
 | # | Question | Needed by |
 |---|---|---|
-| C1 | Required fields of the common manifest for the extension artifact (check syllabus): still to be checked against the course's list; the fields the manifest has are listed in 2.3 | Before the Guardian interface task |
+| C1 | ~~Required fields of the common manifest for the extension artifact~~ **Resolved 2026-12-14:** the manifest was restructured to the syllabus's six groups (Section 2.3) | Before the Guardian interface task |
 | C2 | Should the snapshot include the previous attempt's outcome? (The attempt count was removed from the snapshot on 2026-11-20; only whether easing is unlocked remains.) | Before adaptive Guardian task |
 | C3 | ~~Runtime model and settings for the Guardian~~ **Resolved 2026-11-16:** Claude Haiku 5.5, thinking off, server-side; **changed 2026-11-28** to Gemini (`COURSE_MODEL`) with Claude as the alternative (Section 2.7) | Before adaptive policy task |
 | C4 | ~~Per-session and total evaluation spending limits~~ **Resolved 2026-11-28:** $1.00 total for G2 evaluation, $0.10 per run, enforced by the harness (worst case charged for calls without usage) | Before live evaluation |
