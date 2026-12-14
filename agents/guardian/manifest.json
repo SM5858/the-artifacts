@@ -9,8 +9,8 @@
     "id": "gemini-3.5-flash-lite (the value of COURSE_MODEL)",
     "thinking": "off (thinkingBudget 0)",
     "max_output_tokens": 300,
-    "input_token_cap": 2500,
-    "alternative": "claude-haiku-5-5, used only when no Google credential is set and ANTHROPIC_API_KEY is"
+    "input_token_cap": "2500 was the budget set on 2026-11-30; it is not enforced, and requests for a geared challenger measured up to 2791 on 2026-12-14",
+    "alternative": "claude-haiku-5-5, only in the Cloud Code module (not deployed) when ANTHROPIC_API_KEY alone is set; the Gold host (tools/LiveEval) has no such path"
   },
   "interface": {
     "type": "function-calling",
@@ -62,7 +62,7 @@
   "cost": {
     "estimate_per_call_usd": 0.0015,
     "estimate_per_session_usd": 0.015,
-    "cap_per_session_usd": 0.04,
+    "cap_per_session_usd": "0.04 as a budget (one call per attempt, ten attempts); not enforced in code",
     "evaluation_limit_usd": "1.00 in total, 0.10 per run, enforced by tools/LiveEval"
   },
   "evaluation": "server/GuardianModule.Tests and tools/CoreTests (deterministic, in CI); bounded live trials in docs/live-evaluation.md",

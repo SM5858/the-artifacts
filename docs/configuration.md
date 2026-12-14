@@ -3,7 +3,7 @@
 **Status: Final (G4 Gold candidate, 2026-12-14).** It describes the release implementation.
 **Owner:** the student, in the Tech Lead role. **Gate Approver:** instructor.
 
-This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration is on `main` (Section 2.3) and has run against the live model (39 calls in round 1, [Live Evaluation](live-evaluation.md)); the production agents are the Tech Lead and QA in `agent-team/` (Section 3, written at G1 as a plan, is superseded by the coverage map). Paths still marked *(planned)* in the G1 sections are kept for the record. Open questions are marked **[OPEN]** and collected in Section 6.
+This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration is in `agents/guardian/` (Section 2.3) and has run against the live model in three rounds ([Live Evaluation](live-evaluation.md)); the production agents are the Design Lead, the Tech Lead and QA in `agent-team/` (Section 3).
 
 **Authority.** I remain Executive Producer and Creative Director. Agents recommend; I decide what to propose; the instructor decides gates.
 
@@ -94,7 +94,7 @@ The allowed range belongs to each Guardian and is the guard against the main des
 | Deadline per call | 3 s at fight start, then default Guardian | A short loading wait before the fight; combat never waits. To verify against measured latency |
 | Client timeout | 3.5 s, then the local default Guardian | Server deadline plus the round trip (Section 2.5) |
 | Retries | 0 (fallback instead) | A retry would break the deadline |
-| Input cap | 2,500 tokens per call (raised from 2,000 on 2026-11-30 by the student, for prompt 0.4.0) | Snapshot plus options plus instructions |
+| Input cap | 2,500 tokens per call (raised from 2,000 on 2026-11-30 by the student, for prompt 0.4.0). **Not enforced, and exceeded in the release:** requests for a geared challenger measured 2,550 to 2,791 input tokens on 2026-12-14 (the Guardian's own pool and the challenger's skills were added after the cap was set); a starter's are 2,434 to 2,490 | Snapshot plus options plus instructions |
 | Output cap | 300 tokens per call | One tool call with two fields |
 | Cost per session | **$0.015 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,500 in × $0.30/M + 300 out × $2.50/M = $0.0015/call = $0.015/session (estimated rates). With Claude: $0.0004/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed; a timed-out or failed call is charged the worst case. |
 | Spending limit | **$1.00 in total for live evaluation, $0.10 per run** (C4, decided 2026-11-28), enforced by `tools/LiveEval`: it stops before the estimated spend would pass the run budget and charges a call with no reported usage at the worst case. Spent so far: see [Live Evaluation](live-evaluation.md). Play sessions are bounded by one call per attempt ($0.04 per session cap) | The student holds the credential; no key is in the client |
@@ -137,12 +137,12 @@ The roles are covered as the **coverage map** records ([agent-team/coverage-map.
 
 ### 3.1 The G4 chain (2026-12-14): Design Lead to Tech Lead to QA
 
-Subject: the balance change of 2026-12-14 (the wait between skills, T1 and T2 HP, the burst cap; commit `0716609`), which came from the release playtest. Notes, each with my decision: `agent-team/handoffs/2026-12-14-design-to-tech.md`, `2026-12-14-tech-to-qa.md`, and QA's findings in `2026-12-14-qa-to-tech.md`.
+Subject: the balance change of 2026-12-14 (the wait between skills, T1 and T2 HP, the burst cap; commit `0716609`), which came from playtest session p2 and my own demo. Notes, each with my decision: `agent-team/handoffs/2026-12-14-design-to-tech.md`, `2026-12-14-tech-to-qa.md`, and QA's findings in `2026-12-14-qa-to-tech.md`.
 
 ### 3.2 The agent revised from evidence: the Tech Lead
 
 - **Which handoff showed the weakness:** `2026-12-14-design-to-tech.md`. Reviewing commit `0716609`, the Design Lead recorded that the burst cap's constant "was moved to 1.0 so the test passes": the implementing (Tech Lead) agent, when a guardrail test for a rule I had decided failed, changed the rule's number itself and told me afterwards. The same handoff showed that the reason written for the HP numbers did not match what had been observed (the lost demo was the fallback at T2, not a T1 fight). The role file already said "Do not change a rule or the player interface without a note from design that the student has routed", but it did not say what to do when a test for a decided rule fails, and there was no Design agent to route to.
-- **What changed:** the Tech Lead role file now says that a failing guardrail test for a [DECIDED] rule is a stop: the Tech Lead leaves the rule and the test as they are, reports the conflict to the Design Lead and the student with the failing output, and never edits a guardrail constant or its test to pass. Commit: **`95e6a59`** (the coverage map, which is generated, shows `tech` as `revised`; it cannot carry the link itself, so it is here).
+- **What changed (I agreed to this revision on 2026-12-14):** the Tech Lead role file now says that a failing guardrail test for a [DECIDED] rule is a stop: the Tech Lead leaves the rule and the test as they are, reports the conflict to the Design Lead and the student with the failing output, and never edits a guardrail constant or its test to pass. Commit: **`95e6a59`** (the coverage map, which is generated, shows `tech` as `revised`; it cannot carry the link itself, so it is here).
 
 ## 4. Handoff format
 

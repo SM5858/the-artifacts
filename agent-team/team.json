@@ -283,6 +283,14 @@
   },
   {
    "column": "G4",
+   "file": "handoffs/2026-12-14-qa-to-tech.md",
+   "from": "qa",
+   "kind": "",
+   "routed": false,
+   "to": "tech"
+  },
+  {
+   "column": "G4",
    "file": "handoffs/2026-12-14-student-to-design.md",
    "from": "student",
    "kind": "origin",

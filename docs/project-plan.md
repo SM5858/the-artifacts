@@ -11,7 +11,7 @@ This file is the tracker: tasks, the scope lock, the weekly PPP, and the Risk Re
 - **Scope grew past the lock, by my decisions, without an equal cut each time** (Section 2, change records): the boss and the ending (2026-12-01), Guardians that wear artifacts and take their skills from a creature type and a nature (2026-12-01), a training fight (2026-12-03, one training since 2026-12-07), one look for every screen (2026-12-03), bought effects, sounds and animation where the project has the packs (2026-12-02 to 12-03), the game naming no university (2026-12-04), magic beside melee with a staff, passives, Meteor, Frost Field and Repel (2026-12-06 to 12-07). What it cost: tasks 8, 10 and 12 below were not done.
 - **Fallbacks used:** F2 (no hosted server: Gold runs with the local agent server) and F3 (fewer than three external sessions: two are reported, with no claim beyond them).
 - **Agent team at the G4 floor on 2026-12-14:** a Design Lead added with an origin note; the chain Design Lead to Tech Lead to QA run on the 2026-12-14 balance change; the Tech Lead revised from that chain (Section 4, tasks 9 and 13; [coverage map](../agent-team/coverage-map.md)).
-- **Risk Register updated and an accepted defects list added** (Sections 6 and 8); the decision requested at G4 is in Section 9.
+- **Risk Register updated and an accepted defects list (eleven) added** (Sections 6 and 8); the decision requested at G4 is in Section 9.
 
 ## Changes since G1
 
@@ -105,7 +105,7 @@ Owner role is the agent or person who does the work; the student decides on ever
 
 | Risk | Dimension | Likelihood | Impact | Rating | Mitigation | Trigger / fallback | Owner |
 |---|---|---|---|---|---|---|---|
-| Live agent slow, invalid, or unavailable | Technology | Medium | High | **High** | One call per attempt, validated; scripted default after 3.5 s | F1, F2 | Tech Lead **Happened twice (2026-12-01 to 12-07, and before 2026-12-14): the local server had no valid credential and every fight used the fallback without notice.** Before a session: one test request (README, Release instructions). |
+| Live agent slow, invalid, or unavailable | Technology | Medium | High | **High** | One call per attempt, validated; scripted default after 3.5 s | F1, F2 | Tech Lead **Happened twice (2026-12-01 to 12-07, and before 2026-12-14): the local server had no valid credential and every fight used the fallback without notice.** Before a session: one test request (README, Release instructions). **Live evaluation round 3 (2026-12-14): 30 of 72 back-to-back calls passed the 3 s deadline and fell back; three spaced requests afterwards answered in under a second. The rate in play is unknown.** |
 | Agent tuning makes gear feel pointless or wins unearned | Genre / Mechanics | Medium | High | **High** | Per-Guardian tuning ranges; one-step easing; "gear felt worth it" measured | GDD 11 thresholds; retune ranges after playtests | Design (student) Since 2026-11-30 the engine sets the tier from gear score, so the agent cannot tune strength away; not measured with players. |
 | Too few external playtests before Beta | Timeline / Audience | High | Medium | **High** | Book testers now; 20-minute protocol | F3 | Student **Realized:** two sessions; F3 used. |
 | One person, one week to Gold | Timeline | High | High | **High** | Scope lock above; everything outside "In" excluded; agents do implementation and review | Change rule (Section 2) | Producer (student) **Realized in part:** scope grew; evidence tasks slipped (Section 2). |
@@ -138,9 +138,11 @@ What ships unfixed, and why I accept it. Owner of each: the student unless named
 | D7 | The landmark visit is simulated; the mobile check-in is not in this build | The travel half of the loop is a button | Excluded by the scope lock at G3 |
 | D8 | Ids and file names still carry the university's names | None in play | Nothing shown to the player names it; renaming ids would touch saved profiles |
 | D9 | The bot tables in Combat Spec 4.7 predate most of the current rules, and the 2026-12-07 and 2026-12-14 numbers (the Lion's damage, the Scholar's pace, T1 and T2 HP, the 0.25 s wait) were not played by an external player | Balance may be off for some builds | Marked as proposed in the spec; a bot run backs the direction only |
+| D10 | **No release playtest after Alpha.** The last external session (p2) was on 2026-12-07, before the course's Alpha date, on the build before the 2026-12-14 changes | The Gold build's changes (the 0.25 s wait, T1 and T2 HP, the notice) have been checked by tests only | I state it plainly; the fix for p2's finding is verified by a test, and the Hold conditions below start with this session |
+| D11 | A model call can pass the 3 s deadline (30 of 72 in round 3, made back to back; one seen in play on 2026-12-07) | That attempt is fought against the fallback Guardian at T2, without notice | The fallback is a complete fight; the deadline keeps the wait short; see D2 |
 
 ## 9. Decision requested at G4
 
 - **Gold approval would authorize:** the commit tagged `gold` on `main` as the release build of the course game, with the configuration in the Configuration Document (model `gemini-3.5-flash-lite`, prompt 0.9.0, local agent server) and the accepted defects above.
-- **A Hold would need,** in the order I would do them: (1) a clean-clone check of the release instructions on another machine (D3); (2) a notice in the game when a fight is on the fallback (D2); (3) one more external session on the Gold build, with the scripted and adaptive modes counterbalanced, as task 10 planned; (4) a hosted agent or a browser build, if the review needs classmates to play (D1).
+- **A Hold would need,** in the order I would do them: (1) an external session on the Gold build (D10), with the scripted and adaptive modes counterbalanced, as task 10 planned; (2) a clean-clone check of the release instructions on another machine (D3); (3) a notice in the game when a fight is on the fallback (D2, D11); (4) a hosted agent or a browser build, if the review needs classmates to play (D1).
 
