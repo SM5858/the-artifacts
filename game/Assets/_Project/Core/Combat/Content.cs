@@ -117,7 +117,9 @@ namespace TheArtifacts.Core.Combat
         /// meanwhile; every hit counts as in an opening and staggers. A special-situation skill, so it hits hardest:
         /// 12 × 1.0 × Strength in all (Overpower was 8 ×).
         /// </summary>
-        public const float UltimateSlashCooldown = 30f;
+        // 20 s since 2026-12-14 (30 s before) [DECIDED by the student: landing an ultimate is fun and a fight allowed
+        // about two; the number is proposed]. Its damage is unchanged, so the burst cap is as it was.
+        public const float UltimateSlashCooldown = 20f;
         public const int UltimateSlashHits = 12;
         public const float UltimateSlashCoefficient = 1.0f;   // per hit
         public const float UltimateSlashInterval = 0.09f;
@@ -181,7 +183,9 @@ namespace TheArtifacts.Core.Combat
         /// <see cref="MeteorBurnTick"/> the Guardian standing on it takes <see cref="MeteorBurnCoefficient"/> x Intelligence.
         /// Fire lore targets inside the blast are set off.
         /// </summary>
-        public const float MeteorCooldown = 30f;
+        // 15 s since 2026-12-14 (30 s before), shorter than Ultimate Slash's 20 s [DECIDED by the student: the blade's
+        // ultimate cannot miss and this one can, so it comes round sooner; the number is proposed]. It still costs 50 MP.
+        public const float MeteorCooldown = 15f;
 
         /// <summary>
         /// Frost Field [DECIDED 2026-12-06 by the student: built; its numbers are proposed]. She marks a spot within
