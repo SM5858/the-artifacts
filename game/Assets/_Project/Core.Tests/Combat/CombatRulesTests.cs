@@ -580,7 +580,7 @@ namespace TheArtifacts.Core.Tests.Combat
         }
 
         [Test]
-        public void GlobalCooldown_BlocksTheNextSkillForOneSecond()
+        public void GlobalCooldown_BlocksTheNextSkillForAMoment()
         {
             var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
             Engage(sim);
@@ -589,6 +589,39 @@ namespace TheArtifacts.Core.Tests.Combat
             Use(sim, Ability.Lunge);
 
             Assert.That(sim.Events.Last(e => e.Type == CombatEventType.AbilityRejected).Id, Is.EqualTo("Lunge:gcd"));
+        }
+
+        [Test]
+        public void ASpell_FollowsAnother_AQuarterSecondLater_AndRightAfterEvade()
+        {
+            // 2026-12-14, after a playtest: the second between skills got in the way of Evade then Fire Bolt.
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            Engage(sim);
+
+            Use(sim, Ability.LightningBolt);
+            RunFor(sim, 0.3f);
+            Use(sim, Ability.FireBolt);
+            Assert.That(sim.Events.Count(e => e.Type == CombatEventType.AbilityUsed && e.Id == "FireBolt"), Is.EqualTo(1));
+
+            RunFor(sim, PlayerRules.FireBoltCooldown + 0.1f);
+            Use(sim, Ability.Evade);
+            Use(sim, Ability.FireBolt);
+            Assert.That(sim.Events.Count(e => e.Type == CombatEventType.AbilityUsed && e.Id == "FireBolt"), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ASkill_WaitsForUltimateSlashToEnd()
+        {
+            var sim = Sim(PrototypeContent.StarterBuild, "T3", "steady", "cleave", "slam", "charge");
+            Engage(sim);
+            RunUntil(sim, s => s.Phase == GuardianPhase.Recovery, 15f); RunUntil(sim, s => !s.IsKnockedDown, 1f);
+
+            Use(sim, Ability.UltimateSlash);
+            RunFor(sim, PlayerRules.GlobalCooldown + 0.05f);
+            Assert.That(sim.BlockReason(Ability.LightningBolt), Is.EqualTo("busy"), "blows are still to land");
+
+            RunUntil(sim, s => !s.IsUltimateActive, 3f);
+            Assert.That(sim.BlockReason(Ability.LightningBolt), Is.Not.EqualTo("busy"));
         }
 
         [Test]

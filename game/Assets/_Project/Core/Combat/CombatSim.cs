@@ -765,6 +765,8 @@ namespace TheArtifacts.Core.Combat
             if (IsKnockedDown) return "knocked down";
             if (ability == Ability.Evade) return IsCommitted || IsEvading ? "busy" : null;  // off the GCD
             if (GcdRemaining > 0f) return "gcd";
+            // Short as the global cooldown is, a new skill waits for a dash or for blows still to land (Double Strike, Ultimate Slash).
+            if (IsCommitted) return "busy";
             if (IsDashMelee(ability) && DistanceToGuardian > PlayerRules.DashInRange) return "range";
             if (IsRooted && (ability == Ability.Lunge || (IsDashMelee(ability) && !InMeleeRange))) return "rooted";
             if (ability == Ability.UltimateSlash)
