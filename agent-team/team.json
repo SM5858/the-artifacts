@@ -286,7 +286,7 @@
    "file": "handoffs/2026-12-14-qa-to-tech.md",
    "from": "qa",
    "kind": "",
-   "routed": false,
+   "routed": true,
    "to": "tech"
   },
   {
@@ -302,7 +302,7 @@
    "file": "handoffs/2026-12-14-tech-to-qa.md",
    "from": "tech",
    "kind": "",
-   "routed": false,
+   "routed": true,
    "to": "qa"
   }
  ],
