@@ -143,6 +143,13 @@ What ships unfixed, and why I accept it. Owner of each: the student unless named
 
 ## 9. Decision requested at G4
 
+**The four questions, for this gate:**
+
+- **Opportunity.** An action RPG for players who like reading a boss and beating it with a build of their own, where the same Guardian fights differently against a different build. Evidence: the live evaluation shows the setups differing by Guardian, by strength and, in one pair, by how the build fights; no player has yet compared it with the scripted mode.
+- **Execution.** The game plays from a new account through the training, three Guardians and the boss to the ending, with the agent or its fallback; 236 rule tests and 54 server tests pass in CI.
+- **Risks and mitigations.** Section 6. The two that matter for release: the agent's availability on one machine (twice unavailable unnoticed; 30 of 72 back-to-back calls timed out on 2026-12-14), met by a fallback that is a complete fight and a check before a session; and thin player evidence (two external sessions, none on the Gold build).
+- **Alignment.** The GDD, the Combat Spec, the Configuration Document, the manifest and the code were checked against each other by QA on 2026-12-14 (`agent-team/handoffs/2026-12-14-qa-to-tech.md`), and its findings corrected.
+
 - **Gold approval would authorize:** the commit tagged `gold` on `main` as the release build of the course game, with the configuration in the Configuration Document (model `gemini-3.5-flash-lite`, prompt 0.9.0, local agent server) and the accepted defects above.
 - **A Hold would need,** in the order I would do them: (1) an external session on the Gold build (D10), with the scripted and adaptive modes counterbalanced, as task 10 planned; (2) a clean-clone check of the release instructions on another machine (D3); (3) a notice in the game when a fight is on the fallback (D2, D11); (4) a hosted agent or a browser build, if the review needs classmates to play (D1).
 

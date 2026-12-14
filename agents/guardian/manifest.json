@@ -65,6 +65,19 @@
     "cap_per_session_usd": "0.04 as a budget (one call per attempt, ten attempts); not enforced in code",
     "evaluation_limit_usd": "1.00 in total, 0.10 per run, enforced by tools/LiveEval"
   },
-  "evaluation": "server/GuardianModule.Tests and tools/CoreTests (deterministic, in CI); bounded live trials in docs/live-evaluation.md",
-  "x-open": "C1: the field names here are this project's; check them against the course's required manifest fields."
+  "evaluation": {
+    "deterministic": "dotnet test tools/CoreTests && dotnet test server/GuardianModule.Tests (fake model, no network)",
+    "ci_workflow": ".github/workflows/final.yml",
+    "live": "bounded trials with tools/LiveEval eval; record in docs/live-evaluation.md and docs/live-eval/"
+  },
+  "memory": "none within a fight (the model is not called); across attempts only whether the one easing step is unlocked; none across players",
+  "failure_modes": [
+    "out-of-range or malformed answer: fallback Guardian, reason in the trace",
+    "no answer within the deadline: fallback Guardian (Timeout)",
+    "service or credential unavailable: fallback Guardian for the session (ServiceUnavailable), session flagged",
+    "a valid answer that goes against the prompt's advice (crowd control at T1, two rings): not detected; accepted defect D4 in docs/project-plan.md"
+  ],
+  "logging": "one trace per attempt (snapshot hash, proposed setup, valid or fallback with its reason, latency, tokens); printed by the local server as a guardian_trace line; no key, token or private data",
+  "human_override": "the student can switch any session to the scripted mode, and approves every change to the prompt, the snapshot, the options and the allowed ranges",
+  "configuration_record": "docs/configuration.md (Section 2; versions in Section 5)"
 }
