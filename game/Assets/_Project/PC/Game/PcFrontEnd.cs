@@ -589,6 +589,9 @@ namespace TheArtifacts.PC.Game
         string _skillPressed, _skillDragging;
         Vector2 _skillPressedAt;
 
+        /// <summary>How many skills that are on no button the skill window shows.</summary>
+        const int OffShown = 3;
+
         void SkillsPage(Rect screen)
         {
             var profile = GameSession.Profile;
@@ -624,9 +627,12 @@ namespace TheArtifacts.PC.Game
 
             // Under the buttons: the skills on no button (the ultimate she has not chosen), and her passive skill.
             var rowY = panel.y + 84f + 2f * (KeyTile + Gap + 6f) + 22f;
-            var off = Progress.SkillsOff(profile);
-            GUI.Label(new Rect(left, rowY - 22f, 2f * KeyTile + Gap, 20f), "Not on a button", _small);
-            var offTiles = new Rect[System.Math.Min(off.Count, 2)];
+            // Three fit (she has three more abilities than buttons: with the first layout Frost Field, Repel and Meteor,
+            // of which only two were shown until 2026-12-14, so Meteor could not be chosen); an ultimate comes first.
+            var off = Progress.SkillsOff(profile).OrderBy(id => Progress.IsUltimate(id) ? 0 : 1).ToList();
+            GUI.Label(new Rect(left, rowY - 22f, OffShown * KeyTile + (OffShown - 1) * Gap, 20f),
+                off.Count > OffShown ? $"Not on a button (+{off.Count - OffShown} more: free a button to see them)" : "Not on a button", _small);
+            var offTiles = new Rect[System.Math.Min(off.Count, OffShown)];
             for (var j = 0; j < offTiles.Length; j++)
             {
                 var r = offTiles[j] = new Rect(left + j * (KeyTile + Gap), rowY, KeyTile, KeyTile);
@@ -636,12 +642,12 @@ namespace TheArtifacts.PC.Game
                     GUI.Label(new Rect(r.x + 6f, r.y + 5f, r.width - 12f, 20f), "Ultimate", GameUi.With(_small, size: 12, color: GameUi.Gold, anchor: TextAnchor.MiddleRight));
                 if (r.Contains(e.mousePosition)) hovered = off[j];
             }
-            if (off.Count == 0) GUI.Label(new Rect(left, rowY + 40f, 2f * KeyTile + Gap, 20f), "Every skill has a button.", _faint);
-            var passiveLeft = left + 2f * (KeyTile + Gap) + 14f;
+            if (off.Count == 0) GUI.Label(new Rect(left, rowY + 40f, OffShown * KeyTile + (OffShown - 1) * Gap, 20f), "Every skill has a button.", _faint);
+            var passiveLeft = left + OffShown * (KeyTile + Gap) + 14f;
             var passiveWidth = (left + 6f * KeyTile + 5f * Gap - passiveLeft - 2f * Gap) / 3f;
             var chosen = Progress.Passive(profile);
             PassiveSkill? hoveredPassive = null;
-            GUI.Label(new Rect(passiveLeft, rowY - 22f, 3f * passiveWidth, 20f), "Passive skill (one at a time: click to choose)", _small);
+            GUI.Label(new Rect(passiveLeft, rowY - 22f, 3f * passiveWidth + 2f * Gap, 20f), "Passive (click to choose one)", _small);
             for (var j = 0; j < Progress.Passives.Count; j++)
             {
                 var passive = Progress.Passives[j];
