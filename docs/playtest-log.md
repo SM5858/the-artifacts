@@ -65,15 +65,15 @@ Secondary, watched but not asked: does the player read the telegraphs and move o
 
 ### Session p2 (the revised encounter: the training)
 
-As the student reported it on 2026-12-14, a week after the session, from memory; no notes were taken during it. Fields marked *to confirm* are still open.
+As the student reported it on 2026-12-14, a week after the session, from memory; no notes were taken during it.
 
 | Field | Entry |
 |---|---|
 | Session id | `p2-class` |
 | Date and place | Monday, December 7, 2026, about 7:30 p.m.; in class |
-| Player | external to this project: a student in the course, who had not played the game; prior experience with action RPGs: *to confirm* |
-| Consent to play and logging | *to confirm* |
-| Consent to appear in the recording | *to confirm* |
+| Player | external to this project: a student in the course, who had not played the game; prior experience with action RPGs: not asked |
+| Consent to play and logging | Played as part of the class's playtest; consent to logging was not asked, so it is treated as **not given**: nothing from this session is used but what the student saw and heard |
+| Consent to appear in the recording | **no** (not asked, treated as not given): none of this session appears in the course recording |
 | Build | branch `final` at `74d16b0` (the build of 2026-12-07), Unity Editor Play mode, a new account |
 | Configuration | Guardian agent prompt 0.9.0, model `gemini-3.5-flash-lite` through the local server; the training fight (the Lion's Echo) is scripted and makes no model call |
 | What they did (observed, before any explanation) | Played the training. **Read each skill's description in full every time one was shown**, before pressing anything, so the training took a long time (the time was not measured). In the staff's part, in the lesson that asks for a Fire Bolt from more than 8 m, they had trouble landing it. They said the stretch after one skill in which no other can be used bothered them. |
