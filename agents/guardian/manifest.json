@@ -5,10 +5,12 @@
   "kind": "in-game agent",
   "owner": "Tech Lead (student); approvals by the Executive Producer",
   "model": {
-    "id": "claude-haiku-5-5",
-    "thinking": "disabled",
+    "provider": "Google Gemini through Vertex AI (the student's gcloud credential) or the Gemini API key",
+    "id": "gemini-3.5-flash-lite (the value of COURSE_MODEL)",
+    "thinking": "off (thinkingBudget 0)",
     "max_output_tokens": 300,
-    "input_token_cap": 2500
+    "input_token_cap": "2500 was the budget set on 2026-11-30; it is not enforced, and requests for a geared challenger measured up to 2791 on 2026-12-14",
+    "alternative": "claude-haiku-5-5, only in the Cloud Code module (not deployed) when ANTHROPIC_API_KEY alone is set; the Gold host (tools/LiveEval) has no such path"
   },
   "interface": {
     "type": "function-calling",
@@ -18,28 +20,51 @@
     "calls": "once per attempt, at fight start; never during combat"
   },
   "context": {
-    "allowed": ["challenger stats", "the skills on the challenger's buttons", "the challenger's passive skill", "equipped artifacts and their trait text", "whether the easing step is unlocked", "the Guardian's name and creature type", "allowed setup options and their descriptions"],
-    "blocked": ["GPS and location history", "private player data", "reward rolls", "unequipped inventory"]
+    "allowed": [
+      "challenger stats",
+      "the skills on the challenger's buttons",
+      "the challenger's passive skill",
+      "equipped artifacts and their trait text",
+      "whether the easing step is unlocked",
+      "the Guardian's name and creature type",
+      "allowed setup options and their descriptions"
+    ],
+    "blocked": [
+      "GPS and location history",
+      "private player data",
+      "reward rolls",
+      "unequipped inventory"
+    ]
   },
   "permissions": {
     "may": "choose the skills (exactly the count the engine gives) and one strategy, each from the allowed options",
-    "may_not": ["the stat tier", "raw numeric stats", "skills outside the pool", "change damage, cooldowns, HP, or rewards", "player-facing text", "any other tool"]
+    "may_not": [
+      "the stat tier",
+      "raw numeric stats",
+      "skills outside the pool",
+      "change damage, cooldowns, HP, or rewards",
+      "player-facing text",
+      "any other tool"
+    ]
   },
   "validation": {
     "validator": "game/Assets/_Project/Core/Guardian/GuardianSetupValidator.cs",
     "deadline_seconds": 3,
     "retries": 0,
-    "fallback": "default Guardian (scripted baseline), with the reason recorded in the trace"
+    "fallback": "the fallback Guardian (T2 for every challenger, Reactive, its creature type's four skills; Combat Spec 4.6), with the reason recorded in the trace; a call error flags the session and later attempts skip the call",
+    "client_timeout_seconds": 3.5
   },
   "runtime": {
-    "host": "Unity Gaming Services Cloud Code C# module",
-    "source": "server/GuardianModule",
-    "secret": "Anthropic API key in UGS secrets; never in the game client or this repository"
+    "host": "Gold: tools/LiveEval serve on 127.0.0.1:8787, beside a development build or the Unity Editor (Project Plan fallback F2). The Unity Gaming Services Cloud Code C# module is written and tested with a fake model but not deployed",
+    "source": "server/GuardianModule (shared by the local server and the Cloud Code module)",
+    "secret": "a gcloud access token or GOOGLE_API_KEY read from the environment or a git-ignored .env on the server side; never in the game client or this repository"
   },
   "cost": {
-    "estimate_per_session_usd": 0.004,
-    "cap_per_session_usd": 0.04
+    "estimate_per_call_usd": 0.0015,
+    "estimate_per_session_usd": 0.015,
+    "cap_per_session_usd": "0.04 as a budget (one call per attempt, ten attempts); not enforced in code",
+    "evaluation_limit_usd": "1.00 in total, 0.10 per run, enforced by tools/LiveEval"
   },
-  "evaluation": "server/GuardianModule.Tests (deterministic); bounded live trials per Configuration Document 2.9",
-  "x-open": "C1: confirm the required common-manifest fields against the syllabus and rename or add fields to match."
+  "evaluation": "server/GuardianModule.Tests and tools/CoreTests (deterministic, in CI); bounded live trials in docs/live-evaluation.md",
+  "x-open": "C1: the field names here are this project's; check them against the course's required manifest fields."
 }

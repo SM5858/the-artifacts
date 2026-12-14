@@ -149,6 +149,7 @@ namespace TheArtifacts.PC.Combat
             switch (parts[1])
             {
                 case "cooldown": Notice($"{name} is on cooldown: ready in {_sim.CooldownRemaining(ability):0.0} s"); break;
+                case "busy": Notice("Wait: she is still striking"); break;
                 case "opening": Notice("Ultimate Slash works only while the Guardian glows GREEN (right after its attack)"); break;
                 case "range": Notice(ability == Ability.LightningBolt ? "T Lightning reaches 7 m around you: get closer" : $"{name}: too far from the Guardian"); break;
                 case "mana": Notice($"{name}: not enough MP"); break;

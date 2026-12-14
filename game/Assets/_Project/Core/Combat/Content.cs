@@ -17,8 +17,9 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>
         /// After a hotbar skill no other starts for this long: only long enough that two buttons pressed together are
-        /// taken one after the other [DECIDED 2026-12-14 by the student after a playtest, where the second it was
-        /// before got in the way: 0.2 to 0.3 s]. A skill of the blade still waits for the one before it to finish.
+        /// not both taken at once [DECIDED 2026-12-14 by the student after a playtest, where the second it was before
+        /// got in the way: 0.2 to 0.3 s]. A press inside the wait is refused, not held for later. Her own skills also
+        /// wait while a dash or blows of hers are still to land ("busy"); an item's skill waits for neither.
         /// </summary>
         public const float GlobalCooldown = 0.25f;
         /// <summary>Artifact skill bar slots; the account's layout gives four of them a button (1, 2, 3, 4).</summary>
@@ -252,8 +253,9 @@ namespace TheArtifacts.Core.Combat
         /// <summary>
         /// The strongest burst (Ultimate Slash, every hit critical) may take at most this share of T1 HP. 0.5 for Overpower's
         /// single hit; 0.75 since 2026-11-28, when the student asked for a stronger, situational ultimate; 1 since
-        /// 2026-12-14, when the student asked for Guardians less tough for a new account and T1 went from 5,500 HP to
-        /// 4,200 (proposed with that change, for the student to confirm: no burst kills a T1 Guardian outright).
+        /// 2026-12-14 [DECIDED by the student for the Gold build, on the Design Lead's options]: T1 went from 5,500 HP
+        /// to 4,200, and no burst of general items kills a T1 Guardian outright. To be set again when general grades
+        /// above Standard are built (GDD 13).
         /// </summary>
         public const float MaxBurstShareOfLowestTier = 1f;
 
@@ -609,8 +611,10 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Base stats of both test builds (Combat Spec 3.3).</summary>
         public static BaseStats Base => new BaseStats { Hp = 1000f, Mp = 100f, Strength = 40f, Intelligence = 40f };
 
-        // T1 and T2 HP lowered 2026-12-14 (5,500 to 4,200 and 6,400 to 5,600) on the student's call after a demo on a new
-        // account: the Guardian was too tough even with its skills dodged. The numbers are proposed; T3 is as the student liked it.
+        // T1 and T2 HP lowered 2026-12-14 (5,500 to 4,200 and 6,400 to 5,600) on the student's call that Guardians were too
+        // tough for a new account. What was observed: a demo on a new account, lost with the skills mostly dodged, which
+        // was the fallback Guardian at T2 (the agent was unavailable). T1's number rests on playtest p1 (2026-11-28) and
+        // bot runs only. Both numbers are proposed; T3 is as the student liked it.
         public static readonly IReadOnlyList<TierDef> Tiers = new[]
         {
             new TierDef { Id = "T1", MaxHp = 4200f, TellMultiplier = 1.40f, Def = 0f, Res = 0f },
