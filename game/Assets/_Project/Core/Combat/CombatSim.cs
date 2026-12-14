@@ -379,6 +379,12 @@ namespace TheArtifacts.Core.Combat
         readonly float _takenVsType;
 
         /// <param name="guardian">The Guardian's type and immunities; defaults to the prototype Guardian.</param>
+        /// <summary>
+        /// What every Guardian skill and blow is multiplied by: <see cref="GuardianRules.DamageScale"/> in every fight of the
+        /// game. A rule test that is not about damage may set it to 1 so that she lives through a long script.
+        /// </summary>
+        public float GuardianDamageScale { get; set; } = GuardianRules.DamageScale;
+
         public CombatSim(PlayerBuild build, GuardianSetup setup, int seed, GuardianProfile guardian = null)
         {
             Guardian = guardian ?? PrototypeContent.Guardian;
@@ -1780,7 +1786,7 @@ namespace TheArtifacts.Core.Combat
         void GuardianAutoAttack()
         {
             if (_guardianAutoTimer > 0f || DistanceToGuardian > GuardianRules.MeleeRange) return;
-            DamagePlayer(GuardianRules.AutoBaseDamage * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), "guardian_auto", DamageType.Physical);
+            DamagePlayer(GuardianRules.AutoBaseDamage * GuardianDamageScale * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), "guardian_auto", DamageType.Physical);
             _guardianAutoTimer = GuardianRules.AutoSwing;
         }
 
@@ -1880,7 +1886,7 @@ namespace TheArtifacts.Core.Combat
             else if (t.Area.Contains(PlayerPosition))
             {
                 Emit(CombatEventType.SkillHit, skill.Id, 0f);
-                DamagePlayer(skill.BaseDamage * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
+                DamagePlayer(skill.BaseDamage * GuardianDamageScale * Guardian.SkillDamage * (IsFuryActive ? _furyMultiplier : 1f), skill.Id, skill.DamageType);
                 if (PlayerHp > 0f)
                 {
                     ApplyPlayerStatus(skill);

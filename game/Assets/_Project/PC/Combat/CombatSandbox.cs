@@ -187,7 +187,7 @@ namespace TheArtifacts.PC.Combat
         Transform _player, _guardian, _moveMarker;
         /// <summary>Damage numbers floating up from the Guardian [DECIDED 2026-11-28 by the student]: where, what, when, crit.</summary>
         readonly List<(Vector3 at, float amount, float born, bool crit, string id)> _numbers = new List<(Vector3, float, float, bool, string)>();
-        const float NumberSeconds = 1.1f;
+        const float NumberSeconds = 1.4f;
         /// <summary>Distance walked since the last footstep, metres; and the last position it was measured from.</summary>
         float _stepDistance;
         Vec2 _stepFrom;
@@ -1812,16 +1812,27 @@ namespace TheArtifacts.PC.Combat
                 if (screen.z <= 0f) continue;
                 var p = new Vector2(screen.x, Screen.height - screen.y) / _guiScale;
                 var pop = age < 0.12f ? Mathf.Lerp(1.6f, 1f, age / 0.12f) : 1f;
-                var size = Mathf.RoundToInt((n.crit ? 36 : 26) * pop);
+                // Larger since 2026-12-14 (the student could not read them in play): a skill's hit is bigger than an
+                // auto-attack's, a crit bigger still and gold, each with a dark outline so it reads over any ground.
+                var skill = n.id != "auto_attack";
+                var size = Mathf.RoundToInt((n.crit ? 58 : skill ? 44 : 32) * pop);
                 _numberStyle.fontSize = size;
-                var alpha = age < 0.6f ? 1f : 1f - (age - 0.6f) / 0.4f;
-                var color = n.crit ? new Color(1f, 0.82f, 0.2f, alpha) : new Color(1f, 1f, 1f, alpha);
+                _numberStyle.fontStyle = FontStyle.Bold;
+                var alpha = age < 0.65f ? 1f : 1f - (age - 0.65f) / 0.35f;
+                var color = n.crit ? new Color(1f, 0.8f, 0.15f, alpha) : skill ? new Color(1f, 0.97f, 0.85f, alpha) : new Color(0.92f, 0.92f, 0.92f, alpha);
                 var text = n.amount.ToString("0") + (n.crit ? "!" : "");
-                GameUi.Shadow(new Rect(p.x - 100f, p.y - 30f, 200f, 60f), text, _numberStyle, color);
+                var r = new Rect(p.x - 160f, p.y - 45f, 320f, 90f);
+                var old = _numberStyle.normal.textColor;
+                _numberStyle.normal.textColor = new Color(0f, 0f, 0f, alpha * 0.9f);
+                foreach (var (dx, dy) in Outline) GUI.Label(new Rect(r.x + dx, r.y + dy, r.width, r.height), text, _numberStyle);
+                _numberStyle.normal.textColor = color;
+                GUI.Label(r, text, _numberStyle);
+                _numberStyle.normal.textColor = old;
             }
         }
 
         GUIStyle _numberStyle;
+        static readonly (float, float)[] Outline = { (-2f, 0f), (2f, 0f), (0f, -2f), (0f, 2f), (-1.5f, -1.5f), (1.5f, -1.5f), (-1.5f, 1.5f), (1.5f, 1.5f), (0f, 3f) };
 
         void CollectEvents()
         {

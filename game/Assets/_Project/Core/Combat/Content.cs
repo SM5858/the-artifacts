@@ -59,7 +59,11 @@ namespace TheArtifacts.Core.Combat
         /// Guardian has left her reach when it lands, it misses.
         /// </summary>
         public const float RangedWindup = 0.3f;
-        public const float AutoCoefficient = 1.5f;
+        // 2026-12-14 [DECIDED by the student after playing the Gold candidate: fights ran too long, and her basic skills
+        // should be stronger; the numbers are proposed]: her basic attacks and skills do about 30% more (auto-attack 1.5 to
+        // 1.95 x Strength, Double Strike 1.9 to 2.5 a cut, Lunge 1.5 to 2.0, Lightning Bolt 100 + 1.25 x Int to 130 + 1.6 x,
+        // Fire Bolt 350 + 6 x Int to 450 + 7.8 x). The two ultimates are as they were, so the burst cap (GDD 6.6) holds.
+        public const float AutoCoefficient = 1.95f;
 
         /// <summary>
         /// Dash-in: a melee attack (Double Strike or an auto-attack swing) used out of melee range but within
@@ -84,7 +88,7 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Double Strike (Q): two quick hits, the second <see cref="DoubleStrikeInterval"/> after the first.</summary>
         public const float DoubleStrikeCooldown = 6f;
         /// <summary>Each hit's coefficient; the pair deals 2.5 × Strength, as Heavy Strike did.</summary>
-        public const float DoubleStrikeCoefficient = 1.9f;
+        public const float DoubleStrikeCoefficient = 2.5f;
         public const float DoubleStrikeInterval = 0.25f;
 
         /// <summary>
@@ -102,7 +106,7 @@ namespace TheArtifacts.Core.Combat
 
         public const float LungeCooldown = 10f;
         public const float LungeDistance = 12f;
-        public const float LungeCoefficient = 1.5f;
+        public const float LungeCoefficient = 2.0f;
         /// <summary>Lunge is a leap: up to <see cref="LungeDistance"/> toward the Guardian over this long, striking on landing.</summary>
         public const float LungeLeapTime = 0.75f;
 
@@ -132,8 +136,8 @@ namespace TheArtifacts.Core.Combat
         /// Damage = base + coefficient × Intelligence.
         /// </summary>
         public const float LightningBoltCooldown = 6f;
-        public const float LightningBoltBaseDamage = 100f;
-        public const float LightningBoltCoefficient = 1.25f;
+        public const float LightningBoltBaseDamage = 130f;
+        public const float LightningBoltCoefficient = 1.6f;
         public const float LightningBoltManaCost = 20f;
         public const float LightningBoltRadius = 7f;
         /// <summary>Its reach: the same circle around her.</summary>
@@ -146,8 +150,8 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public const float FireBoltCooldown = 8f;
         // Raised 2026-12-06 (the student: spells can miss, so they hit harder than blows that cannot): 180 + 2.5 x before.
-        public const float FireBoltBaseDamage = 350f;
-        public const float FireBoltCoefficient = 6f;
+        public const float FireBoltBaseDamage = 450f;
+        public const float FireBoltCoefficient = 7.8f;
         public const float FireBoltManaCost = 30f;
         public const float FireBoltRange = 25f;
         public const float FireBoltSpeed = 26f;
@@ -318,6 +322,12 @@ namespace TheArtifacts.Core.Combat
         /// </summary>
         public static readonly bool AutoAttacks = false;
         public const float AutoBaseDamage = 20f;
+        /// <summary>
+        /// Every Guardian's skills and blows do this many times their listed damage [DECIDED 2026-12-14 by the student with
+        /// her own stronger skills, so that fights are shorter both ways; the number is proposed]. The listed numbers in
+        /// the skill table are before it. A Guardian's own way (GuardianProfile.SkillDamage) and Fury multiply on top.
+        /// </summary>
+        public const float DamageScale = 1.25f;
         public const float AutoSwing = 2.5f;
         public const float MeleeRange = 3f;
         /// <summary>
