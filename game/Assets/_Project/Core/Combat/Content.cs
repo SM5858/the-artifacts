@@ -15,7 +15,12 @@ namespace TheArtifacts.Core.Combat
         public static readonly IReadOnlyList<Ability> Ultimates = new[] { Ability.UltimateSlash, Ability.Meteor };
         public static bool IsUltimate(Ability ability) => Ultimates.Contains(ability);
 
-        public const float GlobalCooldown = 1.0f;
+        /// <summary>
+        /// After a hotbar skill no other starts for this long: only long enough that two buttons pressed together are
+        /// taken one after the other [DECIDED 2026-12-14 by the student after a playtest, where the second it was
+        /// before got in the way: 0.2 to 0.3 s]. A skill of the blade still waits for the one before it to finish.
+        /// </summary>
+        public const float GlobalCooldown = 0.25f;
         /// <summary>Artifact skill bar slots; the account's layout gives four of them a button (1, 2, 3, 4).</summary>
         public const int SkillBarSize = 6;
         /// <summary>Base run speed; Speed raises it by Speed% (Combat Spec 2).</summary>
@@ -246,9 +251,11 @@ namespace TheArtifacts.Core.Combat
 
         /// <summary>
         /// The strongest burst (Ultimate Slash, every hit critical) may take at most this share of T1 HP. 0.5 for Overpower's
-        /// single hit; 0.75 since 2026-11-28, when the student asked for a stronger, situational ultimate.
+        /// single hit; 0.75 since 2026-11-28, when the student asked for a stronger, situational ultimate; 1 since
+        /// 2026-12-14, when the student asked for Guardians less tough for a new account and T1 went from 5,500 HP to
+        /// 4,200 (proposed with that change, for the student to confirm: no burst kills a T1 Guardian outright).
         /// </summary>
-        public const float MaxBurstShareOfLowestTier = 0.75f;
+        public const float MaxBurstShareOfLowestTier = 1f;
 
         /// <summary>Points per slot; a Masterpiece's points rise with crafting skill and materials up to the max.</summary>
         public static int Points(GeneralGrade grade) => grade switch
@@ -602,10 +609,12 @@ namespace TheArtifacts.Core.Combat
         /// <summary>Base stats of both test builds (Combat Spec 3.3).</summary>
         public static BaseStats Base => new BaseStats { Hp = 1000f, Mp = 100f, Strength = 40f, Intelligence = 40f };
 
+        // T1 and T2 HP lowered 2026-12-14 (5,500 to 4,200 and 6,400 to 5,600) on the student's call after a demo on a new
+        // account: the Guardian was too tough even with its skills dodged. The numbers are proposed; T3 is as the student liked it.
         public static readonly IReadOnlyList<TierDef> Tiers = new[]
         {
-            new TierDef { Id = "T1", MaxHp = 5500f, TellMultiplier = 1.40f, Def = 0f, Res = 0f },
-            new TierDef { Id = "T2", MaxHp = 6400f, TellMultiplier = 1.20f, Def = 5f, Res = 5f },
+            new TierDef { Id = "T1", MaxHp = 4200f, TellMultiplier = 1.40f, Def = 0f, Res = 0f },
+            new TierDef { Id = "T2", MaxHp = 5600f, TellMultiplier = 1.20f, Def = 5f, Res = 5f },
             new TierDef { Id = "T3", MaxHp = 7500f, TellMultiplier = 1.00f, Def = 10f, Res = 10f },
             new TierDef { Id = "T4", MaxHp = 8700f, TellMultiplier = 0.90f, Def = 20f, Res = 20f },
             new TierDef { Id = "T5", MaxHp = 9800f, TellMultiplier = 0.80f, Def = 30f, Res = 30f },

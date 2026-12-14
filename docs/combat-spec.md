@@ -21,7 +21,7 @@ Labels as in the GDD: **[DECIDED]** chosen by me as Design Lead; **[OPEN]** unre
 - **Opening [DECIDED 2026-11-19]:** while the Guardian recovers after a skill (its recovery window, 1.0–2.0 s), player attacks get **+50 percentage points** of crit chance (capped at 100%). This replaced Punish: every attack can use the opening, so no skill slot sits unused.
 - **Damage taken by the player** = base damage × (1 − the player's Def or Res rating). Tiers do not scale damage; they scale tell times (Section 4.1) **[DECIDED 2026-11-19]**.
 - **Cooldowns:** every ability cooldown is shortened by the Agility rating.
-- **Global cooldown (GCD):** 1.0 s after any hotbar skill.
+- **Global cooldown (GCD):** **0.25 s** after any hotbar skill **[DECIDED 2026-12-14 by the student after a playtest: the 1.0 s it was before got in the way (a tester could not Evade and then cast Fire Bolt at once); 0.2 to 0.3 s, only so that two buttons pressed together are taken in turn]**. A new skill also waits while a dash or blows of hers are still to land (Double Strike's second cut, Ultimate Slash): refused as "busy". Evade stays off it.
 - **Movement:** run speed 7 m/s × (1 + Speed / 100). Turning and moving never stop auto-attack, but attacking requires melee range (≤ 3 m).
 - **Dash-in [DECIDED 2026-11-23]:** a melee attack (Double Strike or a due auto-attack swing) used out of melee range but within **8 m** of the Guardian's body dashes the player in at 25 m/s and lands on arrival, 2.5 m from the body. The GCD starts when the dash starts, the cooldown when the attack lands, and movement input is ignored during the dash. Auto-attack dashes in only while the player stands still (no movement input) and the Guardian is not telegraphing, so it never pulls a dodging player into a telegraph. A dash that has not arrived after 0.6 s is called off. Beyond 8 m the attack is rejected ("range"). Added after playtesting: landing melee hits from exactly 3 m was too hard.
 - **Stagger [DECIDED 2026-11-23]:** a direct hit staggers the Guardian (auto 0.4 s, each Double Strike hit 0.4 s, Lunge 0.7 s, Overpower 1.0 s, bolts 0.4 s; reflects and other indirect damage do not). While staggered it does not chase, auto-attack (its swing timer waits too), or start a skill; a skill whose time came starts as soon as the stagger ends, and a combo's second skill waits for it. Staggers do not stack: a longer one replaces a shorter one. A tell cannot be staggered (the Guardian is committed to a telegraphed skill; only a status interrupts a tell, Section 4.5), and neither can an incapacitated Guardian. A Guardian guard stance or damage immunity, if added, will also block stagger. The sandbox shows it with a white hit flash, the Guardian held recoiling and shaking, and a STAGGERED bar.
@@ -132,10 +132,12 @@ They are not artifacts: they add nothing to the gear score (a new account stays 
 
 Tiers scale HP, defense, and **tell time** **[DECIDED 2026-11-19]**: damage stays the same at every tier, but low tiers give long tells (easy to dodge) and high tiers short ones (fast reactions needed). A tell never drops below the skill's fair minimum (Section 4.2). Values tuned by bot simulation and softened on 2026-11-19 so a 0.6 s reaction can still dodge at T5; shorten them if playtesters find the high tiers too easy:
 
+**T1 and T2 HP lowered [DECIDED 2026-12-14 by the student after a demo on a new account, lost with the skills mostly dodged: the Guardian was too tough; the numbers are proposed]:** T1 5500 to 4200, T2 6400 to 5600; T3, which the student found tight and fun on 2026-12-07, is unchanged. The general-item burst cap (GDD 6.6) goes from three quarters of T1 HP to all of it with this change (proposed, to be confirmed).
+
 | Tier | HP | Tell multiplier | Def / Res added |
 |---|---|---|---|
-| T1 | 5500 | ×1.40 | 0 |
-| T2 | 6400 | ×1.20 | 5 |
+| T1 | 4200 | ×1.40 | 0 |
+| T2 | 5600 | ×1.20 | 5 |
 | **T3 (default)** | 7500 | ×1.00 | 10 |
 | T4 | 8700 | ×0.90 | 20 |
 | T5 | 9800 | ×0.80 | 30 |
