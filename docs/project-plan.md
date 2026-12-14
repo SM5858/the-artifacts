@@ -13,6 +13,16 @@ This file is the tracker: tasks, the scope lock, the weekly PPP, and the Risk Re
 - **Agent team at the G4 floor on 2026-12-14:** a Design Lead added with an origin note; the chain Design Lead to Tech Lead to QA run on the 2026-12-14 balance change; the Tech Lead revised from that chain (Section 4, tasks 9 and 13; [coverage map](../agent-team/coverage-map.md)).
 - **Risk Register updated and an accepted defects list (eleven) added** (Sections 6 and 8); the decision requested at G4 is in Section 9.
 
+### Feedback at the G2/G3 review and what was done with it
+
+The review's comments are on the course thread (2026-11-28 to 11-30), not in the repository's "Gate decisions" issue, which has no comment yet.
+
+| Comment (course thread) | What was done | Where it stands |
+|---|---|---|
+| **The reviewer's approval, 2026-11-28, with one point:** the scripted baseline is the fallback when the model fails and gives every player the same hardest Guardian; make it adapt to weaker players in some scripted way | 2026-11-30: the engine, not the agent, sets the tier from gear score, so difficulty follows the player even with no model answer in the adaptive path's rules. 2026-12-06: the fallback became a setup of its own, T2 for every challenger with the creature type's four skills, where it had been the T3 baseline. 2026-12-14: T2's HP lowered | **Partly met.** The fallback is easier than it was but is still one tier for everyone: a new account that would meet T1 with the agent meets T2 without it (Playtest Log, P2-2). The Design Lead's handoff of 2026-12-14 gives the option that would meet the comment in full (the fallback takes the tier of the challenger's gear score); I left it for Gold |
+| **A classmate, 2026-11-30:** the agent's choice is invisible; an adapted Guardian cannot be told from a scripted one. Show what it picked; check that its choices make different fights | A line from the Guardian at the start of a fight, only for a strong challenger (gear score 6 or more) or when the easing step is unlocked, and only when the agent answered; and the help page says that the Guardian prepares for what you wear. Live evaluation round 3 shows different skills and strategies by Guardian, by strength and, in one pair, by melee against ranged | **Partly met.** A new account sees no line at all, and the line there is speaks to the challenger's strength; it does not name the strategy or the skills chosen, so the plan itself is still not shown. Whether the different setups play as different fights has not been tested with players |
+| **A classmate, 2026-11-30:** the marked area stays fixed once the warning appears, so a safe spot can be trusted | Kept as a rule (Combat Spec 4.2) through every later skill | Holds |
+
 ## Changes since G1
 
 - Dates confirmed: G2/G3 recording and post Saturday, November 28; Alpha Wednesday, December 2; Beta Friday, December 4; Gold recording Saturday, December 5 (G4).
