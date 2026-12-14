@@ -166,7 +166,7 @@
    "short": "Production",
    "summary": "Reach Alpha, lock content at Beta, run a release playtest, and verify fixes.",
    "title": "Production, integration, testing, and release preparation",
-   "when": "Dec 1 to Dec 5",
+   "when": "Dec 1 to Dec 13",
    "work": [
     "Alpha: all agreed features integrated well enough to exercise.",
     "Beta: release content complete and locked; work turns to fixes and polish.",
@@ -198,7 +198,7 @@
    "question": "Is this identified build ready for release or showcase?",
    "short": "G4 Final",
    "title": "G4 Final / Pre-Launch Review",
-   "when": "Mon Dec 7 (recording Sat Dec 5)",
+   "when": "Mon Dec 14 (recording by 11:59 p.m.)",
    "work": [
     "Identify the exact Gold candidate and its configuration.",
     "Show triaged fixes verified and accepted defects listed.",
@@ -217,7 +217,7 @@
    "short": "Release",
    "summary": "Release the Gold build, collect feedback, play three classmates' builds, and draft the AAR.",
    "title": "Release, showcase, feedback, and reflection",
-   "when": "Dec 7 to Dec 13",
+   "when": "Dec 15 to Dec 17",
    "work": [
     "Release or showcase the approved game.",
     "Collect feedback and complete the Playtest Log.",
@@ -248,7 +248,7 @@
    "question": "What does the finished project teach, and can someone understand and use its archive?",
    "short": "G5 Closure",
    "title": "G5 Retrospective / Closure",
-   "when": "Mon Dec 14",
+   "when": "Fri Dec 18, 7:00 p.m.",
    "work": [
     "Compare the result with the original intentions.",
     "Account for the full agent team and the decisions you kept."
