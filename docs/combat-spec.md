@@ -9,7 +9,7 @@ Labels as in the GDD: **[DECIDED]** chosen by me as Design Lead; **[OPEN]** unre
 |---|---|---|
 | Control scheme | **Tab-target + click-to-move evasion** (changed 2026-11-17 from WASD). The Guardian is auto-targeted; skills are on a hotbar; the player avoids telegraphed attacks by right-clicking out of their marked area. No dodge roll. | Simplest to build; puts the weight on build choices and reading tells (Pillars 2, 3). |
 | Player character | **One melee class.** | Fighting at the Guardian's feet makes tell → move → strike in the opening the clearest. |
-| Fight length target | **90–120 s** per attempt. | Two or three passes through the Guardian's pattern; 10 attempts fit one 20–30 min playtest session. |
+| Fight length target | **90–120 s** per attempt. (2026-12-14: not met; bot fights at T1 end in 30 to 50 s after that day's changes, 38 to 64 s before. The target is the student's to restate.) | Two or three passes through the Guardian's pattern; 10 attempts fit one 20–30 min playtest session. |
 | Rarity | **Power and variety.** Higher rarity gives larger stats and adds a unique effect. | Keeps "gear felt worth it" measurable. |
 
 ## 2. Rules [DECIDED 2026-11-16]
@@ -21,9 +21,9 @@ Labels as in the GDD: **[DECIDED]** chosen by me as Design Lead; **[OPEN]** unre
 - **Opening [DECIDED 2026-11-19]:** while the Guardian recovers after a skill (its recovery window, 1.0–2.0 s), player attacks get **+50 percentage points** of crit chance (capped at 100%). This replaced Punish: every attack can use the opening, so no skill slot sits unused.
 - **Damage taken by the player** = base damage × (1 − the player's Def or Res rating). Tiers do not scale damage; they scale tell times (Section 4.1) **[DECIDED 2026-11-19]**.
 - **Cooldowns:** every ability cooldown is shortened by the Agility rating.
-- **Global cooldown (GCD):** **0.25 s** after any hotbar skill **[DECIDED 2026-12-14 by the student after a playtest: the 1.0 s it was before got in the way (a tester could not Evade and then cast Fire Bolt at once); 0.2 to 0.3 s, only so that two buttons pressed together are taken in turn]**. A new skill also waits while a dash or blows of hers are still to land (Double Strike's second cut, Ultimate Slash): refused as "busy". Evade stays off it.
+- **Global cooldown (GCD):** **0.25 s** after any hotbar skill **[DECIDED 2026-12-14 by the student after a playtest: the 1.0 s it was before got in the way (a tester could not Evade and then cast Fire Bolt at once); 0.2 to 0.3 s, only so that two buttons pressed together are not both taken at once]**. Nothing is held for later: a press inside the wait is refused. One of her own skills is also refused, as "busy" (shown as "Wait: she is still striking"), while a dash or blows of hers are still to land (Ultimate Slash, Lunge's leap, a dash-in, an auto-attack's dash-in too). Evade stays off the wait, and an item's skill is held neither by the wait nor by "busy".
 - **Movement:** run speed 7 m/s × (1 + Speed / 100). Turning and moving never stop auto-attack, but attacking requires melee range (≤ 3 m).
-- **Dash-in [DECIDED 2026-11-23]:** a melee attack (Double Strike or a due auto-attack swing) used out of melee range but within **8 m** of the Guardian's body dashes the player in at 25 m/s and lands on arrival, 2.5 m from the body. The GCD starts when the dash starts, the cooldown when the attack lands, and movement input is ignored during the dash. Auto-attack dashes in only while the player stands still (no movement input) and the Guardian is not telegraphing, so it never pulls a dodging player into a telegraph. A dash that has not arrived after 0.6 s is called off. Beyond 8 m the attack is rejected ("range"). Added after playtesting: landing melee hits from exactly 3 m was too hard.
+- **Dash-in [DECIDED 2026-11-23]:** a melee attack (Double Strike or a due auto-attack swing) used out of melee range but within **8 m** of the Guardian's body dashes the player in at 25 m/s and lands on arrival, 2.5 m from the body. The GCD starts when the dash starts (since 2026-12-14 it is the "busy" rule that keeps other skills out during the dash, which can outlast the 0.25 s wait), the cooldown when the attack lands, and movement input is ignored during the dash. Auto-attack dashes in only while the player stands still (no movement input) and the Guardian is not telegraphing, so it never pulls a dodging player into a telegraph. A dash that has not arrived after 0.6 s is called off. Beyond 8 m the attack is rejected ("range"). Added after playtesting: landing melee hits from exactly 3 m was too hard.
 - **Stagger [DECIDED 2026-11-23]:** a direct hit staggers the Guardian (auto 0.4 s, each Double Strike hit 0.4 s, Lunge 0.7 s, Overpower 1.0 s, bolts 0.4 s; reflects and other indirect damage do not). While staggered it does not chase, auto-attack (its swing timer waits too), or start a skill; a skill whose time came starts as soon as the stagger ends, and a combo's second skill waits for it. Staggers do not stack: a longer one replaces a shorter one. A tell cannot be staggered (the Guardian is committed to a telegraphed skill; only a status interrupts a tell, Section 4.5), and neither can an incapacitated Guardian. A Guardian guard stance or damage immunity, if added, will also block stagger. The sandbox shows it with a white hit flash, the Guardian held recoiling and shaking, and a STAGGERED bar.
 - **Telegraphs:** every Guardian skill shows its area on the ground for its full tell time; the area is fixed when the tell starts.
 - **No fight timer.** A fight ends only when either side's HP reaches zero. The closing rift (4.11) makes a long fight a losing one for the player.
@@ -90,6 +90,8 @@ A melee hit here is an auto-attack, each of Double Strike's cuts, or Lunge; Ulti
 
 **Melee and magic are not mirrors [DECIDED 2026-12-06 by the student]:** the auto-attack is the same blow whatever she holds (a staff is swung, by Strength), so a caster leans on her spells. Melee is limited by cooldowns, lands for sure in reach, and comes in small, frequent blows; magic is limited by mana, mostly has to be aimed, and comes in large, rare ones. The passives and the mana an item regenerates are what let a player mix the two.
 
+**After 2026-12-14 (the 0.25 s wait, T1 4,200 and T2 5,600 HP; the same bot, not a playtest), damage a second:** starter at T1: fighter 118, caster 151 / 111 / 94; with artifacts at T2: fighter 180, caster 270 / 214 / 175 (aim 100% / 70% / 50%). The table below was measured with the 1 s wait and the old HP.
+
 **Caster beside fighter (bot, 2026-12-06; `CasterBotTests`, the Bronze Lion, 0.6 s reaction, 30% of telegraphs missed, five fights each):** damage a second, the caster's by the share of her aimed spells that are aimed well. Not a playtest.
 
 | Build | Fighter (Momentum) | Caster (Meditation), aim 100% / 70% / 50% |
@@ -132,7 +134,7 @@ They are not artifacts: they add nothing to the gear score (a new account stays 
 
 Tiers scale HP, defense, and **tell time** **[DECIDED 2026-11-19]**: damage stays the same at every tier, but low tiers give long tells (easy to dodge) and high tiers short ones (fast reactions needed). A tell never drops below the skill's fair minimum (Section 4.2). Values tuned by bot simulation and softened on 2026-11-19 so a 0.6 s reaction can still dodge at T5; shorten them if playtesters find the high tiers too easy:
 
-**T1 and T2 HP lowered [DECIDED 2026-12-14 by the student after a demo on a new account, lost with the skills mostly dodged: the Guardian was too tough; the numbers are proposed]:** T1 5500 to 4200, T2 6400 to 5600; T3, which the student found tight and fun on 2026-12-07, is unchanged. The general-item burst cap (GDD 6.6) goes from three quarters of T1 HP to all of it with this change (proposed, to be confirmed).
+**T1 and T2 HP lowered [DECIDED 2026-12-14 by the student: Guardians were too tough for a new account; the numbers are proposed]:** T1 5500 to 4200, T2 6400 to 5600; T3, which the student found tight and fun on 2026-12-07, is unchanged. What was observed: the student's demo on a new account, lost with the skills mostly dodged, which was the **fallback Guardian at T2** (the agent was unavailable; Playtest Log, P2-2). No T1 fight was observed that day: T1's number rests on playtest p1 (2026-11-28, 0 wins in 3) and bot runs. The steps between tiers are now +33% and +34% HP (T1 to T2 to T3; +16% and +17% before), so crossing gear score 3 or 6 costs more than it did (not played). **The general-item burst cap (GDD 6.6) is, since the same day, all of T1's HP [DECIDED 2026-12-14 by the student, from the Design Lead's options; it was three quarters]**, to be set again when general grades above Standard are built.
 
 | Tier | HP | Tell multiplier | Def / Res added |
 |---|---|---|---|
@@ -262,18 +264,18 @@ Challenger strength is the **gear score**: the sum of equipped artifact rarity p
 
 | Gear score | Tier (engine) | Skill count (engine) | Allowed strategies (engine) | The agent chooses |
 |---|---|---|---|---|
-| 0–2 | T1 | 4 | Steady | 4 of the 8 skills |
-| 3–5 | T2 | 4 | Steady, Reactive | 4 of the 8 skills, and the strategy |
-| 6+ | T3 | 5 | all four | 5 of the 8 skills, and the strategy |
+| 0–2 | T1 | 4 | Reactive, Aggressive (Steady until 2026-12-07) | 4 of the 8 skills, and the strategy |
+| 3–5 | T2 | 4 | Aggressive, Combo, Reactive (Steady, Reactive until 2026-12-07) | 4 of the 8 skills, and the strategy |
+| 6+ | T3 | 5 | Aggressive, Combo, Reactive (all four until 2026-12-07) | 5 of the 8 skills, and the strategy |
 
-T4 and T5 are not reached by an open Guardian now; they remain for the scripted Custom mode and the gated variant. The scripted baseline (4.4: T3, three skills, Steady) is unchanged; it is used as it is and is not one of the setups the agent could choose. **Fallback Guardian [DECIDED 2026-12-06 by the student]:** when the adaptive Guardian is asked for and the agent gives no usable answer (no service, late, out of range), the fight is at **T2** for every challenger, Steady, with the four skills of the Guardian's creature type (`PrototypeContent.FallbackSetupFor`). Until then it was the scripted baseline (T3), which a new account met whenever the agent was down; T1 was not chosen so that a fight without the agent is not too easy. The scripted mode itself (the comparison's baseline) stays T3 with three skills.
+T4 and T5 are not reached by an open Guardian now; they remain for the scripted Custom mode and the gated variant. The scripted baseline (4.4: T3, three skills, Steady) is unchanged; it is used as it is and is not one of the setups the agent could choose. **Fallback Guardian [DECIDED 2026-12-06 by the student]:** when the adaptive Guardian is asked for and the agent gives no usable answer (no service, late, out of range), the fight is at **T2** for every challenger, Reactive (Steady until 2026-12-07), with the four skills of the Guardian's creature type (`PrototypeContent.FallbackSetupFor`). Until then it was the scripted baseline (T3), which a new account met whenever the agent was down; T1 was not chosen so that a fight without the agent is not too easy. The scripted mode itself (the comparison's baseline) stays T3 with three skills.
 
 **Easing [DECIDED 2026-11-20] (GDD 6.4):** after 10 failed attempts on a Guardian whose best reward is Heirloom or lower (50 when its pool has a Treasure or Mythic), the engine lowers the tier by one (0–2 stays T1; 3–5 becomes T1; 6+ becomes T2), with that tier's skill count and strategies. One step only; the scripted baseline never eases. (Before 2026-11-30 the band gained the tier below and the agent was asked to pick it.)
 **Gated variant (stretch):** allowed tiers T4–T5 for every gear score.
 
 ### 4.7 Expected outcomes (bot simulation, 2026-11-19)
 
-**Outdated since 2026-11-28:** these runs predate the gimmicks, second phase, closing rift and arena structures (4.9–4.12), which make every fight harder; the tables need re-running before Alpha.
+**Outdated since 2026-11-28 (and T1 and T2 HP and the wait between skills changed on 2026-12-14):** these runs predate the gimmicks, second phase, closing rift and arena structures (4.9–4.12), which make every fight harder; the tables need re-running before Alpha.
 
 From the balance report in CI (`Report_BotFightsAcrossGuardiansTiersAndBuilds`) with the tell curve in 4.1: a bot that reacts in 0.6 s and fails to notice a share of telegraphs, standing in for human mistakes. Its miss rate does not drop when tells get longer, so low tiers play easier for people than shown here. Steady strategy, physical skill set (the scripted default's skills), **Columbia Lion** (the comparison Guardian). Cells are *time to kill / HP left*, or L for a loss.
 
@@ -476,5 +478,4 @@ Still open (GDD Q14): a power budget per grade.
 - **Bot result (first engine build, 2026-11-16):** a bot that dodges every telegraph wins every tier with both builds (starter T3 in 75 s, geared T5 in 70 s), even with a 0.6 s reaction delay, because the default skills' tells are long enough to escape. The "scripted default is very hard for a starter" reading in 4.7 depends on human mistakes; measure telegraph hits per attempt in the first playtest before retuning.
 
 - Exact animation timings will shift tells by ±0.2 s once the Guardian model is animated; recheck readability in a build.
-- Whether Guard should be usable during the GCD.
 - Theme and names of the first dungeon and Guardian (Narrative).

@@ -9,9 +9,10 @@ namespace TheArtifacts.Core.Tests.Combat
     public class ItemBudgetTests
     {
         [Test]
-        public void FullMasterpieceStrengthSet_CannotTakeMoreThanHalfOfT1InOneHit()
+        public void FullMasterpieceStrengthSet_CannotTakeMoreThanTheBurstCapOfT1()
         {
-            // Worst case: every slot a top Masterpiece with all points in Strength, and a critical Overpower.
+            // Worst case: every slot a top Masterpiece with all points in Strength, and Ultimate Slash with all twelve hits critical.
+            // The cap is ItemBudget.MaxBurstShareOfLowestTier (all of T1's HP since 2026-12-14, the student's decision).
             var strength = PrototypeContent.Base.Strength + ItemBudget.EquipmentSlots * ItemBudget.MasterpieceMaxPoints;
             var t1 = PrototypeContent.Tier("T1");
             var hit = ItemBudget.StrongestHit(strength) * (1f - PlayerRules.Rating(t1.Def));

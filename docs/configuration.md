@@ -1,11 +1,23 @@
 # The Artifacts — Configuration Document
 
-**Status: Update (G2/G3, 2026-11-28).** Next revision: Final at G4.
+**Status: Final (G4 Gold candidate, 2026-12-14).** It describes the release implementation.
 **Owner:** the student, in the Tech Lead role. **Gate Approver:** instructor.
 
 This document records how agents are configured: the **in-game agent** (the Guardian) and the **production agents** that perform delegated development work. The Guardian's configuration is on `main` (Section 2.3) and has run against the live model (39 calls in round 1, [Live Evaluation](live-evaluation.md)); the production agents are the Tech Lead and QA in `agent-team/` (Section 3, written at G1 as a plan, is superseded by the coverage map). Paths still marked *(planned)* in the G1 sections are kept for the record. Open questions are marked **[OPEN]** and collected in Section 6.
 
 **Authority.** I remain Executive Producer and Creative Director. Agents recommend; I decide what to propose; the instructor decides gates.
+
+## Changes since G2/G3 (2026-11-28 to 2026-12-14)
+
+- **What the agent decides changed (2026-11-30, prompt 0.5.0):** the engine now sets the stat tier from the challenger's gear score (T1 up to 2, T2 up to 5, T3 from 6; one lower when eased); the agent chooses only the **skills** (four up to T2, five from T3) and the **strategy**. A tier in a model's answer is ignored.
+- **What it chooses from (2026-12-01, prompt 0.6.0):** the Guardian's own pool: its creature type's four skills, its nature's four, and the skills of the artifacts it wears.
+- **What it sees (2026-12-06, 2026-12-07):** the skills on the challenger's buttons with each one's kind and reach, her passive skill, and each artifact's weapon kind, so a ranged build and a melee build of the same strength get different setups.
+- **Strategies (2026-12-07, prompt 0.8.0):** Steady is gone; T1 allows Reactive or Aggressive, T2 and T3 also Combo. **Prompt 0.9.0 (2026-12-07):** asks for a skill that covers the ground round the Guardian whatever the build, and not two rings.
+- **The fallback changed (2026-12-06):** when the agent gives no usable answer the fight is the **fallback Guardian: T2 for every challenger, the creature type's four skills, Reactive** (Section 2.5). On 2026-12-14 T2's HP went from 6,400 to 5,600 after a new account lost to it (Playtest Log, P2-2).
+- **Where it runs for Gold: the local server** (`tools/LiveEval serve` on 127.0.0.1:8787) beside the Unity Editor or a development build. The Cloud Code module is tested with a fake model but was not deployed (Project Plan, fallback F2).
+- **Availability failures in use (2026-12-01 to 12-07, and found again 2026-12-14):** the local server had no valid credential (a server started before sign-in; an expired gcloud sign-in), and every fight used the fallback with `ServiceUnavailable`. The game gives no notice (accepted defect D2). The check before a session is in the README.
+- **Production agents (Section 3):** a Design Lead added on 2026-12-14 with an origin note; the chain Design Lead to Tech Lead to QA run on that day's balance change; the Tech Lead revised from it. The coverage map is [agent-team/coverage-map.md](../agent-team/coverage-map.md).
+- **Manifest** (`agents/guardian/manifest.json`, version 0.9.0) corrected to the release: Gemini, the local server, the T2 fallback, costs per call.
 
 ## Changes since G1 (2026-11-16 to 2026-11-28)
 
@@ -48,7 +60,7 @@ The Guardian ships as a **function-calling interface**: the model must answer by
 - **Context per call:** system instructions + the allowed challenger snapshot + the allowed options.
 - **When:** once at the start of each attempt. No calls during combat.
 - **Location:** `agents/guardian/` — `manifest.json`, `system_prompt.md`, `configure_guardian.schema.json` (the tool's enums are filled per request with the challenger's allowed values). Runtime: `server/GuardianModule`, a UGS Cloud Code C# module that embeds these files; see `server/README.md`. Deterministic tests: `server/GuardianModule.Tests`.
-- **Manifest:** will carry the fields the syllabus requires for the common manifest. **[OPEN]** C1 — confirm the required field list against the syllabus.
+- **Manifest** (`agents/guardian/manifest.json`): name, version, description, kind, owner, model (provider, id, thinking, token caps, alternative), interface (type, tool, tool choice, system prompt, when it is called), context (allowed, blocked), permissions (may, may not), validation (validator, deadline, client timeout, retries, fallback), runtime (host, source, secret), cost (per call, per session, cap, evaluation limit), evaluation. **[OPEN]** C1: the field names are this project's; to be checked against the course's list.
 
 ### 2.4 Permissions and prohibited actions
 
@@ -59,7 +71,7 @@ The Guardian ships as a **function-calling interface**: the model must answer by
 
 1. The engine checks each field of the proposed setup against the options and the allowed range for this challenger's strength.
 2. Valid → the engine builds the Guardian from the setup and starts the fight.
-3. Out of range, malformed, or later than the **3 s** deadline → the engine uses the **default Guardian** (the scripted baseline's setup), starts the fight, and records the fallback in the trace. **Since 2026-12-06 [DECIDED by the student] the default Guardian here and in 4 and 5 is the fallback Guardian: T2 for every challenger, Steady, its creature type's four skills (Combat Spec 4.6); the scripted mode keeps the T3 baseline.**
+3. Out of range, malformed, or later than the **3 s** deadline → the engine uses the **default Guardian** (the scripted baseline's setup), starts the fight, and records the fallback in the trace. **Since 2026-12-06 [DECIDED by the student] the default Guardian here and in 4 and 5 is the fallback Guardian: T2 for every challenger, Reactive (Steady until 2026-12-07), its creature type's four skills (Combat Spec 4.6); the scripted mode keeps the T3 baseline.**
 4. Service unavailable → every attempt uses the default Guardian and the session is flagged.
 5. The game client checks again **[DECIDED 2026-11-20]**: it waits at most **3.5 s** for the server (the 3 s deadline plus the round trip), re-validates the returned setup against its own content, and uses its local default Guardian if the reply is late, out of range, or missing. A call error flags the session, and later attempts skip the call. Code: `Core/Guardian/GuardianClient.cs`.
 
@@ -85,7 +97,7 @@ The allowed range belongs to each Guardian and is the guard against the main des
 | Input cap | 2,500 tokens per call (raised from 2,000 on 2026-11-30 by the student, for prompt 0.4.0) | Snapshot plus options plus instructions |
 | Output cap | 300 tokens per call | One tool call with two fields |
 | Cost per session | **$0.015 estimate / $0.04 cap** | 1 call per attempt × up to 10 attempts = 10 calls. Gemini: 2,500 in × $0.30/M + 300 out × $2.50/M = $0.0015/call = $0.015/session (estimated rates). With Claude: $0.0004/call. The cap is unchanged from G1. Live trials stop before an estimated budget (`--budget-usd`) is passed; a timed-out or failed call is charged the worst case. |
-| Spending limit | **[OPEN]** C4 — total evaluation cap | Set before live evaluation |
+| Spending limit | **$1.00 in total for live evaluation, $0.10 per run** (C4, decided 2026-11-28), enforced by `tools/LiveEval`: it stops before the estimated spend would pass the run budget and charges a call with no reported usage at the worst case. Spent so far: see [Live Evaluation](live-evaluation.md). Play sessions are bounded by one call per attempt ($0.04 per session cap) | The student holds the credential; no key is in the client |
 
 ### 2.8 Failure modes
 
@@ -109,22 +121,28 @@ The allowed range belongs to each Guardian and is the guard against the main des
 
 I can switch any session to the scripted baseline with a configuration flag, and I approve every change to the system instructions, the snapshot contents, the setup options, or the allowed ranges.
 
-## 3. Production agents: planned role coverage
+## 3. Production agents
 
-All production roles are planned as **Claude Code subagents**, one definition file per role under `.claude/agents/` *(planned)*. Roles may share a model. Coverage is established by executable configurations and evidence of use, which do not exist yet at G1.
+The roles are covered as the **coverage map** records ([agent-team/coverage-map.md](../agent-team/coverage-map.md), generated by `python -m team render` from the role files; never edited by hand). The plan made at G1 (eight subagent files under `.claude/agents/`) was replaced at G2 by the course's agent-team tool.
 
-| Role | Executable artifact *(planned)* | Purpose | Context | Tools / permissions | Outputs | Recipient and handoff | Evaluation | Human approval boundary |
-|---|---|---|---|---|---|---|---|---|
-| Producer | `.claude/agents/producer.md` | Connect scope, capacity, dependencies, risks | Project plan, Risk Register, gate requirements | Read repo; edit `docs/project-plan.md` and risk docs | Prioritized tasks, weekly PPP draft, scope-cut recommendations | To me; tasks to role agents | Plan matches gate dates; every task has acceptance criteria | I approve scope, priorities, and anything sent to the instructor |
-| Design Lead | `.claude/agents/design-lead.md` | Specify rules, builds, Guardian moves and tells, playtest questions | GDD, playtest log | Read repo; edit `docs/gdd.md` | Design spec, balance proposals, playtest protocol | To Tech Lead, Art, QA | Spec is implementable and testable | I approve all design decisions |
-| Tech Lead | `.claude/agents/tech-lead.md` | Implement engine, validator, Guardian interface, builds, deployment | GDD, this document, source | Read/write source, run tests, open PRs | Runnable build, technical decisions, test evidence | To QA and to me | Tests pass in CI; traces present | I approve stack choices and merge PRs |
-| Art Lead | `.claude/agents/art-lead.md` | Visual direction and readable tells | GDD Section 9, pillars | Read repo; write asset specs and assets | Visual spec, UI and tell assets with provenance | To Tech Lead | Tells readable in a build (reader Section 5.3 checklist) | I approve style and any licensed asset |
-| Narrative and Audio | `.claude/agents/narrative-audio.md` | Minimal Guardian and landmark text, small sound vocabulary | GDD, pillars | Read repo; write content files | Bounded text and audio guidance | To Design Lead and Tech Lead | Consistent with pillars; within scope | I approve all player-facing text |
-| QA | `.claude/agents/qa.md` | Check behavior independently, reproduce failures, verify fixes | Build, GDD edge cases, this document | Read repo, run tests; **no write access to source** | Reproducible reports, release checks | To Tech Lead and to me | Reports include build, steps, result | I decide severity and release blocking |
-| BI | `.claude/agents/bi.md` | Organize combat logs, latency, cost, and playtest measures | Traces, playtest log | Read logs; write analysis | Measurements with stated limits | To Design Lead, Producer, me | Small-sample limits stated | I decide what findings mean |
-| Publishing and Release | `.claude/agents/release.md` | Make the build reachable and reproducible | Build, README | Read repo; edit README and release notes | Run instructions, release checklist | To me | Another person can run the build from instructions | I approve every release and tag |
+| Role | Covered by | Tools | Writes | Why |
+|---|---|---|---|---|
+| Design Lead | agent `team-design` (added 2026-12-14, origin note `agent-team/handoffs/2026-12-14-student-to-design.md`) | Read, Grep, Glob, Write | GDD, playtest questions, handoff notes; no game code | Checks a balance or rule change against the rules I have decided before it is implemented |
+| Tech Lead | agent `team-tech` | Read, Grep, Glob, Edit, Write, Bash | game code and tests, handoff notes | Implements, runs the tests, names the build in every handoff |
+| QA | agent `team-qa` | Read, Grep, Glob, Bash | tests and handoff notes; never game code | Checks independently, in a separate context, without write access to the game's source |
+| Producer, Art, Narrative and audio, Release | the student | n/a | n/a | One person; I keep scope, look, text and the tag |
+| Business intelligence | not needed | n/a | n/a | The release has no telemetry and only a handful of observed sessions, which I read directly in the Playtest Log |
 
-**Independence.** QA does not review its own work: the Tech Lead agent implements, and the QA agent checks in a separate context without write access to source.
+**Independence.** QA does not review its own work: the Tech Lead implements and QA checks in a separate context. **Authority.** Every handoff note ends with my decision; agents recommend.
+
+### 3.1 The G4 chain (2026-12-14): Design Lead to Tech Lead to QA
+
+Subject: the balance change of 2026-12-14 (the wait between skills, T1 and T2 HP, the burst cap; commit `0716609`), which came from the release playtest. Notes, each with my decision: `agent-team/handoffs/2026-12-14-design-to-tech.md`, `2026-12-14-tech-to-qa.md`, and QA's findings in `2026-12-14-qa-to-tech.md`.
+
+### 3.2 The agent revised from evidence: the Tech Lead
+
+- **Which handoff showed the weakness:** `2026-12-14-design-to-tech.md`. Reviewing commit `0716609`, the Design Lead recorded that the burst cap's constant "was moved to 1.0 so the test passes": the implementing (Tech Lead) agent, when a guardrail test for a rule I had decided failed, changed the rule's number itself and told me afterwards. The same handoff showed that the reason written for the HP numbers did not match what had been observed (the lost demo was the fallback at T2, not a T1 fight). The role file already said "Do not change a rule or the player interface without a note from design that the student has routed", but it did not say what to do when a test for a decided rule fails, and there was no Design agent to route to.
+- **What changed:** the Tech Lead role file now says that a failing guardrail test for a [DECIDED] rule is a stop: the Tech Lead leaves the rule and the test as they are, reports the conflict to the Design Lead and the student with the failing output, and never edits a guardrail constant or its test to pass. Commit: **`95e6a59`** (the coverage map, which is generated, shows `tech` as `revised`; it cannot carry the link itself, so it is here).
 
 ## 4. Handoff format
 
@@ -143,12 +161,15 @@ Every handoff states what to use, what to produce, and how acceptance is judged.
 | 0.4.1 | 2026-11-30 | Prompt 0.4.1: one phrase follows the artifacts' new traits (the Lion's Pelt takes 10% less damage always; the Columbia Blue Robe survives a killing blow once; no artifact has a timed damage reduction now). Not yet run against the live model | Student (Executive Producer) changed the traits 2026-11-30 |
 | 0.5 | 2026-11-30 | Prompt 0.5.0: the engine sets the stat tier (gear score 0–2 T1, 3–5 T2, 6+ T3; one lower when eased), the skill count (4 up to T2, 5 from T3) and the allowed strategies (T1 Steady; T2 Steady or Reactive; T3 all); the agent chooses only the skills, from the whole pool of eight, and the strategy. `stat_tier` leaves the tool's input; a tier in a model's answer is ignored. Validation and fallback unchanged. Deterministic tests updated; not yet run against the live model | Student (Executive Producer), 2026-11-30 |
 | 0.6 | 2026-12-01 | Prompt 0.6.0: the skills the agent chooses from are the Guardian's own pool (its creature type's four, its nature's four, and the skills of the artifacts it wears) instead of one pool of eight; the request gives the Guardian's `nature` and, for each skill, its `source`, `shape` and `hits`; the prompt describes skills by what they are, not by name; the fallback is the Guardian's own scripted setup (its type's first three skills). Not yet run against the live model | Student (design); system |
+| 0.7 | 2026-12-06 | Prompt 0.7.0: the request carries the skills on the challenger's buttons (kind and reach), her passive skill and each artifact's weapon kind; the fallback Guardian is T2 for every challenger with its creature type's four skills. Live evaluation matrix gained melee and ranged pairs at T2 and T3 | Student (Executive Producer), 2026-12-06 |
+| 0.8 | 2026-12-07 | Prompt 0.8.0: Steady removed; T1 allows Reactive or Aggressive, T2 and T3 also Combo; the fallback uses Reactive. Two live requests answered with the new lists | Student, 2026-12-07 |
+| 0.9 (release) | 2026-12-07 | Prompt 0.9.0: a skill that covers the ground round the Guardian whatever the build, and not two rings. Live requests on the Scholar brought Deathly Wail; the model broke the rule against crowd control at T1 once (the validator does not check it; accepted defect D4). Manifest corrected to the release on 2026-12-14 | Student, 2026-12-07 |
 
 ## 6. Open questions
 
 | # | Question | Needed by |
 |---|---|---|
-| C1 | Required fields of the common manifest for the extension artifact (check syllabus) | Before the Guardian interface task |
+| C1 | Required fields of the common manifest for the extension artifact (check syllabus): still to be checked against the course's list; the fields the manifest has are listed in 2.3 | Before the Guardian interface task |
 | C2 | Should the snapshot include the previous attempt's outcome? (The attempt count was removed from the snapshot on 2026-11-20; only whether easing is unlocked remains.) | Before adaptive Guardian task |
 | C3 | ~~Runtime model and settings for the Guardian~~ **Resolved 2026-11-16:** Claude Haiku 5.5, thinking off, server-side; **changed 2026-11-28** to Gemini (`COURSE_MODEL`) with Claude as the alternative (Section 2.7) | Before adaptive policy task |
 | C4 | ~~Per-session and total evaluation spending limits~~ **Resolved 2026-11-28:** $1.00 total for G2 evaluation, $0.10 per run, enforced by the harness (worst case charged for calls without usage) | Before live evaluation |

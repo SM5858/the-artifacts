@@ -288,6 +288,14 @@
    "kind": "origin",
    "routed": true,
    "to": "design"
+  },
+  {
+   "column": "G4",
+   "file": "handoffs/2026-12-14-tech-to-qa.md",
+   "from": "tech",
+   "kind": "",
+   "routed": false,
+   "to": "qa"
   }
  ],
  "others": [

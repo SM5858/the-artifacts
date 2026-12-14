@@ -1,4 +1,12 @@
-# Initial Playtest Log
+# Update Playtest Log
+
+**Status: Final (G4, 2026-12-14).** Two distinct external players across G2 to G4: p1 (2026-11-28) and p2 (the release playtest). Fewer than the three sessions planned (Project Plan, fallback F3); nothing here supports a claim about players in general.
+
+## Changes since G2/G3
+
+- **The revised encounter:** p1 (below) pressed keys that did nothing and could not tell why. That led to the feedback HUD (`3c0fe8e`) and then to a **training fight** before the first Guardian (2026-12-03; one training with the blade and the staff since 2026-12-07, commits `cf1082f`, `6bd4ee3`). The training is the encounter p2 was tested on.
+- **The release playtest (p2)** and its triage are at the end of this file. One problem from it is fixed and verified by a test; its other observations are triaged with their owners.
+- The thresholds of the G2 test question (median attempts to first win, ratings) were **not measured**: neither session reached a win on a Guardian with ratings asked.
 
 Each session records the test question, consent, what the player did (before any explanation of why), the build and configuration version, and what changed because of it. Observations are written as what the player did; interpretations are marked as such.
 
@@ -54,4 +62,34 @@ Secondary, watched but not asked: does the player read the telegraphs and move o
 | What they said in the debrief | "Why won't the skill come out?" (during play). Afterwards: too hard for them; after watching the student play, that they could not beat it. |
 | Interpretation (marked as mine) | *Interpretation:* the HUD did not show cooldowns or the reason a key did nothing, and nothing pointed out the green opening, so the rules behind Q, R, T, F were invisible to a new player. Difficulty: the student, now practiced, wins easily, while the new player struggled; the student decided the fight should be a little harder, with clearer hit feedback. |
 | Change it led to | Commit `3c0fe8e`: a rejected key shows why (cooldown with seconds left, Ultimate only while green, out of range, MP) and flashes its slot; cooldowns drain on the slots; ready T/F/R slots glow; a pulsing "Press R" call while the Guardian is open; tips in the first 12 s of each fight; Guardian hits knock the player back (with a camera shake) and take control for 0.5 s, which also makes hits costlier. **Open question:** the student made the fight harder (knockback) for practiced players, while this new player already found it too hard (0 of 3, against the GDD 11 target of a first win within 5 attempts). The adaptive agent gave a starter build the lowest tier, so the gap is not the tier alone. Next: in session p2, check whether the new HUD feedback closes it, and whether new players need an easier floor (for example knockback scaled by tier) while practiced players keep the harder fight. |
+
+### Session p2 (release playtest)
+
+Fields marked *to confirm* are the student's to fill from their notes; the rest is as the student reported it on 2026-12-14.
+
+| Field | Entry |
+|---|---|
+| Session id | `p2-class` |
+| Date and place | *to confirm* (in class, between 2026-12-07 and 2026-12-14) |
+| Player | external to this project: a classmate chosen in class, who had not played the game; prior experience with action RPGs: *to confirm* |
+| Consent to play and logging | *to confirm* |
+| Consent to appear in the recording | *to confirm* |
+| Build | branch `final` at `74d16b0` (the build of 2026-12-07), Unity Editor Play mode, a new account |
+| Configuration | Guardian agent prompt 0.9.0, model `gemini-3.5-flash-lite` through the local server; the training fight (the Lion's Echo) is scripted and makes no model call |
+| What they did (observed, before any explanation) | Played the training. In the staff's part, in the lesson that asks for a Fire Bolt from more than 8 m, they had trouble landing it. They said the stretch after one skill in which no other can be used bothered them. *(Anything else seen: to confirm.)* |
+| Ratings | not asked |
+| What they said | That the time between one skill and the next in which nothing can be used was annoying. |
+| Interpretation (marked as mine) | *Interpretation:* the 1 s global cooldown was set for a melee kit whose skills each take about that long; with a caster's set the skills are instant and the wait reads as the game ignoring a key. The student's reading of the Fire Bolt lesson: being able to Evade away and cast at once would make it easier (Evade was already off the wait, so the refusal would come from another skill used within the second before the cast). |
+
+**The student's own demo, same day (not an external session):** on a new account the student fought a Guardian to show the class and lost, dodging most skills. *Found afterwards (2026-12-14):* the agent was unavailable (the server's sign-in had expired), so the fight was the fallback Guardian, T2 for every challenger, against starter gear.
+
+#### Triage of the release playtest
+
+Severity by consequence: **blocker** (cannot finish), **major** (the intended experience is lost for many players), **minor** (friction, the experience survives), **cosmetic**.
+
+| # | Problem | Consequence | Severity | Build | Reproduction | Owner | Change | Verification |
+|---|---|---|---|---|---|---|---|---|
+| P2-1 | A skill pressed within 1 s of another does nothing | A new player cannot chain Evade, then a spell; lessons that need two skills close together stall | **Major** | `74d16b0` | New account, training, staff part: press Frost Field, then Fire Bolt within a second: "Wait a moment: 1 s between skills" | Design Lead (rule), Tech Lead (code) | `0716609`: the wait is 0.25 s; a skill still waits for a dash or for Ultimate Slash's blows | **Verified by test** `ASpell_FollowsAnother_AQuarterSecondLater_AndRightAfterEvade` (CI). **Not yet replayed by an external player** |
+| P2-2 | With the agent unavailable a new account meets a T2 Guardian with starter gear, and nothing says so | The first real fight is harder than designed and reads as "the Guardian is too tough"; the agent's part is silently missing | **Major** | `74d16b0` | Stop `tools/LiveEval serve` (or let the sign-in expire), new account, fight any Guardian: the request answers `UsedFallback: true, ServiceUnavailable`, tier T2 | Tech Lead | `0716609`: T2 has 5,600 HP where it had 6,400 (and T1 4,200 where it had 5,500). The missing notice is **accepted** (Project Plan, D2); the README gives a check before a session | Bot runs only (Combat Spec 4.1); **not replayed** |
+| P2-3 | Landing Fire Bolt from beyond 8 m in the training is hard for a new player | The lesson takes several tries | Minor | `74d16b0` | Training, staff part, the lesson on fighting from afar | Design Lead | P2-1's fix lets Evade lead straight into the cast; the lesson itself is unchanged | Not replayed; watch in the next session |
 
