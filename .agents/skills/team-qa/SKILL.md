@@ -1,6 +1,6 @@
 ---
 name: team-qa
-description: "QA checks what the game does against what it should do, reproduces failures so someone else can see them, and verifies fixes. Current phase: G2 Prototype."
+description: "QA checks what the game does against what it should do, reproduces failures so someone else can see them, and verifies fixes. Current phase: G4 Final / Pre-Launch Review."
 ---
 
 # QA

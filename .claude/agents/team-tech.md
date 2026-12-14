@@ -1,6 +1,6 @@
 ---
 name: team-tech
-description: "The tech lead makes the game run reliably: systems, the in-game agent's interface, builds, tests, and deployment. Current phase: G2 Prototype."
+description: "The tech lead makes the game run reliably: systems, the in-game agent's interface, builds, tests, and deployment. Current phase: G4 Final / Pre-Launch Review."
 tools: "Read, Grep, Glob, Edit, Write, Bash"
 ---
 

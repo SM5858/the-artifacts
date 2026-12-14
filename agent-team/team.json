@@ -272,6 +272,14 @@
    "kind": "",
    "routed": true,
    "to": "qa"
+  },
+  {
+   "column": "G4",
+   "file": "handoffs/2026-12-14-student-to-design.md",
+   "from": "student",
+   "kind": "origin",
+   "routed": true,
+   "to": "design"
   }
  ],
  "others": [
@@ -279,11 +287,6 @@
    "covered_by": "student",
    "id": "producer",
    "title": "Producer"
-  },
-  {
-   "covered_by": "student",
-   "id": "design",
-   "title": "Design Lead"
   },
   {
    "covered_by": "student",
@@ -296,7 +299,7 @@
    "title": "Narrative and Audio"
   },
   {
-   "covered_by": "not needed, there are no released-build sessions to analyze before G4",
+   "covered_by": "not needed, the release has no telemetry and only a handful of observed sessions, which the student reads directly in docs/playtest-log.md",
    "id": "bi",
    "title": "Business Intelligence"
   },
@@ -306,8 +309,254 @@
    "title": "Publishing and Release"
   }
  ],
- "rendered_on": "2026-11-28",
+ "rendered_on": "2026-12-14",
  "roles": {
+  "design": {
+   "docs": [
+    "Game Design Document (GDF 5.2)",
+    "Creative Pitch (GDF 5.1)",
+    "Playtest questions (GDF 5.9)"
+   ],
+   "editable": true,
+   "kind": "agent",
+   "lanes": {
+    "G1": {
+     "delivers": [
+      [
+       "student",
+       "Initial GDD"
+      ],
+      [
+       "producer",
+       "core loop and playtest question"
+      ],
+      [
+       "tech",
+       "systems sketch and agent role"
+      ],
+      [
+       "art",
+       "core loop"
+      ],
+      [
+       "narrative",
+       "core loop"
+      ],
+      [
+       "qa",
+       "core loop"
+      ],
+      [
+       "bi",
+       "playtest question"
+      ]
+     ],
+     "does": "Write the core loop, references, systems sketch, and playtest question.",
+     "expects": [],
+     "recommends": "The first experiment to run."
+    },
+    "G2": {
+     "delivers": [
+      [
+       "student",
+       "Update GDD"
+      ]
+     ],
+     "does": "Update the GDD with what changed and why.",
+     "expects": [
+      [
+       "student",
+       "direction after each finding"
+      ]
+     ],
+     "recommends": "Which claims the evidence supports."
+    },
+    "G3": {
+     "delivers": [
+      [
+       "tech",
+       "locked feature list"
+      ]
+     ],
+     "does": "Freeze the design scope in the GDD.",
+     "expects": [
+      [
+       "student",
+       "scope decision"
+      ]
+     ],
+     "recommends": "No new features after this without a change request."
+    },
+    "G4": {
+     "delivers": [
+      [
+       "student",
+       "Final GDD"
+      ]
+     ],
+     "does": "Finalize the GDD to match the release build.",
+     "expects": [
+      [
+       "tech",
+       "release build"
+      ]
+     ],
+     "recommends": "Whether the build delivers the X."
+    },
+    "G5": {
+     "delivers": [
+      [
+       "student",
+       "design section of the AAR"
+      ]
+     ],
+     "does": "Explain which design decisions held up.",
+     "expects": [],
+     "recommends": "What you would test first next time."
+    },
+    "ideation": {
+     "delivers": [
+      [
+       "student",
+       "two or three concept options, each with an X"
+      ],
+      [
+       "producer",
+       "concept options"
+      ],
+      [
+       "tech",
+       "concept options"
+      ],
+      [
+       "art",
+       "concept options"
+      ],
+      [
+       "narrative",
+       "concept options"
+      ],
+      [
+       "qa",
+       "concept options"
+      ]
+     ],
+     "does": "Draft two or three concepts, each with an X and a core loop.",
+     "expects": [
+      [
+       "student",
+       "intended experience and player"
+      ],
+      [
+       "bi",
+       "observable behaviors"
+      ]
+     ],
+     "recommends": "The concept whose pleasure is easiest to test."
+    },
+    "planning": {
+     "delivers": [
+      [
+       "student",
+       "remaining design work"
+      ],
+      [
+       "producer",
+       "remaining design estimate"
+      ]
+     ],
+     "does": "Estimate the remaining design work at the agreed quality.",
+     "expects": [],
+     "recommends": "Design features to exclude."
+    },
+    "production": {
+     "delivers": [
+      [
+       "tech",
+       "tuning changes"
+      ]
+     ],
+     "does": "Tune balance and pacing from playtests; check the intended experience.",
+     "expects": [
+      [
+       "bi",
+       "release playtest findings"
+      ]
+     ],
+     "recommends": "Changes that serve the intended experience."
+    },
+    "prototype": {
+     "delivers": [
+      [
+       "student",
+       "playtest questions"
+      ],
+      [
+       "tech",
+       "design spec for the core interaction"
+      ],
+      [
+       "art",
+       "design spec"
+      ],
+      [
+       "narrative",
+       "design spec"
+      ],
+      [
+       "qa",
+       "intended behavior to check"
+      ],
+      [
+       "bi",
+       "playtest questions"
+      ]
+     ],
+     "does": "Specify what the prototype must reveal and write the playtest questions.",
+     "expects": [
+      [
+       "bi",
+       "observations from the session"
+      ]
+     ],
+     "recommends": "Design changes, each tied to an observation."
+    },
+    "release": {
+     "delivers": [
+      [
+       "student",
+       "design retrospective notes"
+      ]
+     ],
+     "does": "Compare the result with the original intent.",
+     "expects": [
+      [
+       "bi",
+       "outcome summary"
+      ]
+     ],
+     "recommends": "The next experiment for this game."
+    }
+   },
+   "primer": "The design lead specifies how the game plays: actions, rules, progression, balance, and the experience those are meant to produce. They write it down so engineering, art, and QA build and check the same thing.",
+   "slots": {
+    "loop": {
+     "label": "Core loop",
+     "value": "Visit a landmark, choose a build from your artifacts, fight its Guardian by reading and dodging its telegraphed skills, win an artifact, equip it."
+    },
+    "motivation": {
+     "label": "Player motivation (Motivation Atlas)",
+     "value": "Mastery (reading a Guardian and beating it) and Discovery (places and their artifacts)"
+    },
+    "x": {
+     "label": "The X, in one sentence",
+     "value": "The Artifacts is an action RPG in which visiting a real landmark opens the fight with its Guardian, a living statue whose skills and strategy an AI agent chooses against your build."
+    }
+   },
+   "subtitle": "Rules, loop, experience",
+   "title": "Design Lead",
+   "worked": false
+  },
   "instructor": {
    "docs": [],
    "editable": false,
@@ -1153,10 +1402,9 @@
   }
  },
  "status": {
+  "design": "tailored",
   "qa": "tailored",
   "tech": "tailored"
  },
- "warnings": [
-  "floor: 2 agents and 0 origin notes; G4 needs 3 and 1"
- ]
+ "warnings": []
 }
