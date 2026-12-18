@@ -2,7 +2,7 @@
 
 A location-based RPG for travelers: visit real-world landmarks to unlock themed PC dungeons, then use your build to outplay Guardians, living statues tuned by an AI agent, and earn powerful artifacts.
 
-Status: **G4 Gold candidate** (2026-12-14). The build proposed as Gold is the commit tagged `gold` on `main`.
+Status: **G5 final** (2026-12-18). The release is the commit tagged `gold` on `main` (`34da271`), unchanged since G4; there is no corrective release. For G5: the [After Action Review](docs/aar.md), the [Final Playtest Log](docs/playtest-log.md) and the [archive checklist](docs/archive-checklist.md).
 
 ## Play it
 
@@ -41,7 +41,9 @@ A clone does not contain the bought asset packs (their licences forbid redistrib
 - **Final GDD:** [docs/gdd.md](docs/gdd.md), with "Changes since G2/G3" at the top. Combat rules and numbers: [docs/combat-spec.md](docs/combat-spec.md).
 - **Final Configuration Document:** [docs/configuration.md](docs/configuration.md), with "Changes since G2/G3" at the top: model and settings, timeout, retries, spending limits, the fallback, world state against agent knowledge, the production agents, and which handoff led to revising an agent.
 - **Agent team:** role files in `agent-team/roles/` (Design Lead, Tech Lead, QA); **coverage map** [agent-team/coverage-map.md](agent-team/coverage-map.md); **handoffs and the origin note** in `agent-team/handoffs/` (the G4 chain is the three notes dated 2026-12-14; the origin note is `2026-12-14-student-to-design.md`).
-- **Update Playtest Log:** [docs/playtest-log.md](docs/playtest-log.md): the revised encounter (the training) with session p2 and its triage. No session has been held on the Gold build; the log says so.
+- **After Action Review:** [docs/aar.md](docs/aar.md): the six parts of GDF reader 5.7, the agent team, and the decisions kept as Executive Producer and Creative Director, each with its handoff or commit.
+- **Final Playtest Log:** [docs/playtest-log.md](docs/playtest-log.md): hypotheses, sessions p1 and p2 with consent, versions, changes and verification, three sessions on the Gold build (p3 to p5) with their triage, the showcase feedback on the Gold recording, and recommendations.
+- **Archive checklist:** [docs/archive-checklist.md](docs/archive-checklist.md): what the archive holds, what is left out and why, and what was not checked.
 - **Evaluation:** deterministic tests in CI, `.github/workflows/final.yml` (agent team, Core rule tests, Guardian module tests with a fake model); the **live evaluation record**, [docs/live-evaluation.md](docs/live-evaluation.md) with the raw trials in `docs/live-eval/` (model and configuration, trials, outcomes, latency, cost, and the failed and unavailable runs).
 - **Tracker:** [docs/project-plan.md](docs/project-plan.md): tasks, the scope lock and its changes, weekly PPP, the **Risk Register** (Section 6), the **accepted defects** (Section 8) and the decision requested at G4 (Section 9).
 - **Slides:** the G1 pitch deck and the G2/G3 review deck in `deck/`.
