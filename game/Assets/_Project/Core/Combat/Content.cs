@@ -996,6 +996,9 @@ namespace TheArtifacts.Core.Combat
             HpMultiplier = 0.3f,
         };
 
+        /// <summary>Experience for beating a Guardian [PROPOSED 2026-12-18]: the boss gives more.</summary>
+        public static int XpFor(GuardianProfile guardian) => guardian.Boss ? 400 : 150;
+
         /// <summary>The training fight's setup: the lowest tier (the longest warnings) and two plain skills.</summary>
         public static GuardianSetup TrainingSetup => new GuardianSetup("T1", new[] { "slam", "cleave" }, "steady");
 
@@ -1123,6 +1126,18 @@ namespace TheArtifacts.Core.Combat
 
         public static PlayerBuild Build(params string[] artifactIds) =>
             new PlayerBuild(Base, artifactIds.Select(Artifact));
+
+        /// <summary>Her base stats at a level: health, mana, Strength and Intelligence grow with it (<see cref="Account.Leveling.StatScale"/>).</summary>
+        public static BaseStats BaseAt(int level)
+        {
+            var scale = Account.Leveling.StatScale(level);
+            var b = Base;
+            return new BaseStats { Hp = b.Hp * scale, Mp = b.Mp * scale, Strength = b.Strength * scale, Intelligence = b.Intelligence * scale };
+        }
+
+        /// <summary>A build at a character level (<see cref="BaseAt"/>); level 1 is <see cref="Build"/>.</summary>
+        public static PlayerBuild BuildAt(int level, params string[] artifactIds) =>
+            new PlayerBuild(BaseAt(level), artifactIds.Select(Artifact));
 
         /// <summary>
         /// Starter test build: no items at all (Combat Spec 3.3), which is also what a new account wears until the player

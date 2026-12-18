@@ -534,7 +534,19 @@ namespace TheArtifacts.Core.Account
             _ => slot.ToString().ToLowerInvariant(),
         };
 
-        public static PlayerBuild Build(PlayerProfile profile) => PrototypeContent.Build(profile.Equipped.ToArray());
+        public static PlayerBuild Build(PlayerProfile profile) => PrototypeContent.BuildAt(Level(profile), profile.Equipped.ToArray());
+
+        /// <summary>Her level (1 to <see cref="Leveling.MaxLevel"/>), from the experience she has earned.</summary>
+        public static int Level(PlayerProfile profile) => Leveling.LevelAt(profile.Xp);
+
+        /// <summary>Adds experience (never past what the top level needs). Returns how many levels she gained by it.</summary>
+        public static int GainXp(PlayerProfile profile, int amount)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            var before = Level(profile);
+            profile.Xp = Math.Min(Leveling.XpForLevel(Leveling.MaxLevel), profile.Xp + amount);
+            return Level(profile) - before;
+        }
 
         static string Stamp(DateTime utc) => utc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
 

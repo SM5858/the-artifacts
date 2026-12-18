@@ -44,6 +44,11 @@ namespace TheArtifacts.Core.Account
         /// which is offered it once (<see cref="Progress.NeedsTutorial"/>).
         /// </summary>
         public bool TutorialDone;
+        /// <summary>
+        /// Experience earned in all (field monsters and Guardians); her level follows from it
+        /// (<see cref="Leveling.LevelAt"/>). 0 in saves from before levels existed: level 1.
+        /// </summary>
+        public int Xp;
     }
 
     [Serializable]

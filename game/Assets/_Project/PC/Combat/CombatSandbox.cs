@@ -287,6 +287,9 @@ namespace TheArtifacts.PC.Combat
             Restart();
         }
 
+        /// <summary>What the last fight's end gave in experience, for the result panel; null when nothing.</summary>
+        string _xpLine;
+
         // ---------------- Training [DECIDED 2026-12-03 by the student: a practice fight for a first-time player] ----------------
 
         /// <summary>The next fight to start is the training fight (and, once it has started, the one running).</summary>
@@ -529,6 +532,16 @@ namespace TheArtifacts.PC.Combat
             _hub.Tracked = _frontEnd.Tracked;
             if (kb.mKey.wasPressedThisFrame) _hub.FullMap = !_hub.FullMap;
             else if (kb.escapeKey.wasPressedThisFrame) _hub.FullMap = false;
+            // The hunting ground fights with her build as it is now, and her skill buttons as she set them.
+            var fieldBuild = $"{string.Join(",", GameSession.Profile.Equipped)}|{Progress.Level(GameSession.Profile)}|{Progress.Passive(GameSession.Profile)}";
+            if (fieldBuild != _fieldBuild)
+            {
+                _fieldBuild = fieldBuild;
+                try { _hub.FieldBuild(Progress.Build(GameSession.Profile).With(Progress.Passive(GameSession.Profile))); }
+                catch (System.Exception e) { Debug.LogException(e); }
+            }
+            _hub.FieldSkillKeys = Progress.SkillKeys(GameSession.Profile);
+            _hub.MonsterDown ??= FieldKill;
             _hub.Update(kb, Time.deltaTime);
             if (accountLoop && GameSession.Account.IsOnline && Time.unscaledTime >= _nextRefresh)
             {
@@ -576,6 +589,7 @@ namespace TheArtifacts.PC.Combat
             FightSetup fight;
             _helpOpen = false;
             _skipAskedUntil = 0f;
+            _xpLine = null;
             if (_trainingRequested)
                 fight = new FightSetup(PrototypeContent.TrainingSetup, SetupSource.Scripted, null, null, false, 0);
             else if (guardianMode == GuardianMode.Custom)
@@ -792,6 +806,39 @@ namespace TheArtifacts.PC.Combat
 
         string KeyOf(Ability ability) => KeyOf(ability.ToString());
 
+        string _fieldBuild;
+
+        /// <summary>A field monster fell (the hunting ground, CampusHub.Field): its experience goes to the account, which is saved.</summary>
+        void FieldKill(FieldMonsterDef monster)
+        {
+            var profile = GameSession.Profile;
+            if (profile == null || _hub == null) return;
+            var before = Progress.Level(profile);
+            GiveXp(profile, monster.Xp);
+            _xpLine = null;
+            var level = Progress.Level(profile);
+            if (level > before)
+            {
+                // A level gained fills her health and mana where she stands.
+                _fieldBuild = $"{string.Join(",", profile.Equipped)}|{level}|{Progress.Passive(profile)}";
+                try { _hub.FieldBuild(Progress.Build(profile).With(Progress.Passive(profile)), refill: true); }
+                catch (System.Exception e) { Debug.LogException(e); }
+                _hub.Notify($"Level {level}!  Health, mana, Strength and Intelligence rise.");
+                GameAudio.Play(GameAudio.Sound.Victory, 0.6f);
+            }
+            if (accountLoop) _ = GameSession.SaveAsync();
+        }
+
+        /// <summary>Adds a win's experience to the profile and words it for the result panel and the campus notice.</summary>
+        void GiveXp(PlayerProfile profile, int amount)
+        {
+            var gained = Progress.GainXp(profile, amount);
+            var level = Progress.Level(profile);
+            _xpLine = gained > 0 ? $"+{amount} XP.  <b>Level {level}!</b>  Health, mana, Strength and Intelligence rise."
+                : level >= Leveling.MaxLevel ? "Top level: no more experience to gain." : $"+{amount} XP";
+            Debug.Log($"xp_gained user={GameSession.Account?.Username} amount={amount} xp={profile.Xp} level={level}");
+        }
+
         /// <summary>
         /// A win rolls this landmark's reward onto the profile (Combat Spec 5.1; the first win on a Guardian is the
         /// better roll); a loss counts toward easing. The account's profile is then saved.
@@ -801,6 +848,7 @@ namespace TheArtifacts.PC.Combat
             var profile = Profile;
             if (_sim.Outcome == CombatOutcome.Win)
             {
+                GiveXp(profile, PrototypeContent.XpFor(PrototypeContent.GuardianById(guardianId)));
                 var now = System.DateTime.UtcNow;
                 var artifact = Progress.RecordWin(profile, guardianId, new System.Random(seed + Progress.Record(profile, guardianId).Wins), now);
                 var boss = PrototypeContent.GuardianById(guardianId).Boss;
@@ -2214,7 +2262,7 @@ namespace TheArtifacts.PC.Combat
                 body = "You know how a fight goes. The Guardians hit harder, and each has a trick of its own.\n" +
                        "The dagger and the staff are both yours. <b>Which will you carry?</b> You can change it any time (I on the campus).";
             else if (won)
-                body = (_reward != null ? $"{(_ending ? "The Origin Sage yields.  " : "")}<b>Reward:</b>  {_reward}\n" : "") +
+                body = (_xpLine != null ? _xpLine + "\n" : "") + (_reward != null ? $"{(_ending ? "The Origin Sage yields.  " : "")}<b>Reward:</b>  {_reward}\n" : "") +
                        (closed ? $"The dungeon rests for {Progress.RevisitAfter.TotalDays:0} days; then visit the landmark again." : "");
             else
                 body = "The Guardian remembers this. Each defeat makes it a little easier on you.\nChange what you wear (I on the campus) and it will change its plan.";

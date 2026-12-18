@@ -159,6 +159,7 @@ namespace TheArtifacts.PC.Game
         /// <summary>Height of the campus ground at a map point, in metres above College Walk.</summary>
         public static float HeightAt(float x, float y)
         {
+            if (x > CampusEast) return 0f;  // the avenue east of the campus lies level, below the upper campus
             foreach (var s in Stairs)
             {
                 if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) continue;
@@ -414,13 +415,13 @@ namespace TheArtifacts.PC.Game
                 }
                 _landmarks.Add(mark);
             }
+            BuildField(statue, stone);
             Enter(null);
         }
 
         /// <summary>Puts the player back on campus: by the landmark she came from, or on College Walk.</summary>
         public void Enter(string fromGuardian)
         {
-            EndBattle();
             var spot = Spawn;
             foreach (var (id, x, y, _) in Landmarks)
                 if (id == fromGuardian)
@@ -428,6 +429,13 @@ namespace TheArtifacts.PC.Game
                     var away = (Spawn - new Vector2(x, y)).normalized;
                     spot = new Vector2(x, y) + away * (Reach * 0.7f / MetresPerUnit);
                 }
+            EnterAt(spot);
+        }
+
+        /// <summary>Puts the player back on campus at a map point (where a hunt began).</summary>
+        public void EnterAt(Vector2 spot)
+        {
+            EndBattle();
             _player.position = _root.TransformPoint(Local(spot.x, spot.y)) + Vector3.up * (1f + HeightAt(spot.x, spot.y) + StepLift(spot.x, spot.y));
             _player.rotation = Quaternion.LookRotation(Vector3.forward);
             _motion?.Reset();
@@ -474,10 +482,16 @@ namespace TheArtifacts.PC.Game
         /// </summary>
         public void Battle(string guardianId, float arenaRadius)
         {
-            EndBattle();
             var landmark = Spawn;
             foreach (var (id, x, y, _) in Landmarks)
                 if (id == guardianId) landmark = new Vector2(x, y);
+            BattleAt(landmark, arenaRadius);
+        }
+
+        /// <summary>The same for a fight anywhere on the map (a field monster's): the arena is centred on the map point.</summary>
+        public void BattleAt(Vector2 landmark, float arenaRadius)
+        {
+            EndBattle();
             SetRelief(false);  // the fight is on level ground
             _root.localScale = Vector3.one;
             _root.localPosition = -Local(landmark.x, landmark.y) + Vector3.down * 0.03f;  // just under the arena's effects
@@ -870,7 +884,9 @@ namespace TheArtifacts.PC.Game
             if (input.sqrMagnitude > 1f) input.Normalize();
             OrbitCamera(Mouse.current);
             // Up walks away from the camera, whichever way it has been turned.
-            var velocity = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(input.x, 0f, input.y) * WalkSpeed;
+            var walking = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(input.x, 0f, input.y) * WalkSpeed;
+            // On the field the rules may move her instead (a dash), or hold her (down).
+            var velocity = FieldVelocity(walking);
 
             // Move in map units, then push out of buildings and keep to the campus.
             var start = ToMap(_player.position);
@@ -878,7 +894,7 @@ namespace TheArtifacts.PC.Game
             Vector2 Settle(Vector2 q)
             {
                 foreach (var block in _blocked) q = PushOut(q, block, r);
-                return new Vector2(Mathf.Clamp(q.x, 370f, 655f), Mathf.Clamp(q.y, 276f, 814f));
+                return new Vector2(Mathf.Clamp(q.x, 370f, HuntEast), Mathf.Clamp(q.y, 276f, 814f));
             }
             // A change of level is crossed only by stairs: a step that would climb or drop faster than a stair does is
             // a wall or a ledge, and she slides along it instead (east–west first, then north–south).
@@ -918,6 +934,7 @@ namespace TheArtifacts.PC.Game
                     Nearby = mark.GuardianId;
                 }
             }
+            FieldUpdate(kb, dt, walking);
         }
 
         /// <summary>Right mouse button (or Option and the left button) held and dragged: turn the camera around her and tilt it; the wheel zooms in and out.</summary>
@@ -1093,11 +1110,15 @@ namespace TheArtifacts.PC.Game
             if (profile != null)
             {
                 var build = Progress.Build(profile);
-                var top = new Rect(16f, 16f, 330f, 62f);
+                var top = new Rect(16f, 16f, 380f, 84f);
                 GameUi.Panel(top, 0.8f);
-                GUI.Label(new Rect(30f, 20f, 300f, 28f), "University Campus", GameUi.With(GameUi.Title, size: 20));
-                GUI.Label(new Rect(30f, 48f, 300f, 22f),
-                    $"{GameSession.Account?.Username}   ·   gear score {build.GearScore}   ·   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", GameUi.Small);
+                GUI.Label(new Rect(30f, 20f, 350f, 28f), InField ? "East of the Campus" : "University Campus", GameUi.With(GameUi.Title, size: 20));
+                GUI.Label(new Rect(30f, 48f, 350f, 22f),
+                    $"{GameSession.Account?.Username}   ·   level {Progress.Level(profile)}   ·   gear score {build.GearScore}   ·   {profile.Artifacts.Count(a => !PrototypeContent.Artifact(a.Id).IsGeneral)} artifacts", GameUi.Small);
+                // Experience toward the next level (full and gold at the top level).
+                var (have, need) = Leveling.Within(profile.Xp);
+                GameUi.Bar(new Rect(30f, 74f, 352f, 14f), need > 0 ? have / (float)need : 1f, GameUi.Gold,
+                    need > 0 ? $"{have} / {need} XP" : "top level", GameUi.With(GameUi.SmallCenter, size: 11));
             }
 
             if (_notice != null && Time.time < _noticeUntil)
@@ -1129,6 +1150,7 @@ namespace TheArtifacts.PC.Game
             var x = help.x + 18f;
             foreach (var (key, what) in hints) x += GameUi.KeyHint(x, help.y + 6f, key, what);
 
+            DrawField(camera, scale, w, h, profile);
             if (Nearby == null || profile == null) return;
             var guardian = PrototypeContent.GuardianById(Nearby);
             var now = Progress.State(profile, Nearby, DateTime.UtcNow);

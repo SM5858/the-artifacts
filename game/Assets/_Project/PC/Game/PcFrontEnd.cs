@@ -229,6 +229,7 @@ namespace TheArtifacts.PC.Game
             Row("Arrow keys", "Walk");
             Row("Right-drag", "Turn the camera (or Option + drag); the wheel zooms");
             Row("Enter", "Challenge the Guardian at a pillar of light");
+            Row("Q W E R…", "East of the campus (College Walk's east end): hunt the faded for experience, with your skills and auto-attack (A)");
             Row("I", "Equipment: drag an item onto its slot");
             Row("K", "Skills: choose which button casts which skill");
             Row("S", "Stats");
@@ -753,7 +754,7 @@ namespace TheArtifacts.PC.Game
         {
             var bare = PrototypeContent.Build(new string[0]);
             GameUi.Panel(r, 0.88f);
-            GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 32f, 30f), "Stats", _cardTitle);
+            GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 32f, 30f), GameSession.Profile != null ? $"Stats  ·  Lv {Progress.Level(GameSession.Profile)}" : "Stats", _cardTitle);
             GUI.Label(new Rect(r.x + 16f, r.y + 8f, r.width - 32f, 30f), $"gear score {build.GearScore}", GameUi.With(_small, anchor: TextAnchor.MiddleRight));
             GameUi.Fill(new Rect(r.x + 16f, r.y + 42f, r.width - 32f, 1f), GameUi.GoldDim);
             var y = r.y + 50f;

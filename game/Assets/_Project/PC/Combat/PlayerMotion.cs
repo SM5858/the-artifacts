@@ -442,6 +442,9 @@ namespace TheArtifacts.PC.Combat
             Cape(velocity, dt);
         }
 
+        /// <summary>On the hunting ground she walks with her weapon out (the fight's own idle and run), not put away as on campus.</summary>
+        public bool Armed { get; set; }
+
         /// <summary>
         /// Off the battlefield (the campus hub): runs at the given ground velocity (x east, y north, metres a second) and
         /// faces where she goes, with no fight to read.
@@ -471,7 +474,8 @@ namespace TheArtifacts.PC.Combat
                 _frame.rotation = Quaternion.Slerp(_frame.rotation, Quaternion.LookRotation(new Vector3(velocity.X, 0f, velocity.Y)),
                     1f - Mathf.Exp(-14f * dt));
             // On campus her weapons are put away, when the set has clips for that.
-            if (_clipPlayer != null && _clipSet.CampusIdle != null && _clipSet.CampusRun != null) _clipPlayer.SetLocomotion(_clipSet.CampusIdle, _clipSet.CampusRun);
+            if (_clipPlayer != null && Armed) _clipPlayer.SetLocomotion(_clipSet.Idle, _clipSet.Run);
+            else if (_clipPlayer != null && _clipSet.CampusIdle != null && _clipSet.CampusRun != null) _clipPlayer.SetLocomotion(_clipSet.CampusIdle, _clipSet.CampusRun);
             _clipPlayer?.Tick(dt, _moving, _clipSet.RunClipSpeed > 0.1f ? speed / _clipSet.RunClipSpeed : 1f);
             Pose();
             Cape(velocity, dt);
