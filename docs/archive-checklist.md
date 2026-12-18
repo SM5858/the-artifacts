@@ -6,7 +6,8 @@ Written 2026-12-18. What the archive holds, where, and what was checked. "Checke
 
 | Item | Where | Checked |
 |---|---|---|
-| Approved build | Tag `gold` on `main`, commit `34da271` (the merge of pull request 5). Not moved since it was pushed on 2026-12-14 | `git ls-remote --tags` shows `gold` at `34da271` |
+| The Gold build | Tag `gold` on `main`, commit `34da271` (the merge of pull request 5). Not moved since it was pushed on 2026-12-14 | `git ls-remote --tags` shows `gold` at `34da271` |
+| G4 decision | **No G4 decision has been posted** as of 2026-12-18: the "Gate decisions" issue has no comment from course staff, and the course thread under my G4 post holds classmates' comments only. *My reading:* the game cannot be played in a browser (accepted defect D1), so reviewers had the recording alone to go on. The tag therefore stands where I proposed Gold on 2026-12-14, and it has not been moved | The issue and the thread, read on 2026-12-18 |
 | Corrective release | **None.** No change has been made to the game since the tag | `git diff gold main -- game server agents tools` is empty |
 | Archived release | The GitHub release of the tag `gold` in this repository (source archive of the tagged commit) | See "Not checked" |
 | Replay instructions | `README.md`, "Release instructions" and "How to play": Unity 6.3 LTS (6000.3.28f1), Git LFS, the scene to open, the optional agent server and the one-line check of it, how to force the fallback, the tests | Followed on my own machine; see "Not checked" |

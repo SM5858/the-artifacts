@@ -2,7 +2,7 @@
 
 A location-based RPG for travelers: visit real-world landmarks to unlock themed PC dungeons, then use your build to outplay Guardians, living statues tuned by an AI agent, and earn powerful artifacts.
 
-Status: **G5 final** (2026-12-18). The release is the commit tagged `gold` on `main` (`34da271`), unchanged since G4; there is no corrective release. For G5: the [After Action Review](docs/aar.md), the [Final Playtest Log](docs/playtest-log.md) and the [archive checklist](docs/archive-checklist.md).
+Status: **G5 final** (2026-12-18). The release is the commit tagged `gold` on `main` (`34da271`), unchanged since G4; there is no corrective release. No G4 decision has been posted as of 2026-12-18 ([archive checklist](docs/archive-checklist.md)), so the tag stands where Gold was proposed. For G5: the [After Action Review](docs/aar.md), the [Final Playtest Log](docs/playtest-log.md) and the [archive checklist](docs/archive-checklist.md).
 
 ## Play it
 

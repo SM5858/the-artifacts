@@ -2,7 +2,7 @@
 
 Written 2026-12-18 for G5, in the six parts of GDF reader 5.7. For each of the first five parts: what went right, what went wrong, and what I learned, each tied to a dated event with its cause. The Top Three lessons follow from those events. Sections 7 and 8 account for the agent team and for the decisions I kept as Executive Producer and Creative Director.
 
-The game: an action RPG in which each Guardian's skills and strategy are chosen by an AI agent against the challenger's build, with a deterministic fallback Guardian when the model gives no usable answer. The release is the build tagged `gold` (commit `34da271`).
+The game: an action RPG in which each Guardian's skills and strategy are chosen by an AI agent against the challenger's build, with a deterministic fallback Guardian when the model gives no usable answer. The release is the build tagged `gold` (commit `34da271`). No G4 decision has been posted for it as of this writing (the "Gate decisions" issue has no comment from course staff); my reading is that reviewers could not play it in a browser. The tag stands where I proposed Gold on 2026-12-14.
 
 Links in this file are to commits, handoff notes and documents in this repository. A short hash such as `0716609` is a commit on `main`.
 
